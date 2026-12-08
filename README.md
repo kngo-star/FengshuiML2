@@ -413,3 +413,14 @@ Noch nicht eingebaut: `einrichten.py` nutzt weiterhin seinen festen Plan. Für d
 u. a. Beistelltisch, Bank, Konsole, Vase, Wandleuchte, Schuhschrank, Garderobe, Paravent (siehe Objektliste in
 `einrichtungsregeln.md`).
 
+## 📖 Buchbeispiele als Prüfstand (Version 10)
+
+`fengshui/buchbeispiele.py` baut die GUT/SCHLECHT-Grundrisse aus dem Buch nach (nur Lage und Größe der Möbel,
+nicht die Zeichnungen). `buchbeispiele_pruefen.py` prüft, ob die Regelbasis jeden nummerierten Fehler erkennt
+→ `auswertung/buchbeispiele.md`. Erstes Paar: **Wohnzimmer S. 69/70** – GUT 82,6, SCHLECHT 33,5 Punkte,
+5 von 6 Fehlern erkannt (offen: offene Möbelecken außerhalb des Schlafzimmers).
+
+Dabei gefunden und behoben: C03 maß den Abstand Pflanze ↔ Fenster nur zur Fenstermitte (falsch bei breiten
+Glastüren); S06 nahm als Mitte des Sitzkreises einen geschätzten Punkt statt des echten Couchtischs und kannte
+„alle Sitze schauen auf den TV“ nicht.
+
