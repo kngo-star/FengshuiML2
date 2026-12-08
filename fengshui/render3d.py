@@ -250,6 +250,16 @@ def _sofa(sz, m, f, a):
     sz.marken[m.name] = (m.x, m.y, h + 0.12)
 
 
+def _bank(sz, m, f, a):
+    """Gepolsterte Sitzbank: Holzbeine, dickes Polster (Fußende des Bettes oder am Fenster)."""
+    L, b, t, h = Lokal(m), m.breite, m.tiefe, m.hoehe
+    _beine(sz, L, b, t, h - 0.12, 0.04, 0.04, _f(a.get("rahmen", (120, 96, 70)), 1.0))
+    sz.teil(L, -b / 2, b / 2, -t / 2, t / 2, h - 0.12, h - 0.1, _f(f, 0.8))
+    sz.teil(L, -b / 2 + 0.01, b / 2 - 0.01, -t / 2 + 0.01, t / 2 - 0.01, h - 0.1, h, _f(f, 1.05))
+    sz.schatten_rechteck(m.rechteck)
+    sz.marken[m.name] = (m.x, m.y, h + 0.1)
+
+
 def _tisch(sz, m, f, a):
     L, b, t, h = Lokal(m), m.breite, m.tiefe, m.hoehe
     if m.rund:
@@ -376,6 +386,10 @@ def _wandobjekt(sz, m, f, a):
                             (0.68, 0.5, (250, 248, 240)), (0.2, 0.12, (188, 214, 226))]:
             sz.teil(L, u1 + (u2 - u1) * x, u1 + (u2 - u1) * (x + 0.2), v2, v2 + 0.003,
                     g1 + (g2 - g1) * y, g1 + (g2 - g1) * (y + 0.3), farbe, art=3)
+    elif m.typ == "uhr":                    # Zifferblatt hell, zwei Zeiger
+        streifen(0, 1, (246, 244, 238))
+        streifen(0.48, 0.52, (40, 40, 40), 0.5, 0.8)
+        streifen(0.5, 0.85, (40, 40, 40), 0.48, 0.52)
     elif a.get("variante") == "froehlich":
         streifen(0, 1, (243, 233, 210))
         streifen(0.0, 0.3, (190, 150, 110))
@@ -445,6 +459,8 @@ def baue_szene(layout: Layout, aussehen: Optional[dict] = None, deko: Optional[l
             stuhl(sz, m.x, m.y, m.rot, f, name=m.name)
         elif m.typ == "tv":
             _tv(sz, m, f, a)
+        elif m.typ == "bank":
+            _bank(sz, m, f, a)
         elif m.typ in ("pflanze", "kaktus"):
             _pflanze(sz, m, f, a)
         elif m.typ == "stehleuchte":

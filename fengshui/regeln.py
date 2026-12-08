@@ -340,6 +340,39 @@ def _h11(layout):
     return bef
 
 
+@regel("H12", "Vom Sofa aus fernsehen können",
+       "Steht ein Fernseher im Raum, liegt er vom Hauptsofa aus im Blickfeld (höchstens 75° seitlich), und der "
+       "Bildschirm zeigt zum Sofa. Das Buch (WZ-16) will den TV dezent – aber benutzbar. "
+       "(Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",
+       "Menschenverstand (Nutzer-Feedback Runde 2)", "hart", 6.0, raumtypen={"wohnzimmer", "studio"},
+       herkunft="verstand")
+def _h12(layout):
+    return _tv_sicht(layout, layout.finde("sofa"))
+
+
+@regel("H13", "Sessel mit Blick zum Fernseher",
+       "Auch Sessel sollen den Fernseher sehen können, statt zur Seite zu schauen. Weich, weil der Sessel laut Buch "
+       "zuerst zum Sofa und in den Sitzkreis gehört (WZ-13) – im guten Wohnzimmer des Buchs (S. 70) schaut er am TV "
+       "vorbei. (Menschenverstand – aus Nutzer-Feedback ergänzt.)",
+       "Menschenverstand (Nutzer-Feedback Runde 2)", "stil", 1.0, raumtypen={"wohnzimmer", "studio"},
+       herkunft="verstand")
+def _h13(layout):
+    return _tv_sicht(layout, layout.finde("sessel"))
+
+
+def _tv_sicht(layout, sitze):
+    bef = []
+    for tv in layout.finde("tv"):
+        for s in sitze:
+            w = g.winkel_zu((s.x, s.y), s.vorne, (tv.x, tv.y))
+            if w > 75:
+                bef.append(Befund(min(1.0, (w - 75) / 45 + 0.3), f"Vom {s.name} aus liegt der {tv.name} {w:.0f}° "
+                                  "neben der Blickrichtung", s.name))
+            if g.winkel_zu((tv.x, tv.y), tv.vorne, (s.x, s.y)) > 80:
+                bef.append(Befund(0.5, f"{tv.name} zeigt vom {s.name} weg", tv.name))
+    return bef
+
+
 # ============================================================ KOMMANDOPOSITION
 @regel("K01", "Schildkröte: feste Wand im Rücken",
        "Bett mit Kopfteil an eine massive Wand, Sofa mit Rücken zur Wand (sonst niedrige Konsole dahinter), "

@@ -55,6 +55,15 @@ def _klemmen(m: Moebel, layout: Layout) -> None:
 
 def _stuehle_um_tisch(layout: Layout, tisch: Moebel, stuehle: list[Moebel]) -> None:
     """Stühle gleichmäßig an die beiden langen Tischseiten verteilen, Blick zum Tisch, keiner an den Ecken."""
+    if tisch.rund and len(stuehle) > 4:                 # runder Tisch, mehr als 4 Stühle: gleichmäßig im Kreis
+        n = len(stuehle)
+        for i, s in enumerate(stuehle):
+            w = 2 * math.pi * i / n
+            r = tisch.breite / 2 + s.tiefe / 2 - 0.12
+            s.x, s.y = tisch.x + r * math.cos(w), tisch.y + r * math.sin(w)
+            blick = (-math.cos(w), -math.sin(w))       # zum Tisch – auf die nächste Hauptrichtung gerundet
+            s.rot = VEKTOR_ROT[(round(blick[0]), 0) if abs(blick[0]) >= abs(blick[1]) else (0, round(blick[1]))]
+        return
     fx, fy = tisch.vorne
     rx, ry = fy, -fx
     lang_entlang_breite = tisch.breite >= tisch.tiefe
@@ -112,6 +121,11 @@ def kinder_platzieren(layout: Layout) -> None:
             k.x, k.y = p.x + fx * vor, p.y + fy * vor
         elif k.seite == "auf":                  # Tischleuchte auf dem Nachttisch, Pendelleuchte über dem Tisch
             k.x, k.y = p.x, p.y
+        elif k.seite == "auf_rand":             # Schreibtischleuchte: hintere linke Ecke der Tischplatte
+            vor = p.tiefe / 2 - k.tiefe / 2 - 0.05
+            quer = -(p.breite / 2 - k.breite / 2 - 0.05)
+            k.x = p.x + fx * vor + rx * quer
+            k.y = p.y + fy * vor + ry * quer
         elif k.seite == "unter":                # Teppich: liegt unter dem Möbel, um `abstand` nach vorne geschoben
             k.x, k.y = p.x + fx * k.abstand, p.y + fy * k.abstand
             _klemmen(k, layout)

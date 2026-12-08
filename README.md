@@ -13,9 +13,10 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 |---|---|
 | Buchregeln (WENN-DANN, `fengshui/buchregeln.py`) | 322 |
 | davon automatisch geprüft (Grundriss, Foto oder Profil) | 219 |
-| geometrische Prüfungen (`fengshui/regeln.py`) | 81 = 77 aus dem Buch + 4 Menschenverstand (H08–H11) |
+| geometrische Prüfungen (`fengshui/regeln.py`) | 83 = 77 aus dem Buch + 6 Menschenverstand (H08–H13) |
+| Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`tests_ausfuehren.py`) | 65 |
+| Tests (`tests_ausfuehren.py`) | 89 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
 
@@ -66,7 +67,7 @@ Auch `start.py` kann das: Liegt in `fotos_rein` ein Foto **ohne Möbel**, wird d
 | Schritt | Was passiert | Datei |
 |---|---|---|
 | 1 Vermessen | Raumgröße, Tür, Fenster und Kamera aus dem Foto | `foto3d.py` |
-| 2 Auswählen | Einrichtung je Raumtyp und Raumgröße aus dem Katalog – jede Wahl folgt einer Buchregel | `einrichten.py`, `produkte.json` |
+| 2 Auswählen | Grundplan je Raumtyp und Raumgröße, ergänzt durch die Einrichtungsregeln (Beistelltisch, Bank am Fußende, Licht in drei Ecken, Pflanzengruppe am Fenster …) – jede Wahl folgt einer Buchregel | `einrichten.py`, `einrichtungsregeln.py`, `regelplan.py`, `produkte.json` |
 | 3 Platzieren | Der Optimierer stellt alles mit der Regelbasis; passt etwas nicht, fällt das Unwichtigste weg | `optimierer.py`, `regeln.py` |
 | 4 Zeichnen | Möbel als 3D-Modelle in echten Maßen perspektivisch ins Foto (z-Buffer, Schatten, Lampenschein) | `render3d.py` |
 | 5 Einkaufen | Nummerierte Einkaufsliste: Produkt, Maße, Buchregel, Begründung, Richtpreis, Shop-Link | `katalog.py`, `affiliate.json` |
@@ -379,7 +380,7 @@ lieber **20 Personen** einplanen. Bitte Kürzel statt Namen verwenden – die An
 ## 🛋 Einrichtungsregeln für leere Räume (Version 9)
 
 `fengshui/einrichtungsregeln.py` beantwortet die Frage, **welche** Stücke in einen leeren Raum gehören und **wohin** –
-inklusive Deko. 109 WENN-DANN-Regeln aus dem Buch, jede mit Verweis auf die Buchregeln und die Buchseite.
+inklusive Deko. 112 WENN-DANN-Regeln aus dem Buch, jede mit Verweis auf die Buchregeln und die Buchseite.
 
 ```python
 from fengshui.einrichtungsregeln import plane, fakten_aus_raum
@@ -409,9 +410,39 @@ print(plan.text())          # alle Stücke mit Menge, Priorität, Ort ("kommando
 | Eingang 1,6 × 4,5 m | – | 16 |
 | Küche / Bad | – | 5 / 7 (Deko und Zubehör zu den erkannten Einbauten) |
 
-Noch nicht eingebaut: `einrichten.py` nutzt weiterhin seinen festen Plan. Für den Umstieg fehlen im Katalog
-u. a. Beistelltisch, Bank, Konsole, Vase, Wandleuchte, Schuhschrank, Garderobe, Paravent (siehe Objektliste in
-`einrichtungsregeln.md`).
+### Eingebaut in „Leeres Zimmer einrichten“ (Version 10)
+
+`fengshui/regelplan.py` verbindet die Regeln mit `einrichten.py`:
+
+- **Grundplan + Regeln:** Der feste Grundplan (`_plan`, z. B. Bettbreite nach Raumgröße) bleibt die Basis. Jedes Objekt
+  aus `plane()` wird einem passenden Stück des Grundplans zugeordnet (dieses bekommt den Ort der Regel, z. B.
+  `fensternah`, und wenn nötig ein anderes Produkt, z. B. ein großes Bild); was fehlt, kommt dazu, Verbotenes fällt weg.
+- **Orte:** Anker-Wörter (`neben:sofa`, `fussende:bett`, `hinter:sofa`, `auf:schreibtisch` …) werden zu „steht
+  neben/vor/hinter/auf“, die übrigen (`fensternah`, `freie_ecke`, `laengswand`, `seitenwand` …) zu weichen Kosten beim
+  Platzieren. Die Verbote prüft ohnehin `regeln.py`.
+- **Nach dem Platzieren:** Steht das Sofa frei → Konsole dahinter (E-WZ-14); zeigt das Fußende zur Tür → Bank
+  (E-SZ-18). Wird nur übernommen, wenn alles machbar bleibt.
+- **Gegenprobe:** Sinkt der Feng-Shui-Score mit den Zusatzstücken unter 80, wird einmal ohne sie gerechnet und das
+  bessere Ergebnis genommen.
+- **Platzmangel:** Zuerst fallen Stücke weg, die Boden brauchen – Bilder und Leuchten auf Tischen bleiben.
+- **Fernsehen (H12/H13, Menschenverstand):** Gibt es einen TV, liegt er vom Sofa aus im Blickfeld (hart); Sessel sollen ihn ebenfalls sehen (weich – im guten Buchbeispiel S. 70 schaut der Sessel bewusst zum Sofa).
+- **Neu im Katalog:** Beistelltisch, Konsole, Bank, großer Couchtisch, großes und hohes Bild, Wanduhr,
+  Schreibtischleuchte, Farn, Vase mit Blumen, Kissen/Plaid, Bilderrahmen, Mobile, Windspiel (Bank und Uhr werden
+  auch gezeichnet). Weitere Angaben: `einrichten(..., angaben={"gaeste": 4})`; nur Grundplan: `mit_regeln=False`.
+
+Stücke im Grundriss, nachgebaute leere Räume (Demo):
+
+| Raum | 9,6 m² | 16,7 m² | 24,8 m² |
+|---|---|---|---|
+| Schlafzimmer | 4 → 9 | 10 → 11 | 10 → 13 |
+| Wohnzimmer | 13 → 15 | 13 → 17 | 14 → 19 |
+| Esszimmer | 13 → 17 | 12 → 15 | 12 → 15 |
+| Büro | 8 → 11 | 10 → 13 | 10 → 13 |
+| Kinderzimmer | 10 → 14 | 10 → 14 | 10 → 14 |
+
+Noch nicht im Katalog (werden übersprungen): Wandleuchte, Schuhschrank, Garderobe, Paravent, Tagesbett,
+Schminktisch u. a. – siehe Objektliste in `einrichtungsregeln.md`. Eingang, Küche und Bad lassen sich planen
+(`plane()`), aber noch nicht über `einrichten()` einrichten.
 
 ## 📖 Buchbeispiele als Prüfstand (Version 10)
 

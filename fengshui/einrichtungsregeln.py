@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from dataclasses import asdict, dataclass, field
 from typing import Optional
 
@@ -78,6 +77,7 @@ FAKTEN = {
     "erkannt": "scan – feste Objekte, z. B. {'herd','spuele','kuehlschrank','wc','badewanne','dusche',"
                "'waschtisch','kamin','treppe'}",
     "tuer_in_wohnraum": "scan – Wohnungstür öffnet direkt in diesen Raum (bool)",
+    "tuer_fenster_gegenueber": "scan – eine Tür liegt genau gegenüber einem Fenster (bool)",
     # --- Angaben der Bewohner (mit Standardwert)
     "personen": "angabe – Bewohner (1)", "paar": "angabe – Paar teilt das Bett (False)",
     "gaeste": "angabe – übliche Gäste gleichzeitig (2)", "kinder": "angabe – Kinder im Zimmer (Kinderzimmer: 1)",
@@ -95,7 +95,8 @@ FAKTEN = {
     "plan": "intern – Objekte, die schon eingeplant sind (für Regeln wie „über dem Sideboard“)",
 }
 STANDARD = {"deckenhoehe": 2.5, "fenster": 0, "tueren": 1, "balken": False, "dachschraege": False,
-            "erkannt": frozenset(), "tuer_in_wohnraum": False, "personen": 1, "paar": False,
+            "erkannt": frozenset(), "tuer_in_wohnraum": False, "tuer_fenster_gegenueber": False,
+            "personen": 1, "paar": False,
             "gaeste": ANNAHMEN["gaeste_standard"], "kinder": 0, "tv": True, "pflanzenfreund": False,
             "arbeitet_zuhause": False, "bildschirme": 1, "kundenbesuch": False, "haustiere": frozenset(),
             "funktionen": frozenset(), "symbole": False, "religioes": False, "wasserobjekt": False,
@@ -124,14 +125,14 @@ OBJEKTE: dict[str, Objekt] = {k: v for k, v in {
     "kleiderschrank": _o("Kleiderschrank (ein großer statt mehrerer)", "wardrobe", "schrank", 0.9),
     "kommode": _o("Kommode", "dresser", "kommode", 0.5),
     "sideboard": _o("Sideboard (niedrig)", "sideboard", "kommode", 0.7),
-    "konsole": _o("Konsole, schmal und niedrig", "console table", None, 0.4),
+    "konsole": _o("Konsole, schmal und niedrig", "console table", "konsole", 0.4),
     "regal_geschlossen": _o("Regal/Schrank mit Türen", "cabinet", "regal", 0.4),
     "raumteiler": _o("Raumteiler (niedriges Regal oder Paravent)", "room divider", "regal", 0.5),
     "paravent": _o("Paravent", "folding screen", None, 0.3),
-    "bank": _o("Bank oder Hocker", "bench", None, 0.5),
+    "bank": _o("Bank oder Hocker", "bench", "bank", 0.5),
     "sofa": _o("Sofa (Hauptsitz, mit kräftiger Rückenlehne)", "sofa", "sofa", 1.9),
     "sessel": _o("Sessel", "armchair", "sessel", 0.7),
-    "beistelltisch": _o("Beistelltisch, rund", "side table", None, 0.2),
+    "beistelltisch": _o("Beistelltisch, rund", "side table", "beistelltisch", 0.2),
     "couchtisch": _o("Couchtisch, rund oder oval", "coffee table", "couchtisch", 0.8, "", "erde"),
     "tv_lowboard": _o("TV auf niedrigem Lowboard", "tv stand", "tv", 0.6),
     "esstisch": _o("Esstisch rund/oval, Holz oder Stein", "dining table", "esstisch", 1.2, "", "erde"),
@@ -160,8 +161,8 @@ OBJEKTE: dict[str, Objekt] = {k: v for k, v in {
                         "pflanze", 0.0, "pflanze", "holz"),
     "zimmerbrunnen": _o("Zimmerbrunnen (bewegtes Wasser)", "fountain", None, 0.1, "", "wasser"),
     "aquarium": _o("Aquarium", "aquarium", None, 0.3, "", "wasser"),
-    "windspiel": _o("Windspiel (hohl)", "wind chime", None),
-    "mobile": _o("Mobile oder anderes bewegtes Objekt", "mobile", None),
+    "windspiel": _o("Windspiel (hohl)", "wind chime", "zubehoer"),
+    "mobile": _o("Mobile oder anderes bewegtes Objekt", "mobile", "zubehoer"),
     # --- Wand
     "bild": _o("Bild, Querformat", "picture frame", "bild"),
     "bild_gross": _o("großes Bild", "painting", "bild"),
@@ -169,11 +170,11 @@ OBJEKTE: dict[str, Objekt] = {k: v for k, v in {
     "bild_froehlich": _o("fröhliches Bild (lebhafte Farben, gern Essen)", "painting", "bild", 0.0, "", "feuer"),
     "bild_wasser": _o("ruhiges Wasserbild (See, Wasserfall)", "painting", "bild", 0.0, "", "wasser"),
     "wandbehang": _o("leichter Wandbehang/Wandteppich", "tapestry", None),
-    "familienfoto": _o("Familienfoto im Rahmen (auf einer Fläche)", "photo frame", None),
+    "familienfoto": _o("Familienfoto im Rahmen (auf einer Fläche)", "photo frame", "zubehoer"),
     "spiegel": _o("Spiegel, ganz und unverzerrt, auf Gesichtshöhe", "mirror", "spiegel", 0.0, "", "wasser"),
     "tischspiegel": _o("kleiner Tischspiegel", "mirror", "spiegel"),
     "pinnwand": _o("Pinnwand (alle Zettel an einem Ort)", "bulletin board", "pinnwand"),
-    "uhr": _o("Wanduhr", "clock", None, 0.0, "", "metall"),
+    "uhr": _o("Wanduhr", "clock", "uhr", 0.0, "", "metall"),
     # --- Deko auf Flächen und Textilien
     "obstschale": _o("runde Schale mit Obst", "fruit bowl", "zubehoer", 0.0, "", "erde"),
     "vase_blumen": _o("Vase mit frischen Blumen", "vase", "zubehoer", 0.0, "", "erde"),
@@ -373,6 +374,12 @@ R("E-AL-14", ("esszimmer", "schlafzimmer", "gaestezimmer"), "Keine Uhr", [],
 R("E-AL-15", ("buero", "kueche", "eingang"), "Uhr, wo Pünktlichkeit zählt", [],
   [S("uhr", 1, 3, ("seitenwand",), ("ueber_kopf",))],
   "Uhren dort, wo man Präzision und Zeitgefühl möchte.", ("KS-02",), "170")
+R("E-AL-17", ("wohnzimmer", "esszimmer", "buero", "studio"), "Tür gegenüber dem Fenster",
+  [("tuer_fenster_gegenueber", "==", True)], [],
+  "Liegen Ein- und Ausgang in einer Linie, schießt das Chi durch den Raum, ohne ihn zu füllen.",
+  ("GL-09", "EI-19", "AN-06"), "24, 62",
+  hinweis="Tür und Fenster liegen sich genau gegenüber – eine Pflanze oder ein kleiner Tisch mit Blumen seitlich "
+          "in dieser Linie bremst das Chi (den Weg frei lassen).")
 R("E-AL-16", WOHNRAEUME, "Farbakzente über Textilien", [],
   [S("kissen_plaid", 1, 3, ("auf:sofa", "auf:bett", "auf:sessel"))],
   "Wer sich an farbige Wände nicht traut, bringt Farbe über Kissen, Plaids und Kunst – mit Maß.",
@@ -444,6 +451,10 @@ R("E-SZ-16", SCHLAF, "Arbeiten im Schlafzimmer", [("arbeitet_zuhause", "==", Tru
   [S("schreibtisch", 1, 2, ("nahe_tuer", "hellste_zone"), ("ruecken_zur_tuer",)), S("buerostuhl", 1, 2, ("vor:schreibtisch",))],
   "Arbeitsbereich klar getrennt: nahe der Tür und im helleren Teil, Schlafbereich hinten; eigener Stuhl, nie auf "
   "dem Bett arbeiten.", ("SZ-43", "GR-07"), "116, 138")
+R("E-SZ-18", SCHLAF + ("studio",), "Fußende zeigt zur Tür", [("bett_fuesse_zur_tuer", "==", True)],
+  [S("bank", 1, 2, ("fussende:bett",))],
+  "Zeigen die Füße in Linie zur Tür und lässt sich das Bett nicht anders stellen: ein schweres Möbel am Fußende "
+  "(Bank) oder ein Paravent schützt.", ("SZ-28",), "110", phase="nach_platzierung")
 R("E-SZ-17", ("gaestezimmer",), "Gästezimmer mit zweiter Nutzung", [("funktionen", "enthaelt_eins", ("arbeiten", "wohnen"))],
   [S("tagesbett", 1, 1, ("kommando",), ("fuesse_zur_tuer",))],
   "Schlafsofa/Tagesbett so stellen, dass es aufgeklappt in der Kommandoposition liegt.", ("SZ-58",), "123",
@@ -524,6 +535,10 @@ R("E-WZ-13", ("wohnzimmer",), "Viele Türen und Fenster", [("tueren", ">=", 2)],
   [S("schale_rund", 1, 2, ("auf:couchtisch",), name="Blickfang auf dem Couchtisch")],
   "Ein starker Mittelpunkt (großer Couchtisch mit Blickfang) lenkt von den vielen Türen ab; der Laufweg führt um "
   "die Sitzgruppe herum.", ("WZ-24",), "75")
+R("E-WZ-18", ("wohnzimmer", "studio"), "Sitzplatz am Fenster", [("fenster", ">=", 1), ("flaeche", ">=", 20)],
+  [S("bank", 1, 3, ("fensternah",), ("im_laufweg",), name="Bank am Fenster")],
+  "Ohne Balkon verbindet ein Sitzplatz am Fenster mit draußen – eine Bank oder Liege, von der man hinein- oder "
+  "hinausschaut.", ("GB-06",), "198")
 R("E-WZ-14", ("wohnzimmer", "studio"), "Freistehendes Sofa", [("sofa_frei", "==", True)],
   [S("konsole", 1, 2, ("hinter:sofa",))],
   "Steht das Sofa frei im Raum, gibt eine niedrige Konsole dahinter Rückendeckung.", ("WZ-10",), "71",
@@ -890,10 +905,9 @@ def _anker_pruefen(sammlung: dict, f: dict, plan: "Plan") -> None:
                     nur_anker = False
                     continue
                 ziele = []
-                for t in teile[1:]:
-                    if t in PLATZHALTER:
-                        t = next((x for x in PLATZHALTER[t] if x in da), None)
-                    ziele.append(t)
+                for teil in teile[1:]:
+                    ziele.append(next((x for x in PLATZHALTER[teil] if x in da), None) if teil in PLATZHALTER
+                                 else teil)
                 if all(z is not None and z in da for z in ziele):
                     aufgeloest = ":".join([teile[0]] + ziele)
                     if aufgeloest not in neu_ort:
@@ -1012,11 +1026,21 @@ def plane(fakten: dict, phase: str = "auswahl", max_belegung: Optional[float] = 
     return plan
 
 
+def _tuer_fenster_gegenueber(raum) -> bool:
+    gegenueber = {"unten": "oben", "oben": "unten", "links": "rechts", "rechts": "links"}
+    for t in raum.tueren:
+        for o in raum.fenster:
+            if o is not t and gegenueber[t.wand] == o.wand and min(t.bis, o.bis) - max(t.von, o.von) > 0.1:
+                return True
+    return False
+
+
 def fakten_aus_raum(raum, bewohner=None, angaben: Optional[dict] = None) -> dict:
     """Fakten aus einem `modell.Raum` (z. B. aus foto3d.py) + optionalen Angaben der Bewohner."""
     f = {"raumtyp": raum.raumtyp, "breite": raum.breite, "laenge": raum.tiefe,
          "deckenhoehe": getattr(raum, "hoehe", 2.5), "fenster": len(raum.fenster), "tueren": len(raum.tueren),
-         "balken": bool(getattr(raum, "balken", None)), "dachschraege": getattr(raum, "schraege", None) is not None}
+         "balken": bool(getattr(raum, "balken", None)), "dachschraege": getattr(raum, "schraege", None) is not None,
+         "tuer_fenster_gegenueber": _tuer_fenster_gegenueber(raum)}
     if bewohner is not None:
         f["paar"] = bool(getattr(bewohner, "paar", False))
         f["personen"] = 2 if f["paar"] else 1
