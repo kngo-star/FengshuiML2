@@ -24,6 +24,7 @@
   "dachschraege": "scan – Dachschräge vorhanden (bool)",
   "erkannt": "scan – feste Objekte, z. B. {'herd','spuele','kuehlschrank','wc','badewanne','dusche','waschtisch','kamin','treppe'}",
   "tuer_in_wohnraum": "scan – Wohnungstür öffnet direkt in diesen Raum (bool)",
+  "tuer_fenster_gegenueber": "scan – eine Tür liegt genau gegenüber einem Fenster (bool)",
   "personen": "angabe – Bewohner (1)",
   "paar": "angabe – Paar teilt das Bett (False)",
   "gaeste": "angabe – übliche Gäste gleichzeitig (2)",
@@ -54,6 +55,7 @@
   "dachschraege": false,
   "erkannt": [],
   "tuer_in_wohnraum": false,
+  "tuer_fenster_gegenueber": false,
   "personen": 1,
   "paar": false,
   "gaeste": 2,
@@ -119,7 +121,7 @@
   "konsole": {
    "name": "Konsole, schmal und niedrig",
    "cv": "console table",
-   "produkt": null,
+   "produkt": "konsole",
    "boden_m2": 0.4,
    "gruppe": "",
    "element": ""
@@ -151,7 +153,7 @@
   "bank": {
    "name": "Bank oder Hocker",
    "cv": "bench",
-   "produkt": null,
+   "produkt": "bank",
    "boden_m2": 0.5,
    "gruppe": "",
    "element": ""
@@ -175,7 +177,7 @@
   "beistelltisch": {
    "name": "Beistelltisch, rund",
    "cv": "side table",
-   "produkt": null,
+   "produkt": "beistelltisch",
    "boden_m2": 0.2,
    "gruppe": "",
    "element": ""
@@ -375,7 +377,7 @@
   "windspiel": {
    "name": "Windspiel (hohl)",
    "cv": "wind chime",
-   "produkt": null,
+   "produkt": "zubehoer",
    "boden_m2": 0.0,
    "gruppe": "",
    "element": ""
@@ -383,7 +385,7 @@
   "mobile": {
    "name": "Mobile oder anderes bewegtes Objekt",
    "cv": "mobile",
-   "produkt": null,
+   "produkt": "zubehoer",
    "boden_m2": 0.0,
    "gruppe": "",
    "element": ""
@@ -439,7 +441,7 @@
   "familienfoto": {
    "name": "Familienfoto im Rahmen (auf einer Fläche)",
    "cv": "photo frame",
-   "produkt": null,
+   "produkt": "zubehoer",
    "boden_m2": 0.0,
    "gruppe": "",
    "element": ""
@@ -471,7 +473,7 @@
   "uhr": {
    "name": "Wanduhr",
    "cv": "clock",
-   "produkt": null,
+   "produkt": "uhr",
    "boden_m2": 0.0,
    "gruppe": "",
    "element": "metall"
@@ -1524,6 +1526,34 @@
    ]
   },
   {
+   "id": "E-AL-17",
+   "raeume": [
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio"
+   ],
+   "titel": "Tür gegenüber dem Fenster",
+   "wenn": [
+    [
+     "tuer_fenster_gegenueber",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Liegen Ein- und Ausgang in einer Linie, schießt das Chi durch den Raum, ohne ihn zu füllen.",
+   "buch": [
+    "GL-09",
+    "EI-19",
+    "AN-06"
+   ],
+   "seiten": "24, 62",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "Tür und Fenster liegen sich genau gegenüber – eine Pflanze oder ein kleiner Tisch mit Blumen seitlich in dieser Linie bremst das Chi (den Weg frei lassen).",
+   "dann": []
+  },
+  {
    "id": "E-AL-16",
    "raeume": [
     "schlafzimmer",
@@ -2241,6 +2271,43 @@
      "prio": 2,
      "ort": [
       "vor:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-18",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "studio"
+   ],
+   "titel": "Fußende zeigt zur Tür",
+   "wenn": [
+    [
+     "bett_fuesse_zur_tuer",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Zeigen die Füße in Linie zur Tür und lässt sich das Bett nicht anders stellen: ein schweres Möbel am Fußende (Bank) oder ein Paravent schützt.",
+   "buch": [
+    "SZ-28"
+   ],
+   "seiten": "110",
+   "ohne": [],
+   "phase": "nach_platzierung",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bank",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "fussende:bett"
      ],
      "nicht": [],
      "name": "",
@@ -3024,6 +3091,49 @@
      ],
      "nicht": [],
      "name": "Blickfang auf dem Couchtisch",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-18",
+   "raeume": [
+    "wohnzimmer",
+    "studio"
+   ],
+   "titel": "Sitzplatz am Fenster",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     1
+    ],
+    [
+     "flaeche",
+     ">=",
+     20
+    ]
+   ],
+   "warum": "Ohne Balkon verbindet ein Sitzplatz am Fenster mit draußen – eine Bank oder Liege, von der man hinein- oder hinausschaut.",
+   "buch": [
+    "GB-06"
+   ],
+   "seiten": "198",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bank",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "fensternah"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "Bank am Fenster",
      "mindestens": false
     }
    ]

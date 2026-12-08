@@ -146,10 +146,11 @@ def test_alle_fuenf_elemente_sind_vertreten():
 
 
 def test_runder_esstisch_stuehle_ueberlappen_nicht():
-    e = einrichten(leer(raumtyp="esszimmer"), seed=3, **SCHNELL)
-    assert e.ergebnis.strafen["H01"] == 0, e.ergebnis.befunde["H01"]
-    stuehle = [m for m in e.layout.moebel if m.typ == "stuhl"]
-    assert len(stuehle) == 4 and len({m.rot for m in stuehle}) == 4, "vier Stühle, rundherum verteilt"
+    for angaben, anzahl in ((None, 4), ({"gaeste": 4}, 6)):     # Stuhlzahl nach Bewohnern + Gästen (E-EZ-02)
+        e = einrichten(leer(raumtyp="esszimmer"), seed=3, angaben=angaben, **SCHNELL)
+        assert e.ergebnis.strafen["H01"] == 0, e.ergebnis.befunde["H01"]
+        stuehle = [m for m in e.layout.moebel if m.typ == "stuhl"]
+        assert len(stuehle) == anzahl and len({m.rot for m in stuehle}) == 4, f"{anzahl} Stühle, rundherum verteilt"
 
 
 def test_kleines_zimmer_laesst_unwichtiges_weg():

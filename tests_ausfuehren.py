@@ -16,13 +16,13 @@ if PROJEKT not in sys.path:
     sys.path.insert(0, PROJEKT)
 os.chdir(PROJEKT)                                   # Tests lesen Dateien wie produkte.json relativ zum Projekt
 
-from tests import (test_buchbeispiele, test_einrichten, test_einrichtungsregeln, test_regeln,  # noqa: E402
-                   test_studie)
+from tests import (test_buchbeispiele, test_einrichten, test_einrichtungsregeln, test_regelplan,  # noqa: E402
+                   test_regeln, test_studie)
 
 
 def main():
     tests = [(n, f) for modul in (test_regeln, test_einrichten, test_studie, test_einrichtungsregeln,
-                                 test_buchbeispiele)
+                                 test_buchbeispiele, test_regelplan)
              for n, f in vars(modul).items() if n.startswith("test_") and callable(f)]
     ok, fehler = 0, []
     start = time.time()
