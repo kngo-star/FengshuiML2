@@ -12,14 +12,15 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | | Anzahl |
 |---|---|
 | Buchregeln (WENN-DANN, `fengshui/buchregeln.py`) | 322 |
+| Einrichtungsregeln für leere Räume (WENN-DANN, `fengshui/einrichtungsregeln.py`) | 43 |
 | davon automatisch geprüft (Grundriss, Foto oder Profil) | 219 |
 | geometrische Prüfungen (`fengshui/regeln.py`) | 81 = 77 aus dem Buch + 4 Menschenverstand (H08–H11) |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`tests_ausfuehren.py`) | 65 |
+| Tests (`tests_ausfuehren.py`) | 74 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
 
-**Quelle der Regeln:** _Titel, Autor·in, Verlag, Jahr – bitte ergänzen._ Die Regeln sind sinngemäß und in
+**Quelle der Regeln:** Cliff Tan, *Feng Shui Modern*, illustriert von Dura Lee, Bloomsbury, London 2022 (ISBN 978-1-5266-3999-8). Die Regeln sind sinngemäß und in
 eigenen Worten zusammengefasst, nicht wörtlich übernommen.
 
 ## ▶ Am einfachsten: nur ein Foto reinlegen (`start.py`)
@@ -66,7 +67,7 @@ Auch `start.py` kann das: Liegt in `fotos_rein` ein Foto **ohne Möbel**, wird d
 | Schritt | Was passiert | Datei |
 |---|---|---|
 | 1 Vermessen | Raumgröße, Tür, Fenster und Kamera aus dem Foto | `foto3d.py` |
-| 2 Auswählen | Einrichtung je Raumtyp und Raumgröße aus dem Katalog – jede Wahl folgt einer Buchregel | `einrichten.py`, `produkte.json` |
+| 2 Auswählen | Grundplan je Raumtyp, dann ergänzen die Einrichtungsregeln je nach Raumgröße, Form, Deckenhöhe, Fenstern und Türen (z. B. Beistelltisch, Bank am Fußende, Sitzecke, Licht in drei Ecken) – jede Wahl folgt einer Buchregel | `einrichten.py`, `einrichtungsregeln.py`, `produkte.json` |
 | 3 Platzieren | Der Optimierer stellt alles mit der Regelbasis; passt etwas nicht, fällt das Unwichtigste weg | `optimierer.py`, `regeln.py` |
 | 4 Zeichnen | Möbel als 3D-Modelle in echten Maßen perspektivisch ins Foto (z-Buffer, Schatten, Lampenschein) | `render3d.py` |
 | 5 Einkaufen | Nummerierte Einkaufsliste: Produkt, Maße, Buchregel, Begründung, Richtpreis, Shop-Link | `katalog.py`, `affiliate.json` |
@@ -75,6 +76,28 @@ Auch `start.py` kann das: Liegt in `fotos_rein` ein Foto **ohne Möbel**, wird d
 runde Nachttische (SZ-45, SZ-26), im Schlafzimmer keine Pflanzen, Spiegel oder Bildschirme (SZ-12, SZ-32, SZ-03),
 runder Couch- und Esstisch (WZ-14, EZ-12), gerade Stuhlzahl (EZ-16), Hängeleuchte nur über dem Tisch (LI-08),
 mehrere niedrige Lichtquellen mit 2700 K (LI-04, LI-02), alle fünf Elemente im Raum (GL-03).
+
+**Einrichtungsregeln (`fengshui/einrichtungsregeln.py`, 43 Regeln):** Die Buchregeln *prüfen* eine Einrichtung;
+die Einrichtungsregeln *erzeugen* sie. Jede ist eine WENN-DANN-Regel, deren WENN-Teil nur benutzt, was der Scan eines
+leeren Raums liefert – Raumtyp, Fläche, Seitenverhältnis, Deckenhöhe, Zahl und Lage von Türen und Fenstern, Dachschräge –
+und deren DANN-Teil Stücke dazunimmt, ersetzt, weglässt oder einen Ort vorgibt (`fenster`, `ecke`, `lange_wand` …).
+Jede Regel nennt die Buchregeln und die Seite im Buch. Beispiele:
+
+| Regel | WENN | DANN |
+|---|---|---|
+| ER-S01 | Schlafzimmer ≥ 15 m² | Bank ans Fußende (SZ-06) |
+| ER-S03 | Schlafzimmer ≥ 17 m² | Sitzecke: Sessel + Beistelltisch in eine Ecke (SZ-06, GL-13) |
+| ER-L01 | Wohn-/Esszimmer ≥ 14 m² | zweite Stehleuchte – drei von vier Ecken beleuchtet (LI-05) |
+| ER-E01 | Esszimmer ≥ 16 m² und ≥ 3,6 m breit | sechs statt vier Stühle (EZ-16) |
+| ER-W14 | Sofa steht nach dem Platzieren frei | niedrige Konsole dahinter (WZ-10) |
+| ER-A02 | Decke < 2,40 m | Bild im Hochformat statt quer (KS-19) |
+| ER-L05 | kein Fenster | keine Pflanzen, dafür Deckenfluter und Obstschale (LI-11, PF-10) |
+
+Die Einrichtung wächst so mit der Raumgröße – aber nicht beliebig: Das Buch warnt vor Deko „zum Füllen“ (KS-01) und
+rät in kleinen Räumen zu wenigen, großen Stücken (WZ-21). Senkt ein Zusatzstück den Feng-Shui-Score deutlich, rechnet
+das Programm noch einmal ohne die Zusatzstücke und nimmt das bessere Ergebnis. Bei Platzmangel fallen zuerst Stücke weg,
+die Boden brauchen – Bilder und Leuchten auf Tischen bleiben. Alle Einrichtungsregeln stehen auch in `regelbasis.md`.
+Ohne Regeln (nur Grundplan): `einrichten(..., mit_regeln=False)`.
 
 **Geld verdienen (Affiliate):** In `affiliate.json` stehen die Shops (IKEA, Galaxus, Amazon). Solange dort keine
 Partner-Kennung eingetragen ist, sind es normale Links. Mit Kennung (z. B. Amazon `tag`) oder der Deeplink-Vorlage

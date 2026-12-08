@@ -26,13 +26,14 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Optional
 
-from .bewertung import Ergebnis
+from .bewertung import Ergebnis, bewerte
+from .einrichtungsregeln import anwenden, merkmale, merkmale_nachher, ort_kosten
 from .katalog import (ELEMENT_NAME, STILE, Position, Produkt, bild_als_daten, einkaufsliste_daten,
                       einkaufsliste_html, einkaufsliste_text, hex_zu_rgb, lade_produkte, lade_shops)
-from .modell import VEKTOR_WAND, Bewohner, Layout, Moebel
+from .modell import DECKENOBJEKTE, FLACH, VEKTOR_WAND, WANDOBJEKTE, Bewohner, Layout, Moebel
 from .optimierer import kinder_platzieren, optimiere
 
 RAUMTYPEN = ("schlafzimmer", "gaestezimmer", "kinderzimmer", "wohnzimmer", "esszimmer", "buero", "studio")
@@ -47,10 +48,12 @@ class Wunsch:
     name: str                              # Name im Grundriss
     prio: int = 1                          # 1 = muss, 2 = soll, 3 = schön zu haben (wird zuerst weggelassen)
     gehoert_zu: Optional[str] = None       # hängt an diesem Möbel (Nachttisch → Bett)
-    seite: Optional[str] = None            # "links" | "rechts" | "vorne" | "auf" | "unter"
+    seite: Optional[str] = None            # "links" | "rechts" | "vorne" | "hinten" | "auf" | "auf_rand" | "unter"
     abstand: float = 0.02
     quer: bool = False                     # Teppich quer legen (lange Seite quer zum Möbel)
     menge: int = 1                         # nur für Zubehör ohne eigenes Möbel im Grundriss
+    ort: Optional[str] = None              # Platzierungswunsch aus einrichtungsregeln.py ("fenster", "ecke" …)
+    zusammen: Optional[str] = None         # wird nur zusammen mit diesem Stück weggelassen (Stuhlpaar)
 
 
 def _teppich(raum, wunschgroesse: list[str], produkte: dict) -> Optional[str]:
@@ -209,6 +212,7 @@ class Einrichtung:
     neu: set = field(default_factory=set)               # Namen der neu gestellten Möbel
     stil: str = "natur"
     budget: str = "mittel"
+    regeln: list[str] = field(default_factory=list)     # angewandte Einrichtungsregeln (ER-…)
 
     @property
     def nummern(self) -> dict[str, int]:
@@ -228,6 +232,8 @@ class Einrichtung:
         z.append(einkaufsliste_text(self.positionen, shops or lade_shops(), self.stil, self.budget))
         if self.hinweise:
             z += ["", "HINWEISE"] + [f"  • {h}" for h in self.hinweise]
+        if self.regeln:
+            z += ["", "ANGEWANDTE EINRICHTUNGSREGELN (einrichtungsregeln.py): " + ", ".join(self.regeln)]
         return "\n".join(z)
 
 
@@ -240,6 +246,28 @@ def _moebel_aus(wunsch: Wunsch, p: Produkt) -> Moebel:
     if wunsch.gehoert_zu:
         m.gehoert_zu, m.seite, m.abstand = wunsch.gehoert_zu, wunsch.seite, wunsch.abstand
     return m
+
+
+def _regeln_anwenden(raum, bewohner: Bewohner, wuensche: list[Wunsch], produkte: dict,
+                     hinweise: list[str]) -> tuple[list[Wunsch], dict[str, str], list[str], set[str]]:
+    """Einrichtungsregeln (Phase 'vorher') auf den Grundplan anwenden: Stücke dazu, ersetzen, weglassen, Orte."""
+    a = anwenden(wuensche, merkmale(raum, bewohner), produkte, "vorher")
+    neu: list[Wunsch] = []
+    for w in wuensche:
+        if w.name in a.ohne_namen:
+            continue
+        neu.append(replace(w, pid=a.ersetzt[w.name]) if w.name in a.ersetzt else w)
+    for n in a.neu:
+        neu.append(Wunsch(n.pid, n.name, n.prio, n.gehoert_zu, n.seite, n.abstand, ort=n.ort, zusammen=n.zusammen))
+    orte = {w.name: w.ort for w in neu if w.ort}
+    orte.update(a.orte)
+    hinweise += a.tipps
+    return neu, orte, a.regeln, {n.name for n in a.neu}
+
+
+def _braucht_boden(p: Produkt) -> bool:
+    """Steht das Stück auf dem Boden im Weg? (Bilder, Leuchten auf Tischen, Teppiche, Zubehör: nein)"""
+    return p.typ != "zubehoer" and p.typ not in WANDOBJEKTE | DECKENOBJEKTE | FLACH
 
 
 def _abhaengige(wuensche: list[Wunsch], name: str) -> set[str]:
@@ -279,8 +307,8 @@ def _wand_konflikte(lay: Layout, abstand: float = 0.25, fenster_abstand: float =
 def _ort(m: Moebel, layout: Layout) -> str:
     raum = layout.raum
     if m.gehoert_zu:
-        wie = {"links": "links neben", "rechts": "rechts neben", "vorne": "vor", "auf": "auf/über",
-               "unter": "unter"}.get(m.seite or "", "bei")
+        wie = {"links": "links neben", "rechts": "rechts neben", "vorne": "vor", "hinten": "hinter",
+               "auf": "auf/über", "auf_rand": "auf", "unter": "unter"}.get(m.seite or "", "bei")
         return f"{wie} {m.gehoert_zu}"
     if m.ist_deckenobjekt:
         return "an der Decke"
@@ -300,12 +328,14 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                gewichte: Optional[dict] = None, iterationen: int = 3000, neustarts: int = 6,
                seed: Optional[int] = None, sichtbar: Optional[Callable] = None, sichtbar_gewicht: float = 4.0,
                mit_tv: bool = True, produkte: Optional[dict] = None, ausgabe: bool = True,
-               max_runden: int = 8) -> Einrichtung:
+               max_runden: int = 8, mit_regeln: bool = True) -> Einrichtung:
     """Richtet den Raum in `basis` ein (leer oder mit schon vorhandenen Möbeln, die stehen bleiben).
 
     sichtbar: optionale Funktion Rechteck -> Anteil 0..1, der im Foto zu sehen ist. Möbel werden dann
               (mit kleinem Gewicht) lieber dorthin gestellt, wo das Foto sie zeigen kann. Die Feng-Shui-Regeln
               haben immer Vorrang.
+    mit_regeln: die Einrichtungsregeln aus einrichtungsregeln.py anwenden (mehr Stücke je nach Raumgröße,
+                Deckenhöhe, Fenstern …). False = nur der Grundplan.
     """
     if stil not in STILE:
         raise ValueError(f"Stil '{stil}' gibt es nicht – möglich: {', '.join(STILE)}")
@@ -321,6 +351,12 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
         m.fest = True
     vorhandene_typen = {m.typ for m in bestand}
     wuensche = _plan(raum, basis.bewohner, produkte, mit_tv)
+    orte: dict[str, str] = {}
+    angewandt: list[str] = []
+    regel_stuecke: set[str] = set()
+    if mit_regeln:
+        wuensche, orte, angewandt, regel_stuecke = _regeln_anwenden(raum, basis.bewohner, wuensche, produkte,
+                                                                     hinweise)
     umbenennen: dict[str, str] = {}
     for w in list(wuensche):
         p = produkte[w.pid]
@@ -339,6 +375,8 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
 
     def zusatz(lay: Layout) -> float:
         k = 3.0 * _wand_konflikte(lay)
+        if orte:
+            k += 1.5 * ort_kosten(lay, orte)
         if sichtbar is not None and sichtbar_gewicht > 0:
             for m in lay.moebel:
                 if m.fest or m.gehoert_zu or m.ist_deckenobjekt:
@@ -370,12 +408,53 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
             hinweise.append("Der Raum ist sehr klein: Nicht alle praktischen Regeln (z. B. 60 cm Laufweg) "
                             "lassen sich erfüllen. Bitte den Grundriss prüfen.")
             break
-        raus = max(kandidaten, key=lambda w: (w.prio, wuensche.index(w)))
+        # Platz schaffen: zuerst Stücke, die auf dem Boden stehen – Bilder, Leuchten auf Tischen und Teppiche
+        # brauchen keinen Boden; sie wegzulassen macht den Raum nur leerer, nicht machbarer.
+        boden = [w for w in kandidaten if _braucht_boden(produkte[w.pid])]
+        raus = max(boden or kandidaten, key=lambda w: (w.prio, produkte[w.pid].masse[0] * produkte[w.pid].masse[1],
+                                                       wuensche.index(w)))
         weg = _abhaengige(wuensche, raus.name)
+        if raus.zusammen:
+            weg |= _abhaengige(wuensche, raus.zusammen)
         weggelassen += [w.name for w in wuensche if w.name in weg]
         wuensche = [w for w in wuensche if w.name not in weg]
+
+    # ---- Gegenprobe: Mehr Stücke nur, wenn die Feng-Shui-Bewertung nicht deutlich leidet. Ist der Score niedrig,
+    #      wird einmal ohne die zusätzlichen Bodenstücke aus den Einrichtungsregeln gerechnet.
+    if mit_regeln and erg.machbar and erg.score < 80:
+        extra = [w for w in wuensche if w.name in regel_stuecke and _braucht_boden(produkte[w.pid])]
+        if extra:
+            weg = set().union(*(_abhaengige(wuensche, w.name) for w in extra))
+            rest = [w for w in wuensche if w.name not in weg]
+            moebel = [m.kopie() for m in bestand] + [_moebel_aus(w, produkte[w.pid]) for w in rest
+                                                      if produkte[w.pid].typ != "zubehoer"]
+            start = Layout(raum, moebel, basis.bewohner)
+            kinder_platzieren(start)
+            lay2, erg2 = optimiere(start, iterationen=iterationen, neustarts=neustarts, gewichte=gewichte,
+                                   seed=None if seed is None else seed + 100, anzahl_ergebnisse=1, ausgabe=False,
+                                   zusatzkosten=zusatz)[0]
+            if erg2.machbar and erg2.score > erg.score + 10:
+                lay, erg = lay2, erg2
+                weggelassen += [w.name for w in wuensche if w.name in weg]
+                wuensche = rest
     if weggelassen:
         hinweise.append("Aus Platzgründen weggelassen: " + ", ".join(weggelassen) + ".")
+
+    # ---- Einrichtungsregeln, Phase 'nachher': hängt vom fertigen Grundriss ab (z. B. Sofa steht frei →
+    #      Konsole dahinter). Wird nur übernommen, wenn alles machbar bleibt und der Score nicht sinkt.
+    if mit_regeln and erg.machbar:
+        a2 = anwenden(wuensche, merkmale_nachher(lay), produkte, "nachher")
+        if a2.neu:
+            probe = lay.kopie()
+            dazu = [Wunsch(n.pid, n.name, n.prio, n.gehoert_zu, n.seite, n.abstand) for n in a2.neu]
+            for w in dazu:
+                probe.moebel.append(_moebel_aus(w, produkte[w.pid]))
+            kinder_platzieren(probe)
+            erg2 = bewerte(probe, gewichte)
+            if erg2.machbar and erg2.score >= erg.score - 0.5:
+                lay, erg = probe, erg2
+                wuensche += dazu
+                angewandt += a2.regeln
 
     # ---- Aussehen (Farben) und Deko fürs Bild
     palette = {k: hex_zu_rgb(v[0]) for k, v in STILE[stil].items()}
@@ -447,7 +526,7 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
         hinweise.append("Im Foto wurde keine Tür gefunden. Ohne Tür fehlen die Regeln zur Kommandoposition – "
                         "am besten so fotografieren, dass die Tür im Bild ist, oder aus der Tür heraus.")
     return Einrichtung(lay, erg, positionen, aussehen, deko, elemente, hinweise, weggelassen,
-                       {w.name for w in wuensche if produkte[w.pid].typ != "zubehoer"}, stil, budget)
+                       {w.name for w in wuensche if produkte[w.pid].typ != "zubehoer"}, stil, budget, angewandt)
 
 
 # ====================================================================== 3. Foto → Ergebnisdateien

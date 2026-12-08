@@ -1993,6 +1993,270 @@ Prüfart: 🟢 Grundriss (automatisch) · 🔵 Foto (automatisch) · 🟣 Profil
 - **Warum:** So entsteht Naturverbindung.
 - <sub>Räume: alle Räume</sub>
 
+## Einrichtungsregeln: Was in einen leeren Raum gehört
+
+Die Buchregeln oben **prüfen** eine Einrichtung. Diese Regeln (`fengshui/einrichtungsregeln.py`) **erzeugen** sie: Sie sagen, welche Stücke in einen leer gescannten Raum kommen und wohin. Die WENN-Teile benutzen nur, was der Raum-Scan liefert (Raumtyp, Fläche, Seitenverhältnis, Deckenhöhe, Türen, Fenster, Schräge) und – Phase *nachher* – den fertigen Grundriss.
+
+Platzierungswünsche: `fenster` = nahe an einem Fenster · `ecke` = in einer Raumecke · `lange_wand` = an einer der langen Wände · `stirnwand` = an einer der kurzen Wände (Stirnseite) · `gegenueber_tuer` = an der Wand gegenüber der Tür (erster Blick beim Eintreten) · `wand_niedrig` = an der niedrigen Seite der Dachschräge · `hinter:NAME` = hinter der Person am Möbel NAME
+
+### ER-L01 · Drei von vier Ecken beleuchten
+- **WENN** der Raum ist 14 m² oder größer  <sub>`raumtyp in ['wohnzimmer', 'esszimmer', 'studio'] UND flaeche >= 14`</sub>
+- **DANN** eine zweite Stehleuchte in eine Ecke stellen – zusammen mit Tisch- und Stehleuchte sind dann drei Ecken beleuchtet, eine bleibt bewusst im Schatten  <sub>neu: Stehleuchte 2 (stehleuchte, Ort ecke); Ort: Stehleuchte → ecke</sub>
+- **Warum:** Mehrere niedrige Lichtquellen geben Tiefe; drei beleuchtete Ecken und eine dunkle halten Yin und Yang im Gleichgewicht.
+- <sub>Räume: wohnzimmer, esszimmer, studio · Buchregeln: LI-05, LI-04, WZ-19 · PDF-S. 160</sub>
+
+### ER-L02 · Stehleuchte in die Ecke
+- **WENN** im Plan steht eine Steh- oder Deckenfluter-Leuchte  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer', 'kinderzimmer', 'buero']`</sub>
+- **DANN** die Stehleuchte in eine Raumecke stellen  <sub>Ort: Stehleuchte → ecke, Deckenfluter → ecke</sub>
+- **Warum:** Stehleuchten gehören in Ecken – dort heben sie das Licht und lassen die Mitte ruhig.
+- <sub>Räume: schlafzimmer, gaestezimmer, kinderzimmer, buero · Buchregeln: LI-05 · PDF-S. 160</sub>
+
+### ER-L03 · Licht vor dem Fenster
+- **WENN** der Raum hat mindestens ein Fenster  <sub>`raumtyp in ['wohnzimmer', 'esszimmer', 'studio'] UND fenster >= 1`</sub>
+- **DANN** die erste Stehleuchte nahe ans Fenster stellen  <sub>Ort: Stehleuchte → fenster</sub>
+- **Warum:** Am Fenster kommt tagsüber das Licht her – abends wirkt eine Lampe dort am natürlichsten.
+- <sub>Räume: wohnzimmer, esszimmer, studio · Buchregeln: LI-06 · PDF-S. 160</sub>
+
+### ER-L04 · Niedrige Decke: Licht nach oben
+- **WENN** die Decke ist niedriger als 2,40 m  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer', 'kinderzimmer', 'wohnzimmer', 'esszimmer', 'buero', 'studio'] UND decke < 2.4`</sub>
+- **DANN** einen Deckenfluter (Uplighter) in eine Ecke stellen  <sub>neu: Deckenfluter (stehleuchte-uplight, Ort ecke)</sub>
+- **Warum:** Stehleuchten und Uplighter lassen niedrige Decken höher wirken.
+- <sub>Räume: schlafzimmer, gaestezimmer, kinderzimmer, wohnzimmer, esszimmer, buero, studio · Buchregeln: LI-11, KS-19 · PDF-S. 160, 163</sub>
+
+### ER-L05 · Kein Fenster: Uplighter statt Pflanzen
+- **WENN** der Raum hat kein Fenster  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer', 'kinderzimmer', 'wohnzimmer', 'esszimmer', 'buero', 'studio'] UND fenster == 0`</sub>
+- **DANN** Pflanzen weglassen (sie würden eingehen), stattdessen einen Deckenfluter, der Licht an die Wände wirft, und eine volle Obstschale als Zeichen von Leben  <sub>neu: Deckenfluter (stehleuchte-uplight, Ort ecke), Obstschale (obstschale); ohne: pflanze</sub>
+- **Warum:** Ohne Tageslicht sterben Pflanzen; Kunstpflanzen lehnt das Buch ab. Weiches Licht an den Wänden ersetzt das fehlende Fenster besser als eine einzelne Deckenlampe.
+- <sub>Räume: schlafzimmer, gaestezimmer, kinderzimmer, wohnzimmer, esszimmer, buero, studio · Buchregeln: LI-11, PF-06, PF-10, BA-08 · PDF-S. 163, 193–194</sub>
+
+### ER-L06 · Dachschräge: Licht an die niedrige Seite
+- **WENN** der Raum hat eine Dachschräge  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer', 'kinderzimmer', 'wohnzimmer', 'esszimmer', 'buero', 'studio'] UND schraege == True`</sub>
+- **DANN** eine Stehleuchte an die niedrige Seite der Schräge stellen  <sub>neu: Leuchte Schräge (stehleuchte, Ort wand_niedrig)</sub>
+- **Warum:** Licht unter dem niedrigen Ende ‚hebt‘ die drückende Decke optisch an.
+- <sub>Räume: schlafzimmer, gaestezimmer, kinderzimmer, wohnzimmer, esszimmer, buero, studio · Buchregeln: LI-06, WZ-11, SZ-34 · PDF-S. 70, 160</sub>
+
+### ER-L07 · Arbeitsleuchte auf dem Schreibtisch
+- **WENN** im Büro steht ein Schreibtisch  <sub>`raumtyp in ['buero'] UND Plan enthält 'Schreibtisch'`</sub>
+- **DANN** eine Schreibtischleuchte auf den Tisch stellen  <sub>neu: Schreibtischleuchte (schreibtischleuchte, auf_rand Schreibtisch)</sub>
+- **Warum:** Im Büro soll das Licht gleichmäßig und hell sein; gerichtete Arbeitsleuchten gehören auf Arbeitstische (nicht ins Schlafzimmer).
+- <sub>Räume: buero · Buchregeln: BU-08, LI-04 · PDF-S. 99, 162–163</sub>
+
+### ER-W01 · Beistelltisch neben dem Sofa
+- **WENN** im Plan steht ein Sofa  <sub>`raumtyp in ['wohnzimmer', 'studio'] UND Plan enthält 'Sofa'`</sub>
+- **DANN** einen runden Beistelltisch rechts neben das Sofa stellen  <sub>neu: Beistelltisch (beistelltisch-rund, rechts Sofa)</sub>
+- **Warum:** Beistelltische lassen das Sofa breiter und großzügiger wirken und geben den Sitzenden seitlichen Halt (Drache und Tiger).
+- <sub>Räume: wohnzimmer, studio · Buchregeln: WZ-15, GL-16 · PDF-S. 71</sub>
+
+### ER-W02 · Großes Wohnzimmer: Beistelltische auf beiden Seiten
+- **WENN** das Wohnzimmer ist 18 m² oder größer  <sub>`raumtyp in ['wohnzimmer'] UND flaeche >= 18 UND Plan enthält 'Sofa'`</sub>
+- **DANN** einen zweiten Beistelltisch links neben das Sofa stellen  <sub>neu: Beistelltisch links (beistelltisch-rund, links Sofa)</sub>
+- **Warum:** Links und rechts gleich viel Halt – das Sofa wirkt im großen Raum nicht verloren.
+- <sub>Räume: wohnzimmer · Buchregeln: WZ-15, GL-16 · PDF-S. 71</sub>
+
+### ER-W03 · Genug Sitzplätze für Bewohner und Gäste
+- **WENN** zwei Personen wohnen hier und der Raum ist 14 m² oder größer  <sub>`raumtyp in ['wohnzimmer'] UND paar == True UND flaeche >= 14`</sub>
+- **DANN** einen zweiten Sessel zum Sitzkreis stellen  <sub>neu: Sessel 2 (sessel)</sub>
+- **Warum:** Im Wohnzimmer ist jeder willkommen: Es braucht Plätze für alle Bewohner UND Gäste; Sessel schauen zum Sofa.
+- <sub>Räume: wohnzimmer · Buchregeln: WZ-03, WZ-12, WZ-02 · PDF-S. 68, 71</sub>
+
+### ER-W04 · Leseecke: Licht am Sessel
+- **WENN** das Wohnzimmer ist 18 m² oder größer  <sub>`raumtyp in ['wohnzimmer'] UND flaeche >= 18 UND Plan enthält 'Sessel'`</sub>
+- **DANN** neben den Sessel eine Leseleuchte stellen  <sub>neu: Leseleuchte (stehleuchte, links Sessel)</sub>
+- **Warum:** Gerichtetes Licht gehört an Plätze, an denen man liest – als Stehleuchte direkt neben dem Sessel.
+- <sub>Räume: wohnzimmer · Buchregeln: WZ-23, LI-04 · PDF-S. 75, 163</sub>
+
+### ER-W05 · Vase mit Blumen auf das Sideboard
+- **WENN** im Plan steht ein Sideboard  <sub>`raumtyp in ['wohnzimmer', 'esszimmer'] UND Plan enthält 'Sideboard'`</sub>
+- **DANN** eine Vase mit frischen Blumen auf das Sideboard stellen  <sub>neu: Vase mit Blumen (vase-blumen, auf Sideboard)</sub>
+- **Warum:** Vasen gehören auf Tische und Sideboards – und sind immer gefüllt; Tische und Sideboards sind nie leer.
+- <sub>Räume: wohnzimmer, esszimmer · Buchregeln: KS-06, EZ-08 · PDF-S. 78, 173</sub>
+
+### ER-W06 · Kissen und Plaid aufs Sofa
+- **WENN** im Plan steht ein Sofa  <sub>`raumtyp in ['wohnzimmer', 'studio'] UND Plan enthält 'Sofa'`</sub>
+- **DANN** zwei Kissen und ein Plaid in einer Akzentfarbe aufs Sofa legen  <sub>neu: Kissen und Plaid (kissen-plaid, an Sofa)</sub>
+- **Warum:** Wer sich an farbige Wände nicht traut, bringt Farbe über Objekte und Decken ins Zimmer – mit Zurückhaltung.
+- <sub>Räume: wohnzimmer, studio · Buchregeln: KS-20 · PDF-S. 178</sub>
+
+### ER-W07 · Familienfotos auf den Beistelltisch
+- **WENN** im Plan steht ein Beistelltisch  <sub>`raumtyp in ['wohnzimmer'] UND Plan enthält 'Beistelltisch'`</sub>
+- **DANN** gerahmte Familienfotos auf den Beistelltisch stellen (nicht hoch an die Wand)  <sub>neu: Bilderrahmen (bilderrahmen, auf Beistelltisch)</sub>
+- **Warum:** Fotos von Menschen, die man liebt, stehen nah bei einem – als säßen sie mit am Tisch.
+- <sub>Räume: wohnzimmer · Buchregeln: KS-03 · PDF-S. 172</sub>
+
+### ER-W08 · Großes Wohnzimmer: großes Bild über dem Sideboard
+- **WENN** das Wohnzimmer ist 16 m² oder größer  <sub>`raumtyp in ['wohnzimmer'] UND flaeche >= 16`</sub>
+- **DANN** statt des kleinen ein großes Bild aufhängen, mittig über einem niedrigen Möbel  <sub>ersetze: Bild → bild-gross</sub>
+- **Warum:** Große Bilder hängen mittig über niedrigen Möbeln; ein großes Bild gibt mehr Weite als viele kleine.
+- <sub>Räume: wohnzimmer · Buchregeln: KS-18, KS-19, WZ-18 · PDF-S. 71, 177</sub>
+
+### ER-W09 · Kleines Wohnzimmer: wenige, große Stücke
+- **WENN** das Wohnzimmer ist kleiner als 12 m²  <sub>`raumtyp in ['wohnzimmer'] UND flaeche < 12`</sub>
+- **DANN** ein großes Bild statt eines kleinen; keine zusätzlichen Kleinmöbel  <sub>ersetze: Bild → bild-gross</sub>
+- **Warum:** Ein kleiner Raum ist gemütlich: lieber wenige, große Stücke und Größe über Kunst und Licht, die keinen Boden brauchen.
+- <sub>Räume: wohnzimmer · Buchregeln: WZ-21 · PDF-S. 72</sub>
+
+### ER-W10 · Langes Wohnzimmer: Kunst an die Längswand, Licht ans Ende
+- **WENN** der Raum ist mindestens anderthalbmal so lang wie breit  <sub>`raumtyp in ['wohnzimmer'] UND laengs >= 1.5`</sub>
+- **DANN** Bild und Spiegel an eine lange Wand, die zweite Stehleuchte an die Stirnseite  <sub>Ort: Bild → lange_wand, Spiegel → lange_wand, Stehleuchte 2 → stirnwand</sub>
+- **Warum:** Kunst an den Längswänden wirkt wie ein Fenster und macht den Raum breiter; ein Spiegel am Ende würde das Chi beschleunigen; Licht am Ende holt den Raum nach vorne.
+- <sub>Räume: wohnzimmer · Buchregeln: WZ-22, LI-06 · PDF-S. 73, 160</sub>
+
+### ER-W11 · Viele Türen und Fenster: starke Mitte
+- **WENN** der Raum hat vier oder mehr Türen und Fenster  <sub>`raumtyp in ['wohnzimmer'] UND oeffnungen >= 4`</sub>
+- **DANN** einen größeren runden Couchtisch (100 cm) als Mittelpunkt  <sub>ersetze: Couchtisch → couchtisch-rund-100</sub>
+- **Warum:** Viele Öffnungen ziehen den Blick weg – ein großer Couchtisch verankert die Sitzgruppe.
+- <sub>Räume: wohnzimmer · Buchregeln: WZ-24, WZ-14 · PDF-S. 71, 75</sub>
+
+### ER-W12 · Pflanzen als Gruppe ans Fenster
+- **WENN** der Raum hat ein Fenster  <sub>`raumtyp in ['wohnzimmer', 'esszimmer', 'buero', 'studio'] UND fenster >= 1`</sub>
+- **DANN** die Pflanzen als Gruppe nahe ans Fenster stellen (nicht im Raum verteilen)  <sub>Ort: Monstera → fenster</sub>
+- **Warum:** Pflanzen brauchen Licht und wirken als Gruppe stärker; am Fenster mildern sie grelles Licht.
+- <sub>Räume: wohnzimmer, esszimmer, buero, studio · Buchregeln: PF-04, BU-10, PF-02 · PDF-S. 99, 189–190</sub>
+
+### ER-W13 · Mehrere Fenster: dritte Pflanze in die Gruppe
+- **WENN** zwei oder mehr Fenster und mindestens 16 m²  <sub>`raumtyp in ['wohnzimmer', 'buero'] UND fenster >= 2 UND flaeche >= 16 UND Plan enthält 'Monstera'`</sub>
+- **DANN** einen Farn zur Pflanzengruppe stellen  <sub>neu: Farn (pflanze-farn, links Monstera)</sub>
+- **Warum:** Volle, weiche, grüne Pflanzen sind die besten; Farne zeigen, dass das Zuhause fruchtbar ist.
+- <sub>Räume: wohnzimmer, buero · Buchregeln: PF-04, PF-07 · PDF-S. 190</sub>
+
+### ER-W14 · Frei stehendes Sofa: Konsole dahinter  (nach dem Platzieren)
+- **WENN** das Sofa steht nach dem Platzieren nicht mit dem Rücken an einer Wand  <sub>`raumtyp in ['wohnzimmer', 'studio'] UND sofa_frei == True UND Plan enthält 'Sofa'`</sub>
+- **DANN** eine niedrige Konsole direkt hinter das Sofa stellen  <sub>neu: Konsole (konsole-schmal, hinten Sofa)</sub>
+- **Warum:** Ohne Wand fehlt der Schildkröte der Rückhalt; eine niedrige Konsole gibt ihn zurück.
+- <sub>Räume: wohnzimmer, studio · Buchregeln: WZ-10, GL-14 · PDF-S. 70</sub>
+
+### ER-E01 · Großer Tisch: sechs Stühle
+- **WENN** das Esszimmer ist 16 m² oder größer und mindestens 3,60 m breit (großer runder Tisch)  <sub>`raumtyp in ['esszimmer'] UND flaeche >= 16 UND kurz >= 3.6 UND Plan enthält 'Esstisch'`</sub>
+- **DANN** zwei weitere gleiche Stühle – insgesamt sechs, immer eine gerade Zahl  <sub>neu: Stuhl 5 (stuhl-ess, an Esstisch), Stuhl 6 (stuhl-ess, an Esstisch)</sub>
+- **Warum:** Der Tisch passt zur Zahl der Gäste – zu große, immer leere Tische bringen Ungleichgewicht; die Stuhlzahl ist gerade, alle Stühle gleich.
+- <sub>Räume: esszimmer · Buchregeln: EZ-16, EZ-15, EZ-03 · PDF-S. 80–81</sub>
+
+### ER-E02 · Langes Esszimmer: Konsole an die Stirnseite
+- **WENN** der Raum ist mindestens 1,4-mal so lang wie breit  <sub>`raumtyp in ['esszimmer'] UND laengs >= 1.4`</sub>
+- **DANN** eine Konsole an eine Stirnwand, Spiegel und Bild an die Längswände  <sub>neu: Konsole (konsole-schmal, Ort stirnwand); Ort: Spiegel → lange_wand, Bild → lange_wand</sub>
+- **Warum:** Im langen Esszimmer bleibt an den Enden Platz für Konsolen; Spiegel und Kunst an den Längswänden machen ihn breiter, Spiegel an den Enden würden das Chi beschleunigen.
+- <sub>Räume: esszimmer · Buchregeln: EZ-21, EZ-19 · PDF-S. 84</sub>
+
+### ER-E03 · Kleines Esszimmer: großes Bild
+- **WENN** das Esszimmer ist kleiner als 12 m²  <sub>`raumtyp in ['esszimmer'] UND flaeche < 12`</sub>
+- **DANN** ein großes statt eines kleinen Bildes  <sub>ersetze: Bild → bild-gross</sub>
+- **Warum:** Im kleinen Esszimmer nicht alles klein machen: ein großes Kunstwerk lässt den Raum größer wirken.
+- <sub>Räume: esszimmer · Buchregeln: EZ-20, KS-19 · PDF-S. 82</sub>
+
+### ER-E04 · Pflanzen machen die Ecken weich
+- **WENN** der Raum ist 14 m² oder größer und hat ein Fenster  <sub>`raumtyp in ['esszimmer', 'wohnzimmer'] UND flaeche >= 14 UND fenster >= 1`</sub>
+- **DANN** eine zweite große Pflanze in eine freie Ecke  <sub>neu: Pflanze Ecke (pflanze-monstera, Ort ecke)</sub>
+- **Warum:** Leere Ecken werden mit Möbeln gefüllt oder mit Pflanzen weich gemacht; Pflanzen bringen Yang-Energie.
+- <sub>Räume: esszimmer, wohnzimmer · Buchregeln: PF-02 · PDF-S. 70, 79, 189</sub>
+
+### ER-E05 · Blickfang gegenüber der Tür
+- **WENN** der Raum ist nicht lang und schmal und hat eine Tür  <sub>`raumtyp in ['wohnzimmer', 'esszimmer'] UND laengs < 1.5 UND tueren >= 1`</sub>
+- **DANN** das Bild an die Wand gegenüber der Tür hängen  <sub>Ort: Bild → gegenueber_tuer</sub>
+- **Warum:** Ein Raum muss vor allem von einem Punkt aus gut aussehen: vom Eingang. Ein Blickfang dort zieht hinein.
+- <sub>Räume: wohnzimmer, esszimmer · Buchregeln: EI5-01, EI5-02, EI-21 · PDF-S. 65, 148</sub>
+
+### ER-S01 · Großes Schlafzimmer: Bank am Fußende
+- **WENN** das Schlafzimmer ist 15 m² oder größer  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer'] UND flaeche >= 15 UND Plan enthält 'Bett'`</sub>
+- **DANN** eine gepolsterte Bank ans Fußende des Bettes  <sub>neu: Bank (bank-bett, vorne Bett)</sub>
+- **Warum:** Ein großes Schlafzimmer wirkt schutzlos; eine Bank am Fußende schützt den Bereich um das Bett.
+- <sub>Räume: schlafzimmer, gaestezimmer · Buchregeln: SZ-06 · PDF-S. 108</sub>
+
+### ER-S02 · Fußende zur Tür: Bank davor  (nach dem Platzieren)
+- **WENN** das Fußende zeigt nach dem Platzieren direkt zur Tür  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer', 'studio'] UND bett_fuss_zur_tuer == True UND Plan enthält 'Bett'`</sub>
+- **DANN** ein schweres Möbel – eine Bank – ans Fußende stellen  <sub>neu: Bank (bank-bett, vorne Bett)</sub>
+- **Warum:** Die Füße sollen nicht in Linie zur Tür zeigen; geht es nicht anders, schützt ein schweres Möbel am Fußende.
+- <sub>Räume: schlafzimmer, gaestezimmer, studio · Buchregeln: SZ-28 · PDF-S. 110</sub>
+
+### ER-S03 · Großes Schlafzimmer: Sitzecke als zweite Zone
+- **WENN** das Schlafzimmer ist 17 m² oder größer  <sub>`raumtyp in ['schlafzimmer'] UND flaeche >= 17`</sub>
+- **DANN** eine Sitzecke: Sessel mit Beistelltisch in eine Ecke  <sub>neu: Sessel (sessel, Ort ecke), Beistelltisch (beistelltisch-rund, rechts Sessel)</sub>
+- **Warum:** Große Schlafzimmer in Zonen gliedern – Schlafen und Sitzen; ein Sessel lenkt zudem das Chi vom Bett ab.
+- <sub>Räume: schlafzimmer · Buchregeln: SZ-06, GL-13 · PDF-S. 108, 112</sub>
+
+### ER-S04 · Langes Schlafzimmer: Kunst an die Längswand
+- **WENN** das Zimmer ist mindestens anderthalbmal so lang wie breit  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer', 'kinderzimmer'] UND laengs >= 1.5`</sub>
+- **DANN** das Bild an eine lange Wand und ein zweites leichtes Bild dazu – keine Spiegel  <sub>neu: Bild 2 (bild-landschaft, Ort lange_wand); Ort: Bild → lange_wand</sub>
+- **Warum:** Kunst an den Längswänden macht den Raum breiter; Spiegel stören im Schlafzimmer die Ruhe.
+- <sub>Räume: schlafzimmer, gaestezimmer, kinderzimmer · Buchregeln: SZ-48, KS-19 · PDF-S. 118</sub>
+
+### ER-S05 · Schlafzimmer ohne Fenster
+- **WENN** der Scan findet im Schlafzimmer kein Fenster  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer', 'kinderzimmer'] UND fenster == 0`</sub>
+- **DANN** Hinweis: laut Buch nie einen fensterlosen Raum zum Schlafen nutzen  <sub>Hinweis</sub>
+- **Warum:** Ein Schlafzimmer braucht Tür und Fenster für einen gesunden Chi-Fluss – wo keine Pflanze leben könnte, soll man nicht schlafen.
+- <sub>Räume: schlafzimmer, gaestezimmer, kinderzimmer · Buchregeln: SZ-07 · PDF-S. 108</sub>
+
+### ER-B01 · Regal hinter dem Arbeitsplatz
+- **WENN** im Büro stehen Schreibtisch und Regal  <sub>`raumtyp in ['buero'] UND Plan enthält 'Regal' UND Plan enthält 'Schreibtisch'`</sub>
+- **DANN** das Regal hinter die Person am Schreibtisch stellen, in Reichweite  <sub>Ort: Regal → hinter:Schreibtisch</sub>
+- **Warum:** Nachschlagewerke hinter dir geben Rückhalt (Wissen, Mentoren); vor dir bleibt es frei für klare Gedanken.
+- <sub>Räume: buero · Buchregeln: BU-19 · PDF-S. 101, 106</sub>
+
+### ER-B02 · Wanduhr ins Arbeitszimmer
+- **WENN** der Raum ist ein Büro  <sub>`raumtyp in ['buero']`</sub>
+- **DANN** eine runde Wanduhr aufhängen  <sub>neu: Wanduhr (wanduhr)</sub>
+- **Warum:** Uhren gehören dorthin, wo Präzision und ein Gefühl für Zeit gewollt sind – ins Büro, nicht ins Ess- oder Schlafzimmer.
+- <sub>Räume: buero · Buchregeln: KS-02 · PDF-S. 170</sub>
+
+### ER-B03 · Familienfoto seitlich am Arbeitsplatz
+- **WENN** im Büro steht ein Schreibtisch  <sub>`raumtyp in ['buero'] UND Plan enthält 'Schreibtisch'`</sub>
+- **DANN** ein gerahmtes Foto der Familie auf den Schreibtisch, seitlich  <sub>neu: Bilderrahmen (bilderrahmen, auf Schreibtisch)</sub>
+- **Warum:** Ein Bild dessen, wofür man arbeitet, gehört neben einen – es erinnert an das Warum.
+- <sub>Räume: buero · Buchregeln: KS-03 · PDF-S. 101, 172</sub>
+
+### ER-B04 · Leseplatz im Büro
+- **WENN** im Büro steht ein Lesesessel (ab 12 m²)  <sub>`raumtyp in ['buero'] UND flaeche >= 12 UND Plan enthält 'Lesesessel'`</sub>
+- **DANN** eine Leseleuchte neben den Sessel  <sub>neu: Leseleuchte (stehleuchte, links Lesesessel)</sub>
+- **Warum:** Gerichtetes Licht gehört an Arbeits- und Leseplätze, als Stehleuchte direkt neben den Sessel.
+- <sub>Räume: buero · Buchregeln: BU-21, LI-04 · PDF-S. 102, 163</sub>
+
+### ER-K01 · Kinderzimmer: fröhlich und lebendig
+- **WENN** der Raum ist ein Kinderzimmer  <sub>`raumtyp in ['kinderzimmer']`</sub>
+- **DANN** ein fröhliches, farbiges Bild statt einer ruhigen Landschaft; ein Mobile  <sub>neu: Mobile (mobile); ersetze: Bild → bild-froehlich</sub>
+- **Warum:** Das Kinderzimmer ist energiereicher und darf mehr Yang haben; Mobiles bewegen sich sanft und beruhigen.
+- <sub>Räume: kinderzimmer · Buchregeln: SZ-55, KS-15 · PDF-S. 122, 176</sub>
+
+### ER-K02 · Kinderzimmer: Pflanze ans Fenster
+- **WENN** das Kinderzimmer hat ein Fenster  <sub>`raumtyp in ['kinderzimmer'] UND fenster >= 1`</sub>
+- **DANN** die Pflanze nahe ans Fenster stellen  <sub>Ort: Geldbaum → fenster</sub>
+- **Warum:** Pflanzen sind im Kinderzimmer gut – am Fenster bekommen sie Licht.
+- <sub>Räume: kinderzimmer · Buchregeln: SZ-55, PF-04 · PDF-S. 122, 190</sub>
+
+### ER-T01 · Studio: Konsole trennt Schlafen und Wohnen
+- **WENN** das Studio ist 20 m² oder größer  <sub>`raumtyp in ['studio'] UND flaeche >= 20 UND Plan enthält 'Sofa'`</sub>
+- **DANN** eine niedrige Konsole hinter das Sofa – sie trennt den Wohn- vom Schlafbereich  <sub>neu: Konsole (konsole-schmal, hinten Sofa)</sub>
+- **Warum:** Ein geteilter Raum soll nur geteilt WIRKEN: Jede Funktion bekommt ihren Bereich; der Wohnbereich puffert zum Schlafbereich, niedrige Möbel trennen die Zonen.
+- <sub>Räume: studio · Buchregeln: GR-01, GR-03, GR-08 · PDF-S. 133, 140–141</sub>
+
+### ER-T02 · Bank am Fenster
+- **WENN** der Raum hat ein Fenster, keinen Balkon und ist 20 m² oder größer  <sub>`raumtyp in ['studio', 'wohnzimmer'] UND fenster >= 1 UND flaeche >= 20 UND balkontuer == False`</sub>
+- **DANN** eine Bank unter oder neben das Fenster  <sub>neu: Fensterbank (bank-bett, Ort fenster)</sub>
+- **Warum:** Ohne Außenbereich verbindet ein Sitzplatz am Fenster mit draußen – man kann hinein- oder hinausschauen.
+- <sub>Räume: studio, wohnzimmer · Buchregeln: GB-06 · PDF-S. 198</sub>
+
+### ER-A01 · Hohe Decke: großes Bild
+- **WENN** die Decke ist 2,80 m oder höher  <sub>`raumtyp in ['wohnzimmer', 'esszimmer', 'buero', 'studio'] UND decke >= 2.8`</sub>
+- **DANN** ein großes Bild statt eines kleinen  <sub>ersetze: Bild → bild-gross</sub>
+- **Warum:** Hohe Räume füllt man mit großer Kunst und Hängeleuchten, nicht mit kleinen Dingen.
+- <sub>Räume: wohnzimmer, esszimmer, buero, studio · Buchregeln: KS-19, KS-18 · PDF-S. 171</sub>
+
+### ER-A02 · Niedrige Decke: Bild im Hochformat
+- **WENN** die Decke ist niedriger als 2,40 m  <sub>`raumtyp in ['schlafzimmer', 'gaestezimmer', 'kinderzimmer', 'wohnzimmer', 'esszimmer', 'buero', 'studio'] UND decke < 2.4`</sub>
+- **DANN** ein schmales Bild im Hochformat statt im Querformat  <sub>ersetze: Bild → bild-hoch</sub>
+- **Warum:** Hochformatige Bilder lassen die Decke höher wirken (Holz-Element); niedrige Möbel helfen zusätzlich.
+- <sub>Räume: schlafzimmer, gaestezimmer, kinderzimmer, wohnzimmer, esszimmer, buero, studio · Buchregeln: KS-19 · PDF-S. 171, 177</sub>
+
+### ER-A03 · Viele Fenster: Windspiel
+- **WENN** der Raum hat drei oder mehr Fenster  <sub>`raumtyp in ['wohnzimmer', 'esszimmer', 'studio'] UND fenster >= 3`</sub>
+- **DANN** ein hohles Windspiel in die Nähe der Fenster hängen (nie über Bett oder Schreibtisch)  <sub>neu: Windspiel (windspiel)</sub>
+- **Warum:** Windspiele bremsen und verteilen das Chi dort, wo zu viele Fenster sind.
+- <sub>Räume: wohnzimmer, esszimmer, studio · Buchregeln: KS-16 · PDF-S. 176</sub>
+
+### ER-A04 · Tür gegenüber dem Fenster: Chi bremsen
+- **WENN** eine Tür liegt genau gegenüber einem Fenster  <sub>`raumtyp in ['wohnzimmer', 'esszimmer', 'studio', 'buero'] UND tuer_fenster_gegenueber == True`</sub>
+- **DANN** Hinweis: den direkten Weg Tür → Fenster mit einer Pflanze oder einem Tisch mit Blumen brechen, ohne den Durchgang zu versperren  <sub>Hinweis</sub>
+- **Warum:** Liegen Ein- und Ausgang in einer Linie, schießt das Chi durch den Raum, ohne ihn zu füllen.
+- <sub>Räume: wohnzimmer, esszimmer, studio, buero · Buchregeln: GL-09, EI-19, AN-06 · PDF-S. 24, 62</sub>
+
 ## Anhang: Automatische Prüfungen im Code
 
 | ID | Kategorie | Gewicht | Prüfung | Buchregeln |

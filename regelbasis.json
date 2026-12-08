@@ -8597,6 +8597,1757 @@
       "raumtypen": null
     }
   ],
+  "einrichtungsregeln": [
+    {
+      "id": "ER-L01",
+      "thema": "Drei von vier Ecken beleuchten",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "esszimmer",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          14
+        ]
+      ],
+      "wenn_text": "der Raum ist 14 m² oder größer",
+      "dann_text": "eine zweite Stehleuchte in eine Ecke stellen – zusammen mit Tisch- und Stehleuchte sind dann drei Ecken beleuchtet, eine bleibt bewusst im Schatten",
+      "warum": "Mehrere niedrige Lichtquellen geben Tiefe; drei beleuchtete Ecken und eine dunkle halten Yin und Yang im Gleichgewicht.",
+      "buch": [
+        "LI-05",
+        "LI-04",
+        "WZ-19"
+      ],
+      "seite": "PDF-S. 160",
+      "neu": [
+        {
+          "pid": "stehleuchte",
+          "name": "Stehleuchte 2",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "ecke",
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Stehleuchte",
+          "ecke"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-L02",
+      "thema": "Stehleuchte in die Ecke",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer",
+        "kinderzimmer",
+        "buero"
+      ],
+      "wenn": [],
+      "wenn_text": "im Plan steht eine Steh- oder Deckenfluter-Leuchte",
+      "dann_text": "die Stehleuchte in eine Raumecke stellen",
+      "warum": "Stehleuchten gehören in Ecken – dort heben sie das Licht und lassen die Mitte ruhig.",
+      "buch": [
+        "LI-05"
+      ],
+      "seite": "PDF-S. 160",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Stehleuchte",
+          "ecke"
+        ],
+        [
+          "Deckenfluter",
+          "ecke"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-L03",
+      "thema": "Licht vor dem Fenster",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "esszimmer",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "fenster",
+          ">=",
+          1
+        ]
+      ],
+      "wenn_text": "der Raum hat mindestens ein Fenster",
+      "dann_text": "die erste Stehleuchte nahe ans Fenster stellen",
+      "warum": "Am Fenster kommt tagsüber das Licht her – abends wirkt eine Lampe dort am natürlichsten.",
+      "buch": [
+        "LI-06"
+      ],
+      "seite": "PDF-S. 160",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Stehleuchte",
+          "fenster"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-L04",
+      "thema": "Niedrige Decke: Licht nach oben",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer",
+        "kinderzimmer",
+        "wohnzimmer",
+        "esszimmer",
+        "buero",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "decke",
+          "<",
+          2.4
+        ]
+      ],
+      "wenn_text": "die Decke ist niedriger als 2,40 m",
+      "dann_text": "einen Deckenfluter (Uplighter) in eine Ecke stellen",
+      "warum": "Stehleuchten und Uplighter lassen niedrige Decken höher wirken.",
+      "buch": [
+        "LI-11",
+        "KS-19"
+      ],
+      "seite": "PDF-S. 160, 163",
+      "neu": [
+        {
+          "pid": "stehleuchte-uplight",
+          "name": "Deckenfluter",
+          "prio": 2,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "ecke",
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-L05",
+      "thema": "Kein Fenster: Uplighter statt Pflanzen",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer",
+        "kinderzimmer",
+        "wohnzimmer",
+        "esszimmer",
+        "buero",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "fenster",
+          "==",
+          0
+        ]
+      ],
+      "wenn_text": "der Raum hat kein Fenster",
+      "dann_text": "Pflanzen weglassen (sie würden eingehen), stattdessen einen Deckenfluter, der Licht an die Wände wirft, und eine volle Obstschale als Zeichen von Leben",
+      "warum": "Ohne Tageslicht sterben Pflanzen; Kunstpflanzen lehnt das Buch ab. Weiches Licht an den Wänden ersetzt das fehlende Fenster besser als eine einzelne Deckenlampe.",
+      "buch": [
+        "LI-11",
+        "PF-06",
+        "PF-10",
+        "BA-08"
+      ],
+      "seite": "PDF-S. 163, 193–194",
+      "neu": [
+        {
+          "pid": "stehleuchte-uplight",
+          "name": "Deckenfluter",
+          "prio": 2,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "ecke",
+          "zusammen": null
+        },
+        {
+          "pid": "obstschale",
+          "name": "Obstschale",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [
+        "pflanze"
+      ],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-L06",
+      "thema": "Dachschräge: Licht an die niedrige Seite",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer",
+        "kinderzimmer",
+        "wohnzimmer",
+        "esszimmer",
+        "buero",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "schraege",
+          "==",
+          true
+        ]
+      ],
+      "wenn_text": "der Raum hat eine Dachschräge",
+      "dann_text": "eine Stehleuchte an die niedrige Seite der Schräge stellen",
+      "warum": "Licht unter dem niedrigen Ende ‚hebt‘ die drückende Decke optisch an.",
+      "buch": [
+        "LI-06",
+        "WZ-11",
+        "SZ-34"
+      ],
+      "seite": "PDF-S. 70, 160",
+      "neu": [
+        {
+          "pid": "stehleuchte",
+          "name": "Leuchte Schräge",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "wand_niedrig",
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-L07",
+      "thema": "Arbeitsleuchte auf dem Schreibtisch",
+      "phase": "vorher",
+      "raeume": [
+        "buero"
+      ],
+      "wenn": [],
+      "wenn_text": "im Büro steht ein Schreibtisch",
+      "dann_text": "eine Schreibtischleuchte auf den Tisch stellen",
+      "warum": "Im Büro soll das Licht gleichmäßig und hell sein; gerichtete Arbeitsleuchten gehören auf Arbeitstische (nicht ins Schlafzimmer).",
+      "buch": [
+        "BU-08",
+        "LI-04"
+      ],
+      "seite": "PDF-S. 99, 162–163",
+      "neu": [
+        {
+          "pid": "schreibtischleuchte",
+          "name": "Schreibtischleuchte",
+          "prio": 2,
+          "gehoert_zu": "Schreibtisch",
+          "seite": "auf_rand",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Schreibtisch"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W01",
+      "thema": "Beistelltisch neben dem Sofa",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "studio"
+      ],
+      "wenn": [],
+      "wenn_text": "im Plan steht ein Sofa",
+      "dann_text": "einen runden Beistelltisch rechts neben das Sofa stellen",
+      "warum": "Beistelltische lassen das Sofa breiter und großzügiger wirken und geben den Sitzenden seitlichen Halt (Drache und Tiger).",
+      "buch": [
+        "WZ-15",
+        "GL-16"
+      ],
+      "seite": "PDF-S. 71",
+      "neu": [
+        {
+          "pid": "beistelltisch-rund",
+          "name": "Beistelltisch",
+          "prio": 2,
+          "gehoert_zu": "Sofa",
+          "seite": "rechts",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Sofa"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W02",
+      "thema": "Großes Wohnzimmer: Beistelltische auf beiden Seiten",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          18
+        ]
+      ],
+      "wenn_text": "das Wohnzimmer ist 18 m² oder größer",
+      "dann_text": "einen zweiten Beistelltisch links neben das Sofa stellen",
+      "warum": "Links und rechts gleich viel Halt – das Sofa wirkt im großen Raum nicht verloren.",
+      "buch": [
+        "WZ-15",
+        "GL-16"
+      ],
+      "seite": "PDF-S. 71",
+      "neu": [
+        {
+          "pid": "beistelltisch-rund",
+          "name": "Beistelltisch links",
+          "prio": 3,
+          "gehoert_zu": "Sofa",
+          "seite": "links",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Sofa"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W03",
+      "thema": "Genug Sitzplätze für Bewohner und Gäste",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "paar",
+          "==",
+          true
+        ],
+        [
+          "flaeche",
+          ">=",
+          14
+        ]
+      ],
+      "wenn_text": "zwei Personen wohnen hier und der Raum ist 14 m² oder größer",
+      "dann_text": "einen zweiten Sessel zum Sitzkreis stellen",
+      "warum": "Im Wohnzimmer ist jeder willkommen: Es braucht Plätze für alle Bewohner UND Gäste; Sessel schauen zum Sofa.",
+      "buch": [
+        "WZ-03",
+        "WZ-12",
+        "WZ-02"
+      ],
+      "seite": "PDF-S. 68, 71",
+      "neu": [
+        {
+          "pid": "sessel",
+          "name": "Sessel 2",
+          "prio": 2,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W04",
+      "thema": "Leseecke: Licht am Sessel",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          18
+        ]
+      ],
+      "wenn_text": "das Wohnzimmer ist 18 m² oder größer",
+      "dann_text": "neben den Sessel eine Leseleuchte stellen",
+      "warum": "Gerichtetes Licht gehört an Plätze, an denen man liest – als Stehleuchte direkt neben dem Sessel.",
+      "buch": [
+        "WZ-23",
+        "LI-04"
+      ],
+      "seite": "PDF-S. 75, 163",
+      "neu": [
+        {
+          "pid": "stehleuchte",
+          "name": "Leseleuchte",
+          "prio": 3,
+          "gehoert_zu": "Sessel",
+          "seite": "links",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Sessel"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W05",
+      "thema": "Vase mit Blumen auf das Sideboard",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "esszimmer"
+      ],
+      "wenn": [],
+      "wenn_text": "im Plan steht ein Sideboard",
+      "dann_text": "eine Vase mit frischen Blumen auf das Sideboard stellen",
+      "warum": "Vasen gehören auf Tische und Sideboards – und sind immer gefüllt; Tische und Sideboards sind nie leer.",
+      "buch": [
+        "KS-06",
+        "EZ-08"
+      ],
+      "seite": "PDF-S. 78, 173",
+      "neu": [
+        {
+          "pid": "vase-blumen",
+          "name": "Vase mit Blumen",
+          "prio": 3,
+          "gehoert_zu": "Sideboard",
+          "seite": "auf",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Sideboard"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W06",
+      "thema": "Kissen und Plaid aufs Sofa",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "studio"
+      ],
+      "wenn": [],
+      "wenn_text": "im Plan steht ein Sofa",
+      "dann_text": "zwei Kissen und ein Plaid in einer Akzentfarbe aufs Sofa legen",
+      "warum": "Wer sich an farbige Wände nicht traut, bringt Farbe über Objekte und Decken ins Zimmer – mit Zurückhaltung.",
+      "buch": [
+        "KS-20"
+      ],
+      "seite": "PDF-S. 178",
+      "neu": [
+        {
+          "pid": "kissen-plaid",
+          "name": "Kissen und Plaid",
+          "prio": 3,
+          "gehoert_zu": "Sofa",
+          "seite": null,
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Sofa"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W07",
+      "thema": "Familienfotos auf den Beistelltisch",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer"
+      ],
+      "wenn": [],
+      "wenn_text": "im Plan steht ein Beistelltisch",
+      "dann_text": "gerahmte Familienfotos auf den Beistelltisch stellen (nicht hoch an die Wand)",
+      "warum": "Fotos von Menschen, die man liebt, stehen nah bei einem – als säßen sie mit am Tisch.",
+      "buch": [
+        "KS-03"
+      ],
+      "seite": "PDF-S. 172",
+      "neu": [
+        {
+          "pid": "bilderrahmen",
+          "name": "Bilderrahmen",
+          "prio": 3,
+          "gehoert_zu": "Beistelltisch",
+          "seite": "auf",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Beistelltisch"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W08",
+      "thema": "Großes Wohnzimmer: großes Bild über dem Sideboard",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          16
+        ]
+      ],
+      "wenn_text": "das Wohnzimmer ist 16 m² oder größer",
+      "dann_text": "statt des kleinen ein großes Bild aufhängen, mittig über einem niedrigen Möbel",
+      "warum": "Große Bilder hängen mittig über niedrigen Möbeln; ein großes Bild gibt mehr Weite als viele kleine.",
+      "buch": [
+        "KS-18",
+        "KS-19",
+        "WZ-18"
+      ],
+      "seite": "PDF-S. 71, 177",
+      "neu": [],
+      "ersetze": [
+        [
+          "Bild",
+          "bild-gross"
+        ]
+      ],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W09",
+      "thema": "Kleines Wohnzimmer: wenige, große Stücke",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          "<",
+          12
+        ]
+      ],
+      "wenn_text": "das Wohnzimmer ist kleiner als 12 m²",
+      "dann_text": "ein großes Bild statt eines kleinen; keine zusätzlichen Kleinmöbel",
+      "warum": "Ein kleiner Raum ist gemütlich: lieber wenige, große Stücke und Größe über Kunst und Licht, die keinen Boden brauchen.",
+      "buch": [
+        "WZ-21"
+      ],
+      "seite": "PDF-S. 72",
+      "neu": [],
+      "ersetze": [
+        [
+          "Bild",
+          "bild-gross"
+        ]
+      ],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W10",
+      "thema": "Langes Wohnzimmer: Kunst an die Längswand, Licht ans Ende",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "laengs",
+          ">=",
+          1.5
+        ]
+      ],
+      "wenn_text": "der Raum ist mindestens anderthalbmal so lang wie breit",
+      "dann_text": "Bild und Spiegel an eine lange Wand, die zweite Stehleuchte an die Stirnseite",
+      "warum": "Kunst an den Längswänden wirkt wie ein Fenster und macht den Raum breiter; ein Spiegel am Ende würde das Chi beschleunigen; Licht am Ende holt den Raum nach vorne.",
+      "buch": [
+        "WZ-22",
+        "LI-06"
+      ],
+      "seite": "PDF-S. 73, 160",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Bild",
+          "lange_wand"
+        ],
+        [
+          "Spiegel",
+          "lange_wand"
+        ],
+        [
+          "Stehleuchte 2",
+          "stirnwand"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W11",
+      "thema": "Viele Türen und Fenster: starke Mitte",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "oeffnungen",
+          ">=",
+          4
+        ]
+      ],
+      "wenn_text": "der Raum hat vier oder mehr Türen und Fenster",
+      "dann_text": "einen größeren runden Couchtisch (100 cm) als Mittelpunkt",
+      "warum": "Viele Öffnungen ziehen den Blick weg – ein großer Couchtisch verankert die Sitzgruppe.",
+      "buch": [
+        "WZ-24",
+        "WZ-14"
+      ],
+      "seite": "PDF-S. 71, 75",
+      "neu": [],
+      "ersetze": [
+        [
+          "Couchtisch",
+          "couchtisch-rund-100"
+        ]
+      ],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W12",
+      "thema": "Pflanzen als Gruppe ans Fenster",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "esszimmer",
+        "buero",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "fenster",
+          ">=",
+          1
+        ]
+      ],
+      "wenn_text": "der Raum hat ein Fenster",
+      "dann_text": "die Pflanzen als Gruppe nahe ans Fenster stellen (nicht im Raum verteilen)",
+      "warum": "Pflanzen brauchen Licht und wirken als Gruppe stärker; am Fenster mildern sie grelles Licht.",
+      "buch": [
+        "PF-04",
+        "BU-10",
+        "PF-02"
+      ],
+      "seite": "PDF-S. 99, 189–190",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Monstera",
+          "fenster"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W13",
+      "thema": "Mehrere Fenster: dritte Pflanze in die Gruppe",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "buero"
+      ],
+      "wenn": [
+        [
+          "fenster",
+          ">=",
+          2
+        ],
+        [
+          "flaeche",
+          ">=",
+          16
+        ]
+      ],
+      "wenn_text": "zwei oder mehr Fenster und mindestens 16 m²",
+      "dann_text": "einen Farn zur Pflanzengruppe stellen",
+      "warum": "Volle, weiche, grüne Pflanzen sind die besten; Farne zeigen, dass das Zuhause fruchtbar ist.",
+      "buch": [
+        "PF-04",
+        "PF-07"
+      ],
+      "seite": "PDF-S. 190",
+      "neu": [
+        {
+          "pid": "pflanze-farn",
+          "name": "Farn",
+          "prio": 3,
+          "gehoert_zu": "Monstera",
+          "seite": "links",
+          "abstand": 0.1,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Monstera"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-W14",
+      "thema": "Frei stehendes Sofa: Konsole dahinter",
+      "phase": "nachher",
+      "raeume": [
+        "wohnzimmer",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "sofa_frei",
+          "==",
+          true
+        ]
+      ],
+      "wenn_text": "das Sofa steht nach dem Platzieren nicht mit dem Rücken an einer Wand",
+      "dann_text": "eine niedrige Konsole direkt hinter das Sofa stellen",
+      "warum": "Ohne Wand fehlt der Schildkröte der Rückhalt; eine niedrige Konsole gibt ihn zurück.",
+      "buch": [
+        "WZ-10",
+        "GL-14"
+      ],
+      "seite": "PDF-S. 70",
+      "neu": [
+        {
+          "pid": "konsole-schmal",
+          "name": "Konsole",
+          "prio": 2,
+          "gehoert_zu": "Sofa",
+          "seite": "hinten",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Sofa"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-E01",
+      "thema": "Großer Tisch: sechs Stühle",
+      "phase": "vorher",
+      "raeume": [
+        "esszimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          16
+        ],
+        [
+          "kurz",
+          ">=",
+          3.6
+        ]
+      ],
+      "wenn_text": "das Esszimmer ist 16 m² oder größer und mindestens 3,60 m breit (großer runder Tisch)",
+      "dann_text": "zwei weitere gleiche Stühle – insgesamt sechs, immer eine gerade Zahl",
+      "warum": "Der Tisch passt zur Zahl der Gäste – zu große, immer leere Tische bringen Ungleichgewicht; die Stuhlzahl ist gerade, alle Stühle gleich.",
+      "buch": [
+        "EZ-16",
+        "EZ-15",
+        "EZ-03"
+      ],
+      "seite": "PDF-S. 80–81",
+      "neu": [
+        {
+          "pid": "stuhl-ess",
+          "name": "Stuhl 5",
+          "prio": 2,
+          "gehoert_zu": "Esstisch",
+          "seite": null,
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": "Stuhl 6"
+        },
+        {
+          "pid": "stuhl-ess",
+          "name": "Stuhl 6",
+          "prio": 2,
+          "gehoert_zu": "Esstisch",
+          "seite": null,
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": "Stuhl 5"
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Esstisch"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-E02",
+      "thema": "Langes Esszimmer: Konsole an die Stirnseite",
+      "phase": "vorher",
+      "raeume": [
+        "esszimmer"
+      ],
+      "wenn": [
+        [
+          "laengs",
+          ">=",
+          1.4
+        ]
+      ],
+      "wenn_text": "der Raum ist mindestens 1,4-mal so lang wie breit",
+      "dann_text": "eine Konsole an eine Stirnwand, Spiegel und Bild an die Längswände",
+      "warum": "Im langen Esszimmer bleibt an den Enden Platz für Konsolen; Spiegel und Kunst an den Längswänden machen ihn breiter, Spiegel an den Enden würden das Chi beschleunigen.",
+      "buch": [
+        "EZ-21",
+        "EZ-19"
+      ],
+      "seite": "PDF-S. 84",
+      "neu": [
+        {
+          "pid": "konsole-schmal",
+          "name": "Konsole",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "stirnwand",
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Spiegel",
+          "lange_wand"
+        ],
+        [
+          "Bild",
+          "lange_wand"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-E03",
+      "thema": "Kleines Esszimmer: großes Bild",
+      "phase": "vorher",
+      "raeume": [
+        "esszimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          "<",
+          12
+        ]
+      ],
+      "wenn_text": "das Esszimmer ist kleiner als 12 m²",
+      "dann_text": "ein großes statt eines kleinen Bildes",
+      "warum": "Im kleinen Esszimmer nicht alles klein machen: ein großes Kunstwerk lässt den Raum größer wirken.",
+      "buch": [
+        "EZ-20",
+        "KS-19"
+      ],
+      "seite": "PDF-S. 82",
+      "neu": [],
+      "ersetze": [
+        [
+          "Bild",
+          "bild-gross"
+        ]
+      ],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-E04",
+      "thema": "Pflanzen machen die Ecken weich",
+      "phase": "vorher",
+      "raeume": [
+        "esszimmer",
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          14
+        ],
+        [
+          "fenster",
+          ">=",
+          1
+        ]
+      ],
+      "wenn_text": "der Raum ist 14 m² oder größer und hat ein Fenster",
+      "dann_text": "eine zweite große Pflanze in eine freie Ecke",
+      "warum": "Leere Ecken werden mit Möbeln gefüllt oder mit Pflanzen weich gemacht; Pflanzen bringen Yang-Energie.",
+      "buch": [
+        "PF-02"
+      ],
+      "seite": "PDF-S. 70, 79, 189",
+      "neu": [
+        {
+          "pid": "pflanze-monstera",
+          "name": "Pflanze Ecke",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "ecke",
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-E05",
+      "thema": "Blickfang gegenüber der Tür",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "esszimmer"
+      ],
+      "wenn": [
+        [
+          "laengs",
+          "<",
+          1.5
+        ],
+        [
+          "tueren",
+          ">=",
+          1
+        ]
+      ],
+      "wenn_text": "der Raum ist nicht lang und schmal und hat eine Tür",
+      "dann_text": "das Bild an die Wand gegenüber der Tür hängen",
+      "warum": "Ein Raum muss vor allem von einem Punkt aus gut aussehen: vom Eingang. Ein Blickfang dort zieht hinein.",
+      "buch": [
+        "EI5-01",
+        "EI5-02",
+        "EI-21"
+      ],
+      "seite": "PDF-S. 65, 148",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Bild",
+          "gegenueber_tuer"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-S01",
+      "thema": "Großes Schlafzimmer: Bank am Fußende",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          15
+        ]
+      ],
+      "wenn_text": "das Schlafzimmer ist 15 m² oder größer",
+      "dann_text": "eine gepolsterte Bank ans Fußende des Bettes",
+      "warum": "Ein großes Schlafzimmer wirkt schutzlos; eine Bank am Fußende schützt den Bereich um das Bett.",
+      "buch": [
+        "SZ-06"
+      ],
+      "seite": "PDF-S. 108",
+      "neu": [
+        {
+          "pid": "bank-bett",
+          "name": "Bank",
+          "prio": 3,
+          "gehoert_zu": "Bett",
+          "seite": "vorne",
+          "abstand": 0.08,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Bett"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-S02",
+      "thema": "Fußende zur Tür: Bank davor",
+      "phase": "nachher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "bett_fuss_zur_tuer",
+          "==",
+          true
+        ]
+      ],
+      "wenn_text": "das Fußende zeigt nach dem Platzieren direkt zur Tür",
+      "dann_text": "ein schweres Möbel – eine Bank – ans Fußende stellen",
+      "warum": "Die Füße sollen nicht in Linie zur Tür zeigen; geht es nicht anders, schützt ein schweres Möbel am Fußende.",
+      "buch": [
+        "SZ-28"
+      ],
+      "seite": "PDF-S. 110",
+      "neu": [
+        {
+          "pid": "bank-bett",
+          "name": "Bank",
+          "prio": 2,
+          "gehoert_zu": "Bett",
+          "seite": "vorne",
+          "abstand": 0.08,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Bett"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-S03",
+      "thema": "Großes Schlafzimmer: Sitzecke als zweite Zone",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          17
+        ]
+      ],
+      "wenn_text": "das Schlafzimmer ist 17 m² oder größer",
+      "dann_text": "eine Sitzecke: Sessel mit Beistelltisch in eine Ecke",
+      "warum": "Große Schlafzimmer in Zonen gliedern – Schlafen und Sitzen; ein Sessel lenkt zudem das Chi vom Bett ab.",
+      "buch": [
+        "SZ-06",
+        "GL-13"
+      ],
+      "seite": "PDF-S. 108, 112",
+      "neu": [
+        {
+          "pid": "sessel",
+          "name": "Sessel",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "ecke",
+          "zusammen": null
+        },
+        {
+          "pid": "beistelltisch-rund",
+          "name": "Beistelltisch",
+          "prio": 3,
+          "gehoert_zu": "Sessel",
+          "seite": "rechts",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-S04",
+      "thema": "Langes Schlafzimmer: Kunst an die Längswand",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer",
+        "kinderzimmer"
+      ],
+      "wenn": [
+        [
+          "laengs",
+          ">=",
+          1.5
+        ]
+      ],
+      "wenn_text": "das Zimmer ist mindestens anderthalbmal so lang wie breit",
+      "dann_text": "das Bild an eine lange Wand und ein zweites leichtes Bild dazu – keine Spiegel",
+      "warum": "Kunst an den Längswänden macht den Raum breiter; Spiegel stören im Schlafzimmer die Ruhe.",
+      "buch": [
+        "SZ-48",
+        "KS-19"
+      ],
+      "seite": "PDF-S. 118",
+      "neu": [
+        {
+          "pid": "bild-landschaft",
+          "name": "Bild 2",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "lange_wand",
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Bild",
+          "lange_wand"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-S05",
+      "thema": "Schlafzimmer ohne Fenster",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer",
+        "kinderzimmer"
+      ],
+      "wenn": [
+        [
+          "fenster",
+          "==",
+          0
+        ]
+      ],
+      "wenn_text": "der Scan findet im Schlafzimmer kein Fenster",
+      "dann_text": "Hinweis: laut Buch nie einen fensterlosen Raum zum Schlafen nutzen",
+      "warum": "Ein Schlafzimmer braucht Tür und Fenster für einen gesunden Chi-Fluss – wo keine Pflanze leben könnte, soll man nicht schlafen.",
+      "buch": [
+        "SZ-07"
+      ],
+      "seite": "PDF-S. 108",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": "Im Foto wurde kein Fenster gefunden. Das Buch rät, einen Raum ohne Fenster nicht als Schlafzimmer zu nutzen – falls doch eines da ist: so fotografieren, dass es im Bild ist."
+    },
+    {
+      "id": "ER-B01",
+      "thema": "Regal hinter dem Arbeitsplatz",
+      "phase": "vorher",
+      "raeume": [
+        "buero"
+      ],
+      "wenn": [],
+      "wenn_text": "im Büro stehen Schreibtisch und Regal",
+      "dann_text": "das Regal hinter die Person am Schreibtisch stellen, in Reichweite",
+      "warum": "Nachschlagewerke hinter dir geben Rückhalt (Wissen, Mentoren); vor dir bleibt es frei für klare Gedanken.",
+      "buch": [
+        "BU-19"
+      ],
+      "seite": "PDF-S. 101, 106",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Regal",
+          "hinter:Schreibtisch"
+        ]
+      ],
+      "braucht": [
+        "Regal",
+        "Schreibtisch"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-B02",
+      "thema": "Wanduhr ins Arbeitszimmer",
+      "phase": "vorher",
+      "raeume": [
+        "buero"
+      ],
+      "wenn": [],
+      "wenn_text": "der Raum ist ein Büro",
+      "dann_text": "eine runde Wanduhr aufhängen",
+      "warum": "Uhren gehören dorthin, wo Präzision und ein Gefühl für Zeit gewollt sind – ins Büro, nicht ins Ess- oder Schlafzimmer.",
+      "buch": [
+        "KS-02"
+      ],
+      "seite": "PDF-S. 170",
+      "neu": [
+        {
+          "pid": "wanduhr",
+          "name": "Wanduhr",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-B03",
+      "thema": "Familienfoto seitlich am Arbeitsplatz",
+      "phase": "vorher",
+      "raeume": [
+        "buero"
+      ],
+      "wenn": [],
+      "wenn_text": "im Büro steht ein Schreibtisch",
+      "dann_text": "ein gerahmtes Foto der Familie auf den Schreibtisch, seitlich",
+      "warum": "Ein Bild dessen, wofür man arbeitet, gehört neben einen – es erinnert an das Warum.",
+      "buch": [
+        "KS-03"
+      ],
+      "seite": "PDF-S. 101, 172",
+      "neu": [
+        {
+          "pid": "bilderrahmen",
+          "name": "Bilderrahmen",
+          "prio": 3,
+          "gehoert_zu": "Schreibtisch",
+          "seite": "auf",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Schreibtisch"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-B04",
+      "thema": "Leseplatz im Büro",
+      "phase": "vorher",
+      "raeume": [
+        "buero"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          12
+        ]
+      ],
+      "wenn_text": "im Büro steht ein Lesesessel (ab 12 m²)",
+      "dann_text": "eine Leseleuchte neben den Sessel",
+      "warum": "Gerichtetes Licht gehört an Arbeits- und Leseplätze, als Stehleuchte direkt neben den Sessel.",
+      "buch": [
+        "BU-21",
+        "LI-04"
+      ],
+      "seite": "PDF-S. 102, 163",
+      "neu": [
+        {
+          "pid": "stehleuchte",
+          "name": "Leseleuchte",
+          "prio": 3,
+          "gehoert_zu": "Lesesessel",
+          "seite": "links",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Lesesessel"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-K01",
+      "thema": "Kinderzimmer: fröhlich und lebendig",
+      "phase": "vorher",
+      "raeume": [
+        "kinderzimmer"
+      ],
+      "wenn": [],
+      "wenn_text": "der Raum ist ein Kinderzimmer",
+      "dann_text": "ein fröhliches, farbiges Bild statt einer ruhigen Landschaft; ein Mobile",
+      "warum": "Das Kinderzimmer ist energiereicher und darf mehr Yang haben; Mobiles bewegen sich sanft und beruhigen.",
+      "buch": [
+        "SZ-55",
+        "KS-15"
+      ],
+      "seite": "PDF-S. 122, 176",
+      "neu": [
+        {
+          "pid": "mobile",
+          "name": "Mobile",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [
+        [
+          "Bild",
+          "bild-froehlich"
+        ]
+      ],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-K02",
+      "thema": "Kinderzimmer: Pflanze ans Fenster",
+      "phase": "vorher",
+      "raeume": [
+        "kinderzimmer"
+      ],
+      "wenn": [
+        [
+          "fenster",
+          ">=",
+          1
+        ]
+      ],
+      "wenn_text": "das Kinderzimmer hat ein Fenster",
+      "dann_text": "die Pflanze nahe ans Fenster stellen",
+      "warum": "Pflanzen sind im Kinderzimmer gut – am Fenster bekommen sie Licht.",
+      "buch": [
+        "SZ-55",
+        "PF-04"
+      ],
+      "seite": "PDF-S. 122, 190",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [
+        [
+          "Geldbaum",
+          "fenster"
+        ]
+      ],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-T01",
+      "thema": "Studio: Konsole trennt Schlafen und Wohnen",
+      "phase": "vorher",
+      "raeume": [
+        "studio"
+      ],
+      "wenn": [
+        [
+          "flaeche",
+          ">=",
+          20
+        ]
+      ],
+      "wenn_text": "das Studio ist 20 m² oder größer",
+      "dann_text": "eine niedrige Konsole hinter das Sofa – sie trennt den Wohn- vom Schlafbereich",
+      "warum": "Ein geteilter Raum soll nur geteilt WIRKEN: Jede Funktion bekommt ihren Bereich; der Wohnbereich puffert zum Schlafbereich, niedrige Möbel trennen die Zonen.",
+      "buch": [
+        "GR-01",
+        "GR-03",
+        "GR-08"
+      ],
+      "seite": "PDF-S. 133, 140–141",
+      "neu": [
+        {
+          "pid": "konsole-schmal",
+          "name": "Konsole",
+          "prio": 3,
+          "gehoert_zu": "Sofa",
+          "seite": "hinten",
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [
+        "Sofa"
+      ],
+      "tipp": ""
+    },
+    {
+      "id": "ER-T02",
+      "thema": "Bank am Fenster",
+      "phase": "vorher",
+      "raeume": [
+        "studio",
+        "wohnzimmer"
+      ],
+      "wenn": [
+        [
+          "fenster",
+          ">=",
+          1
+        ],
+        [
+          "flaeche",
+          ">=",
+          20
+        ],
+        [
+          "balkontuer",
+          "==",
+          false
+        ]
+      ],
+      "wenn_text": "der Raum hat ein Fenster, keinen Balkon und ist 20 m² oder größer",
+      "dann_text": "eine Bank unter oder neben das Fenster",
+      "warum": "Ohne Außenbereich verbindet ein Sitzplatz am Fenster mit draußen – man kann hinein- oder hinausschauen.",
+      "buch": [
+        "GB-06"
+      ],
+      "seite": "PDF-S. 198",
+      "neu": [
+        {
+          "pid": "bank-bett",
+          "name": "Fensterbank",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": "fenster",
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-A01",
+      "thema": "Hohe Decke: großes Bild",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "esszimmer",
+        "buero",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "decke",
+          ">=",
+          2.8
+        ]
+      ],
+      "wenn_text": "die Decke ist 2,80 m oder höher",
+      "dann_text": "ein großes Bild statt eines kleinen",
+      "warum": "Hohe Räume füllt man mit großer Kunst und Hängeleuchten, nicht mit kleinen Dingen.",
+      "buch": [
+        "KS-19",
+        "KS-18"
+      ],
+      "seite": "PDF-S. 171",
+      "neu": [],
+      "ersetze": [
+        [
+          "Bild",
+          "bild-gross"
+        ]
+      ],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-A02",
+      "thema": "Niedrige Decke: Bild im Hochformat",
+      "phase": "vorher",
+      "raeume": [
+        "schlafzimmer",
+        "gaestezimmer",
+        "kinderzimmer",
+        "wohnzimmer",
+        "esszimmer",
+        "buero",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "decke",
+          "<",
+          2.4
+        ]
+      ],
+      "wenn_text": "die Decke ist niedriger als 2,40 m",
+      "dann_text": "ein schmales Bild im Hochformat statt im Querformat",
+      "warum": "Hochformatige Bilder lassen die Decke höher wirken (Holz-Element); niedrige Möbel helfen zusätzlich.",
+      "buch": [
+        "KS-19"
+      ],
+      "seite": "PDF-S. 171, 177",
+      "neu": [],
+      "ersetze": [
+        [
+          "Bild",
+          "bild-hoch"
+        ]
+      ],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-A03",
+      "thema": "Viele Fenster: Windspiel",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "esszimmer",
+        "studio"
+      ],
+      "wenn": [
+        [
+          "fenster",
+          ">=",
+          3
+        ]
+      ],
+      "wenn_text": "der Raum hat drei oder mehr Fenster",
+      "dann_text": "ein hohles Windspiel in die Nähe der Fenster hängen (nie über Bett oder Schreibtisch)",
+      "warum": "Windspiele bremsen und verteilen das Chi dort, wo zu viele Fenster sind.",
+      "buch": [
+        "KS-16"
+      ],
+      "seite": "PDF-S. 176",
+      "neu": [
+        {
+          "pid": "windspiel",
+          "name": "Windspiel",
+          "prio": 3,
+          "gehoert_zu": null,
+          "seite": null,
+          "abstand": 0.05,
+          "ort": null,
+          "zusammen": null
+        }
+      ],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": ""
+    },
+    {
+      "id": "ER-A04",
+      "thema": "Tür gegenüber dem Fenster: Chi bremsen",
+      "phase": "vorher",
+      "raeume": [
+        "wohnzimmer",
+        "esszimmer",
+        "studio",
+        "buero"
+      ],
+      "wenn": [
+        [
+          "tuer_fenster_gegenueber",
+          "==",
+          true
+        ]
+      ],
+      "wenn_text": "eine Tür liegt genau gegenüber einem Fenster",
+      "dann_text": "Hinweis: den direkten Weg Tür → Fenster mit einer Pflanze oder einem Tisch mit Blumen brechen, ohne den Durchgang zu versperren",
+      "warum": "Liegen Ein- und Ausgang in einer Linie, schießt das Chi durch den Raum, ohne ihn zu füllen.",
+      "buch": [
+        "GL-09",
+        "EI-19",
+        "AN-06"
+      ],
+      "seite": "PDF-S. 24, 62",
+      "neu": [],
+      "ersetze": [],
+      "ohne": [],
+      "orte": [],
+      "braucht": [],
+      "tipp": "Tür und Fenster liegen sich genau gegenüber – das Chi schießt durch. Eine Pflanze oder ein kleiner Tisch mit Blumen seitlich in dieser Linie bremst es (den Weg frei lassen)."
+    }
+  ],
   "wissen": {
     "elemente": {
       "feuer": {
