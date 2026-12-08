@@ -711,7 +711,13 @@ def _c02(layout):
 def _c03(layout):
     bef = []
     raum = layout.raum
-    fenster_p = [f.mitte(raum) for f in raum.fenster]
+    # Punkte entlang jedes Fensters (nicht nur die Mitte – bei breiten Fenstern/Glastüren zählt der nächste Punkt)
+    fenster_p = []
+    for f in raum.fenster:
+        for i in range(9):
+            s_ = f.von + f.breite * i / 8
+            fenster_p.append({"unten": (s_, 0.0), "oben": (s_, raum.tiefe), "links": (0.0, s_),
+                              "rechts": (raum.breite, s_)}[f.wand])
     for p in layout.finde("pflanze"):
         d_f = min((g.abstand_punkt_rechteck(fp, p.rechteck) for fp in fenster_p), default=None)
         if d_f is not None and d_f > 1.0:
@@ -893,14 +899,32 @@ def _s06(layout):
     sofas = layout.finde("sofa")
     if not sofas:
         return bef
+    tische = layout.finde("couchtisch")
+    teppiche = layout.finde("teppich")
     for s in layout.finde("sessel"):
         sofa = min(sofas, key=lambda o: g.abstand_rechtecke(o.rechteck, s.rechteck))
-        mitte = (sofa.x + sofa.vorne[0] * 1.2, sofa.y + sofa.vorne[1] * 1.2)   # ungefähr Couchtisch
+        # Mitte des Kreises: der Couchtisch vor dem Sofa, sonst geschätzt 1,2 m vor dem Sofa
+        tisch = min(tische, key=lambda t: g.abstand_rechtecke(t.rechteck, sofa.rechteck), default=None)
+        if tisch is not None and g.abstand_rechtecke(tisch.rechteck, sofa.rechteck) < 2.0:
+            mitte = (tisch.x, tisch.y)
+        else:
+            tisch = None
+            mitte = (sofa.x + sofa.vorne[0] * 1.2, sofa.y + sofa.vorne[1] * 1.2)
         d = g.abstand_punkt_rechteck(mitte, s.rechteck)
-        if d > 1.3:
+        # Buch: Teppiche verankern eine Zone – wer am Teppich unter dem Couchtisch sitzt, gehört zum Kreis
+        am_teppich = tisch is not None and any(
+            g.ueberlappung(t.rechteck, tisch.rechteck) > 0 and g.abstand_rechtecke(t.rechteck, s.rechteck) <= 0.3
+            for t in teppiche)
+        if d > 1.3 and not am_teppich:
             bef.append(Befund(min(1.0, (d - 1.3) / 1.5 + 0.3), f"{s.name} steht außerhalb des Sitzkreises ({d:.1f} m)", s.name))
         if g.winkel_zu((s.x, s.y), s.vorne, mitte) > 80:
             bef.append(Befund(0.5, f"{s.name} schaut nicht zur Sitzgruppe", s.name))
+    # Buch (Abb. Wohnzimmer SCHLECHT): alle Sitze schauen auf den Fernseher statt zueinander
+    sitze = sofas + layout.finde("sessel")
+    for tv in layout.finde("tv"):
+        zum_tv = [m for m in sitze if g.winkel_zu((m.x, m.y), m.vorne, (tv.x, tv.y)) < 50]
+        if len(sitze) >= 2 and len(zum_tv) >= 0.75 * len(sitze):
+            bef.append(Befund(0.6, f"Alle Sitze schauen auf {tv.name} statt zueinander", tv.name))
     return bef
 
 
