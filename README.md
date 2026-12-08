@@ -19,7 +19,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
 
-**Quelle der Regeln:** _Titel, Autor·in, Verlag, Jahr – bitte ergänzen._ Die Regeln sind sinngemäß und in
+**Quelle der Regeln:** Cliff Tan, *Feng Shui Modern*, Illustrationen von Dura Lee, Bloomsbury 2022 (ISBN 978-1-5266-3999-8). Die Regeln sind sinngemäß und in
 eigenen Worten zusammengefasst, nicht wörtlich übernommen.
 
 ## ▶ Am einfachsten: nur ein Foto reinlegen (`start.py`)
@@ -375,4 +375,41 @@ zuverlässiger, als sie Noten vergeben. Ablauf:
 **Wie viele Personen?** `python paarvergleich.py planung`: Stimmen die Regeln in 65 % der Fälle mit dem Gefühl
 überein, reichen etwa 10 Personen; bei nur 60 % braucht es 15–20. Weil echte Personen verschieden ticken,
 lieber **20 Personen** einplanen. Bitte Kürzel statt Namen verwenden – die Antwortdatei kommt auf GitHub.
+
+## 🛋 Einrichtungsregeln für leere Räume (Version 9)
+
+`fengshui/einrichtungsregeln.py` beantwortet die Frage, **welche** Stücke in einen leeren Raum gehören und **wohin** –
+inklusive Deko. 109 WENN-DANN-Regeln aus dem Buch, jede mit Verweis auf die Buchregeln und die Buchseite.
+
+```python
+from fengshui.einrichtungsregeln import plane, fakten_aus_raum
+plan = plane(fakten_aus_raum(raum, bewohner, angaben={"tv": True, "gaeste": 2}))
+print(plan.text())          # alle Stücke mit Menge, Priorität, Ort ("kommando", "ueber:esstisch" …) und Verboten
+```
+
+- **Bedingungen** nur aus dem, was ein Raum-Scan eindeutig liefert (Maße, Türen, Fenster, Deckenhöhe, Balken,
+  Schräge, erkannte feste Objekte wie Herd/WC/Waschtisch) plus wenige Angaben (Personen, Gäste, TV …).
+- **Orte und Verbote** als feste Wörter (`ORTE`, `VERBOTE`), damit der Platzierungs-Code sie direkt umsetzen kann.
+- **Objekte** mit englischer Klasse für die Objekterkennung (`cv`) und dem Typ in `produkte.json`
+  (`produkt = None` → fehlt noch im Katalog).
+- **Weniger ist mehr:** Mehr Fülle kommt über Deko auf Flächen und Wänden; Bodenmöbel sind auf 45 % der
+  Fläche begrenzt (Buch: zu viele Möbel = Unordnung). Stücke, die an einem fehlenden Möbel hängen, entfallen.
+- Neu auch für **Eingang, Küche und Bad**.
+- Lesbar: `einrichtungsregeln.md`; für andere Programme: `einrichtungsregeln.json` (beides von
+  `regeln_exportieren.py` erzeugt).
+
+| Raum (Beispiel) | heute (`_plan`) | mit Einrichtungsregeln |
+|---|---|---|
+| Schlafzimmer 3,6 × 4,0 m | 12 | 15 |
+| Wohnzimmer 4,5 × 5,0 m | 16 | 22 |
+| Esszimmer 3,6 × 4,0 m | 15 | 19 |
+| Büro 3,0 × 3,5 m | 10 | 13 |
+| Kinderzimmer 3,0 × 3,5 m | 13 | 17 |
+| Studio 4,5 × 6,0 m | 13 | 19 |
+| Eingang 1,6 × 4,5 m | – | 16 |
+| Küche / Bad | – | 5 / 7 (Deko und Zubehör zu den erkannten Einbauten) |
+
+Noch nicht eingebaut: `einrichten.py` nutzt weiterhin seinen festen Plan. Für den Umstieg fehlen im Katalog
+u. a. Beistelltisch, Bank, Konsole, Vase, Wandleuchte, Schuhschrank, Garderobe, Paravent (siehe Objektliste in
+`einrichtungsregeln.md`).
 
