@@ -1233,6 +1233,344 @@
    ],
    "warum": "Auf dem Tisch steht immer etwas Lebendiges – Obst oder Blumen zeigen Fülle. Der Tisch ist nie leer.",
    "link": ""
+  },
+  {
+   "id": "beistelltisch-rund",
+   "typ": "beistelltisch",
+   "name": "Beistelltisch rund, Holz, 45 cm",
+   "masse": [
+    0.45,
+    0.45,
+    0.5
+   ],
+   "material": "holz",
+   "element": "holz",
+   "preis_chf": [
+    30,
+    75,
+    180
+   ],
+   "suche": "Beistelltisch rund {holz} 45 cm",
+   "buch": [
+    "WZ-15",
+    "GL-16"
+   ],
+   "warum": "Ein Beistelltisch lässt das Sofa (oder den Sessel) breiter und großzügiger wirken und gibt seitlichen Halt. Rund, damit keine Ecke auf jemanden zeigt.",
+   "rund": true,
+   "link": ""
+  },
+  {
+   "id": "konsole-schmal",
+   "typ": "konsole",
+   "name": "Konsole schmal, niedrig, 120 cm",
+   "masse": [
+    1.2,
+    0.32,
+    0.75
+   ],
+   "material": "holz",
+   "element": "erde",
+   "preis_chf": [
+    70,
+    180,
+    420
+   ],
+   "suche": "Konsolentisch schmal 120 cm {holz}",
+   "buch": [
+    "WZ-10",
+    "EZ-19",
+    "GR-03"
+   ],
+   "warum": "Steht das Sofa frei im Raum, gibt eine niedrige Konsole dahinter den fehlenden Rückhalt; im Esszimmer und im Studio unterstützt bzw. trennt sie die Zonen, ohne sie zu überragen.",
+   "link": ""
+  },
+  {
+   "id": "bank-bett",
+   "typ": "bank",
+   "name": "Sitzbank gepolstert, 120 cm",
+   "masse": [
+    1.2,
+    0.4,
+    0.45
+   ],
+   "material": "stoff",
+   "element": "erde",
+   "preis_chf": [
+    80,
+    190,
+    450
+   ],
+   "suche": "Bettbank gepolstert 120 cm {stoff}",
+   "buch": [
+    "SZ-06",
+    "SZ-28",
+    "GB-06"
+   ],
+   "warum": "Am Fußende schützt die Bank das Bett (großes Zimmer oder Füße zur Tür); am Fenster wird sie zum Platz, um hinauszuschauen.",
+   "link": ""
+  },
+  {
+   "id": "couchtisch-rund-100",
+   "typ": "couchtisch",
+   "name": "Couchtisch rund, 100 cm, Holz",
+   "masse": [
+    1.0,
+    1.0,
+    0.4
+   ],
+   "material": "holz",
+   "element": "holz",
+   "preis_chf": [
+    90,
+    230,
+    560
+   ],
+   "suche": "Couchtisch rund 100 cm {holz}",
+   "buch": [
+    "WZ-14",
+    "WZ-24"
+   ],
+   "warum": "Bei vielen Türen und Fenstern braucht die Sitzgruppe eine starke Mitte: ein großer, runder Couchtisch verankert sie.",
+   "rund": true,
+   "link": ""
+  },
+  {
+   "id": "bild-gross",
+   "typ": "bild",
+   "name": "Bild quer, groß, 120×80 cm, leichter Rahmen",
+   "masse": [
+    1.2,
+    0.03,
+    0.8
+   ],
+   "material": "bild",
+   "element": "erde",
+   "preis_chf": [
+    45,
+    140,
+    380
+   ],
+   "suche": "Wandbild gross 120x80 Leinwand Landschaft",
+   "buch": [
+    "KS-18",
+    "KS-19",
+    "WZ-21"
+   ],
+   "warum": "Ein großes Bild gibt mehr Weite als viele kleine; es hängt mittig über einem niedrigen Möbel auf Augenhöhe. Querformat macht den Raum breiter. Nur ein Motiv, das dich berührt – keine Massenware zum Füllen.",
+   "link": ""
+  },
+  {
+   "id": "bild-hoch",
+   "typ": "bild",
+   "name": "Bild hoch, schmal, 50×90 cm, leichter Rahmen",
+   "masse": [
+    0.5,
+    0.03,
+    0.9
+   ],
+   "material": "bild",
+   "element": "holz",
+   "preis_chf": [
+    25,
+    75,
+    220
+   ],
+   "suche": "Wandbild Hochformat 50x90 Leinwand Natur",
+   "buch": [
+    "KS-19"
+   ],
+   "warum": "Hochformatige Bilder lassen eine niedrige Decke höher wirken; das stehende Rechteck steht für das Holz-Element.",
+   "link": ""
+  },
+  {
+   "id": "wanduhr",
+   "typ": "uhr",
+   "name": "Wanduhr rund, 35 cm, lautlos",
+   "masse": [
+    0.35,
+    0.04,
+    0.35
+   ],
+   "material": "metall",
+   "element": "metall",
+   "preis_chf": [
+    20,
+    60,
+    160
+   ],
+   "suche": "Wanduhr rund 35 cm lautlos {metall}",
+   "buch": [
+    "KS-02"
+   ],
+   "warum": "Eine Uhr gehört dorthin, wo Präzision und ein Gefühl für Zeit gewollt sind – ins Büro, nicht ins Ess- oder Schlafzimmer. Rund steht für das Metall-Element.",
+   "rund": true,
+   "link": ""
+  },
+  {
+   "id": "schreibtischleuchte",
+   "typ": "tischleuchte",
+   "name": "Schreibtischleuchte, schwenkbar",
+   "masse": [
+    0.2,
+    0.2,
+    0.45
+   ],
+   "material": "leuchte",
+   "element": "feuer",
+   "preis_chf": [
+    25,
+    65,
+    170
+   ],
+   "suche": "Schreibtischleuchte schwenkbar {metall}",
+   "buch": [
+    "BU-08",
+    "LI-04"
+   ],
+   "warum": "Im Büro soll das Licht hell und gleichmäßig sein; gerichtetes Arbeitslicht gehört auf den Arbeitstisch (nicht ins Schlafzimmer).",
+   "rund": true,
+   "link": ""
+  },
+  {
+   "id": "pflanze-farn",
+   "typ": "pflanze",
+   "name": "Farn im Topf (weiche Wedel)",
+   "masse": [
+    0.45,
+    0.45,
+    0.6
+   ],
+   "material": "pflanze",
+   "element": "holz",
+   "preis_chf": [
+    15,
+    35,
+    75
+   ],
+   "suche": "Farn Zimmerpflanze mit Topf",
+   "buch": [
+    "PF-07",
+    "PF-04"
+   ],
+   "warum": "Farne haben zwar spitze Blätter, wirken aber weich und zeigen, dass das Zuhause fruchtbar ist. Gehört zur Pflanzengruppe am Fenster.",
+   "rund": true,
+   "link": ""
+  },
+  {
+   "id": "vase-blumen",
+   "typ": "zubehoer",
+   "name": "Vase mit frischen Blumen",
+   "masse": [
+    0,
+    0,
+    0
+   ],
+   "material": "keramik",
+   "element": "holz",
+   "preis_chf": [
+    15,
+    40,
+    110
+   ],
+   "suche": "Vase Keramik bauchig",
+   "buch": [
+    "KS-06",
+    "EZ-08"
+   ],
+   "warum": "Vasen stehen auf Tischen und Sideboards – und sind immer gefüllt. Frische Blumen zeigen Leben und Fülle.",
+   "link": ""
+  },
+  {
+   "id": "kissen-plaid",
+   "typ": "zubehoer",
+   "name": "2 Kissen und Plaid in Akzentfarbe",
+   "masse": [
+    0,
+    0,
+    0
+   ],
+   "material": "stoff",
+   "element": "feuer",
+   "preis_chf": [
+    25,
+    70,
+    180
+   ],
+   "suche": "Kissenhülle und Plaid terrakotta",
+   "buch": [
+    "KS-20"
+   ],
+   "warum": "Farbe über Kissen und Decken statt über Wände – mit Zurückhaltung: lieber wenige Töne mit Kontrast als viele Farben.",
+   "link": ""
+  },
+  {
+   "id": "bilderrahmen",
+   "typ": "zubehoer",
+   "name": "Bilderrahmen zum Hinstellen (Familienfotos)",
+   "masse": [
+    0,
+    0,
+    0
+   ],
+   "material": "metall",
+   "element": "metall",
+   "preis_chf": [
+    8,
+    20,
+    55
+   ],
+   "suche": "Bilderrahmen zum Aufstellen 13x18",
+   "buch": [
+    "KS-03"
+   ],
+   "warum": "Fotos von Menschen, die du liebst, stehen nah bei dir auf einem Tisch – nicht hoch an der Wand und nie über einem Feuer.",
+   "link": ""
+  },
+  {
+   "id": "mobile",
+   "typ": "zubehoer",
+   "name": "Mobile (hängend, leicht)",
+   "masse": [
+    0,
+    0,
+    0
+   ],
+   "material": "holz",
+   "element": "holz",
+   "preis_chf": [
+    15,
+    40,
+    110
+   ],
+   "suche": "Mobile Holz Kinderzimmer",
+   "buch": [
+    "KS-15"
+   ],
+   "warum": "Ein Mobile bewegt sich sanft und bringt ruhiges Leben in den Raum, auch ohne Pflanzen.",
+   "link": ""
+  },
+  {
+   "id": "windspiel",
+   "typ": "zubehoer",
+   "name": "Windspiel mit hohlen Röhren",
+   "masse": [
+    0,
+    0,
+    0
+   ],
+   "material": "metall",
+   "element": "metall",
+   "preis_chf": [
+    15,
+    45,
+    120
+   ],
+   "suche": "Windspiel Klangspiel hohle Röhren Metall",
+   "buch": [
+    "KS-16"
+   ],
+   "warum": "Wo viele Fenster sind, bremst und verteilt ein Windspiel das Chi. Hohl, damit Energie durchfließen kann; nie über Bett oder Schreibtisch.",
+   "link": ""
   }
  ]
 }

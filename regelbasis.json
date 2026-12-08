@@ -7877,6 +7877,28 @@
       "raumtypen": null
     },
     {
+      "id": "H12",
+      "titel": "Vom Sofa aus fernsehen können",
+      "beschreibung": "Steht ein Fernseher im Raum, liegt er vom Hauptsofa aus im Blickfeld (höchstens 75° seitlich), und der Bildschirm zeigt zum Sofa. Das Buch (WZ-16) will den TV dezent – aber benutzbar. (Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",
+      "kategorie": "hart",
+      "gewicht": 6.0,
+      "raumtypen": [
+        "studio",
+        "wohnzimmer"
+      ]
+    },
+    {
+      "id": "H13",
+      "titel": "Sessel mit Blick zum Fernseher",
+      "beschreibung": "Auch Sessel sollen den Fernseher sehen können, statt zur Seite zu schauen. Weich, weil der Sessel laut Buch zuerst zum Sofa und in den Sitzkreis gehört (WZ-13) – im guten Wohnzimmer des Buchs (S. 70) schaut er am TV vorbei. (Menschenverstand – aus Nutzer-Feedback ergänzt.)",
+      "kategorie": "stil",
+      "gewicht": 1.0,
+      "raumtypen": [
+        "studio",
+        "wohnzimmer"
+      ]
+    },
+    {
       "id": "K01",
       "titel": "Schildkröte: feste Wand im Rücken",
       "beschreibung": "Bett mit Kopfteil an eine massive Wand, Sofa mit Rücken zur Wand (sonst niedrige Konsole dahinter), am Schreibtisch eine Wand hinter dir. Nicht frei im Raum schweben lassen.",

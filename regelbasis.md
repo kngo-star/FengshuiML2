@@ -2008,6 +2008,8 @@ Prüfart: 🟢 Grundriss (automatisch) · 🔵 Foto (automatisch) · 🟣 Profil
 | H09 | hart | 6.0 | **Spiegel und Bilder nicht verdecken** |  |
 | H10 | hart | 6.0 | **Kein hohes Möbel vor dem Fenster** |  |
 | H11 | hart | 6.0 | **Arbeitsplatz frei benutzbar** |  |
+| H12 | hart | 6.0 | **Vom Sofa aus fernsehen können** |  |
+| H13 | stil | 1.0 | **Sessel mit Blick zum Fernseher** |  |
 | K01 | kommando | 3.0 | **Schildkröte: feste Wand im Rücken** | GL-14, AN-01, AN-04, WZ-06, WZ-10, BU-04, SZ-19, SZ-58 |
 | K02 | kommando | 2.5 | **Kein Fenster im Rücken** | AN-02, WZ-24, BU-14, SZ-20 |
 | K03 | kommando | 3.0 | **Tür im Blick** | AN-01, AN-03, AN-04, WZ-06, BU-04, BU-22, BU-24, SZ-23, SZ-56, SZ-58 |

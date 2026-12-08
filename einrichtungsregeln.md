@@ -4,7 +4,7 @@ Erzeugt aus `fengshui/einrichtungsregeln.py` – dort ändern, dann `python rege
 
 Quelle: Cliff Tan, *Feng Shui Modern* (Bloomsbury 2022). Seiten = PDF-Ausgabe. In eigenen Worten zusammengefasst; jede Regel verweist auf die Buchregeln in `buchregeln.py`.
 
-**109 Regeln**, 85 Objektarten, 33 Ortsangaben, 32 Verbote. Prio 1 = muss, 2 = soll, 3 = kann.
+**112 Regeln**, 85 Objektarten, 33 Ortsangaben, 32 Verbote. Prio 1 = muss, 2 = soll, 3 = kann.
 
 Eigene Annahmen (Zahlen, die das Buch nicht nennt): `klein_m2` = 10.0, `gross_m2` = 18.0, `lang_verhaeltnis` = 1.6, `flur_verhaeltnis` = 2.5, `decke_hoch_m` = 2.8, `decke_niedrig_m` = 2.4, `viele_fenster` = 3, `max_bodenbelegung` = 0.45, `gaeste_standard` = 2
 
@@ -108,6 +108,11 @@ Eigene Annahmen (Zahlen, die das Buch nicht nennt): `klein_m2` = 10.0, `gross_m2
 - DANN 1× **Wanduhr** (Prio 3) · Ort: seitenwand · nicht: ueber_kopf
 - Warum: Uhren dort, wo man Präzision und Zeitgefühl möchte.  
   Buch: KS-02 · S. 170
+
+**E-AL-17 Tür gegenüber dem Fenster** · Räume: wohnzimmer, esszimmer, buero, studio
+- WENN tuer_fenster_gegenueber == True
+- Warum: Liegen Ein- und Ausgang in einer Linie, schießt das Chi durch den Raum, ohne ihn zu füllen.  
+  Buch: GL-09, EI-19, AN-06 · S. 24, 62
 
 **E-AL-16 Farbakzente über Textilien** · Räume: schlafzimmer, gaestezimmer, kinderzimmer, wohnzimmer, esszimmer, buero, studio
 - WENN immer
@@ -221,6 +226,12 @@ Eigene Annahmen (Zahlen, die das Buch nicht nennt): `klein_m2` = 10.0, `gross_m2
 - DANN 1× **Bürostuhl** (Prio 2) · Ort: vor:schreibtisch
 - Warum: Arbeitsbereich klar getrennt: nahe der Tür und im helleren Teil, Schlafbereich hinten; eigener Stuhl, nie auf dem Bett arbeiten.  
   Buch: SZ-43, GR-07 · S. 116, 138
+
+**E-SZ-18 Fußende zeigt zur Tür** · Räume: schlafzimmer, gaestezimmer, studio · *nach dem Platzieren*
+- WENN bett_fuesse_zur_tuer == True
+- DANN 1× **Bank oder Hocker** (Prio 2) · Ort: fussende:bett
+- Warum: Zeigen die Füße in Linie zur Tür und lässt sich das Bett nicht anders stellen: ein schweres Möbel am Fußende (Bank) oder ein Paravent schützt.  
+  Buch: SZ-28 · S. 110
 
 **E-SZ-17 Gästezimmer mit zweiter Nutzung** · Räume: gaestezimmer
 - WENN funktionen enthält arbeiten oder wohnen
@@ -351,6 +362,12 @@ Eigene Annahmen (Zahlen, die das Buch nicht nennt): `klein_m2` = 10.0, `gross_m2
 - DANN 1× **Blickfang auf dem Couchtisch** (Prio 2) · Ort: auf:couchtisch
 - Warum: Ein starker Mittelpunkt (großer Couchtisch mit Blickfang) lenkt von den vielen Türen ab; der Laufweg führt um die Sitzgruppe herum.  
   Buch: WZ-24 · S. 75
+
+**E-WZ-18 Sitzplatz am Fenster** · Räume: wohnzimmer, studio
+- WENN fenster >= 1 UND flaeche >= 20
+- DANN 1× **Bank am Fenster** (Prio 3) · Ort: fensternah · nicht: im_laufweg
+- Warum: Ohne Balkon verbindet ein Sitzplatz am Fenster mit draußen – eine Bank oder Liege, von der man hinein- oder hinausschaut.  
+  Buch: GB-06 · S. 198
 
 **E-WZ-14 Freistehendes Sofa** · Räume: wohnzimmer, studio · *nach dem Platzieren*
 - WENN sofa_frei == True
@@ -755,14 +772,14 @@ Eigene Annahmen (Zahlen, die das Buch nicht nennt): `klein_m2` = 10.0, `gross_m2
 | `kleiderschrank` | Kleiderschrank (ein großer statt mehrerer) | wardrobe | schrank |
 | `kommode` | Kommode | dresser | kommode |
 | `sideboard` | Sideboard (niedrig) | sideboard | kommode |
-| `konsole` | Konsole, schmal und niedrig | console table | **fehlt** |
+| `konsole` | Konsole, schmal und niedrig | console table | konsole |
 | `regal_geschlossen` | Regal/Schrank mit Türen | cabinet | regal |
 | `raumteiler` | Raumteiler (niedriges Regal oder Paravent) | room divider | regal |
 | `paravent` | Paravent | folding screen | **fehlt** |
-| `bank` | Bank oder Hocker | bench | **fehlt** |
+| `bank` | Bank oder Hocker | bench | bank |
 | `sofa` | Sofa (Hauptsitz, mit kräftiger Rückenlehne) | sofa | sofa |
 | `sessel` | Sessel | armchair | sessel |
-| `beistelltisch` | Beistelltisch, rund | side table | **fehlt** |
+| `beistelltisch` | Beistelltisch, rund | side table | beistelltisch |
 | `couchtisch` | Couchtisch, rund oder oval | coffee table | couchtisch |
 | `tv_lowboard` | TV auf niedrigem Lowboard | tv stand | tv |
 | `esstisch` | Esstisch rund/oval, Holz oder Stein | dining table | esstisch |
@@ -787,19 +804,19 @@ Eigene Annahmen (Zahlen, die das Buch nicht nennt): `klein_m2` = 10.0, `gross_m2
 | `pflanze_klein` | kleine Pflanze mit runden Blättern (Peperomia, Jadepflanze, Farn) | potted plant | pflanze |
 | `zimmerbrunnen` | Zimmerbrunnen (bewegtes Wasser) | fountain | **fehlt** |
 | `aquarium` | Aquarium | aquarium | **fehlt** |
-| `windspiel` | Windspiel (hohl) | wind chime | **fehlt** |
-| `mobile` | Mobile oder anderes bewegtes Objekt | mobile | **fehlt** |
+| `windspiel` | Windspiel (hohl) | wind chime | zubehoer |
+| `mobile` | Mobile oder anderes bewegtes Objekt | mobile | zubehoer |
 | `bild` | Bild, Querformat | picture frame | bild |
 | `bild_gross` | großes Bild | painting | bild |
 | `bild_hochformat` | Bild, Hochformat | picture frame | bild |
 | `bild_froehlich` | fröhliches Bild (lebhafte Farben, gern Essen) | painting | bild |
 | `bild_wasser` | ruhiges Wasserbild (See, Wasserfall) | painting | bild |
 | `wandbehang` | leichter Wandbehang/Wandteppich | tapestry | **fehlt** |
-| `familienfoto` | Familienfoto im Rahmen (auf einer Fläche) | photo frame | **fehlt** |
+| `familienfoto` | Familienfoto im Rahmen (auf einer Fläche) | photo frame | zubehoer |
 | `spiegel` | Spiegel, ganz und unverzerrt, auf Gesichtshöhe | mirror | spiegel |
 | `tischspiegel` | kleiner Tischspiegel | mirror | spiegel |
 | `pinnwand` | Pinnwand (alle Zettel an einem Ort) | bulletin board | pinnwand |
-| `uhr` | Wanduhr | clock | **fehlt** |
+| `uhr` | Wanduhr | clock | uhr |
 | `obstschale` | runde Schale mit Obst | fruit bowl | zubehoer |
 | `vase_blumen` | Vase mit frischen Blumen | vase | zubehoer |
 | `vase_hoch` | hohes Accessoire (hohe Vase/Skulptur) – gibt Höhe | vase | zubehoer |
@@ -921,6 +938,7 @@ Eigene Annahmen (Zahlen, die das Buch nicht nennt): `klein_m2` = 10.0, `gross_m2
 - `dachschraege` – scan – Dachschräge vorhanden (bool)
 - `erkannt` – scan – feste Objekte, z. B. {'herd','spuele','kuehlschrank','wc','badewanne','dusche','waschtisch','kamin','treppe'}
 - `tuer_in_wohnraum` – scan – Wohnungstür öffnet direkt in diesen Raum (bool)
+- `tuer_fenster_gegenueber` – scan – eine Tür liegt genau gegenüber einem Fenster (bool)
 - `personen` – angabe – Bewohner (1)
 - `paar` – angabe – Paar teilt das Bett (False)
 - `gaeste` – angabe – übliche Gäste gleichzeitig (2)
