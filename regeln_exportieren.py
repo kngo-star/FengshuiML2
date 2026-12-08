@@ -2,13 +2,14 @@
 Exportiert die komplette Regelbasis:
   regelbasis.md   – lesbarer Katalog aller Buchregeln (WENN → DANN, Warum, Abhilfe, Prüfung)
   regelbasis.json – maschinenlesbar (für Programme, ML oder ein Sprachmodell)
+  einrichtungsregeln.md / .json – was in einen leeren Raum gehört und wohin (fengshui/einrichtungsregeln.py)
 """
 import json
 import os
 from collections import defaultdict
 from dataclasses import asdict
 
-from fengshui import wissen
+from fengshui import einrichtungsregeln, wissen
 from fengshui.buchregeln import BUCHREGELN, abdeckung
 from fengshui.regeln import REGELN
 
@@ -78,6 +79,10 @@ def main():
         json.dump(daten, f, indent=2, ensure_ascii=False)
     print(f"{ab['gesamt']} Buchregeln ({ab['automatisch']} automatisch geprüft) und {len(REGELN)} Code-Prüfungen "
           f"-> regelbasis.md und regelbasis.json")
+    with open("einrichtungsregeln.md", "w", encoding="utf-8") as f:
+        f.write(einrichtungsregeln.als_markdown())
+    einrichtungsregeln.als_json("einrichtungsregeln.json")
+    print(f"{len(einrichtungsregeln.REGELN)} Einrichtungsregeln -> einrichtungsregeln.md und einrichtungsregeln.json")
 
 
 if __name__ == "__main__":
