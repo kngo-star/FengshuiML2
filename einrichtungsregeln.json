@@ -1,0 +1,5375 @@
+{
+ "quelle": "Cliff Tan, Feng Shui Modern (Bloomsbury 2022) – Seiten der PDF-Ausgabe",
+ "annahmen": {
+  "klein_m2": 10.0,
+  "gross_m2": 18.0,
+  "lang_verhaeltnis": 1.6,
+  "flur_verhaeltnis": 2.5,
+  "decke_hoch_m": 2.8,
+  "decke_niedrig_m": 2.4,
+  "viele_fenster": 3,
+  "max_bodenbelegung": 0.45,
+  "gaeste_standard": 2
+ },
+ "fakten": {
+  "raumtyp": "scan/angabe – einer von RAUMTYPEN",
+  "flaeche": "scan – Bodenfläche in m²",
+  "breite": "scan – kurze Seite in m",
+  "laenge": "scan – lange Seite in m",
+  "verhaeltnis": "scan – lange Seite / kurze Seite",
+  "deckenhoehe": "scan – in m (unbekannt: 2.5)",
+  "fenster": "scan – Anzahl Fenster",
+  "tueren": "scan – Anzahl Türen (ohne Schranktüren)",
+  "balken": "scan – Deckenbalken vorhanden (bool)",
+  "dachschraege": "scan – Dachschräge vorhanden (bool)",
+  "erkannt": "scan – feste Objekte, z. B. {'herd','spuele','kuehlschrank','wc','badewanne','dusche','waschtisch','kamin','treppe'}",
+  "tuer_in_wohnraum": "scan – Wohnungstür öffnet direkt in diesen Raum (bool)",
+  "personen": "angabe – Bewohner (1)",
+  "paar": "angabe – Paar teilt das Bett (False)",
+  "gaeste": "angabe – übliche Gäste gleichzeitig (2)",
+  "kinder": "angabe – Kinder im Zimmer (Kinderzimmer: 1)",
+  "tv": "angabe – Fernseher gewünscht (True)",
+  "pflanzenfreund": "angabe – Pflanzen auch im Schlafzimmer (False)",
+  "arbeitet_zuhause": "angabe – braucht Arbeitsplatz (False)",
+  "bildschirme": "angabe – Bildschirme am Arbeitsplatz (1)",
+  "kundenbesuch": "angabe – Kunden kommen ins Büro (False)",
+  "haustiere": "angabe – z. B. {'hund','katze','vogel','fisch'}",
+  "funktionen": "angabe – weitere Nutzungen im Raum, z. B. {'essen','arbeiten','schlafen'}",
+  "symbole": "angabe – Feng-Shui-Symbole erwünscht (False)",
+  "religioes": "angabe – religiöse Objekte vorhanden (False)",
+  "wasserobjekt": "angabe – Zimmerbrunnen/Aquarium erwünscht (False)",
+  "sofa_frei": "grundriss – Sofa ohne Wand dahinter",
+  "ruecken_zur_tuer": "grundriss – Arbeitsplatz mit Rücken zur Tür",
+  "bett_fuesse_zur_tuer": "grundriss – Fußende zeigt zur Tür",
+  "tisch_in_linie_haustuer": "grundriss – Esstisch in Linie mit Haustür",
+  "herd_spuele_nah": "grundriss/scan – Herd neben oder gegenüber von Spüle/Kühlschrank",
+  "wc_von_tuer_sichtbar": "grundriss/scan – WC von der Badtür aus sichtbar",
+  "plan": "intern – Objekte, die schon eingeplant sind (für Regeln wie „über dem Sideboard“)"
+ },
+ "standard": {
+  "deckenhoehe": 2.5,
+  "fenster": 0,
+  "tueren": 1,
+  "balken": false,
+  "dachschraege": false,
+  "erkannt": [],
+  "tuer_in_wohnraum": false,
+  "personen": 1,
+  "paar": false,
+  "gaeste": 2,
+  "kinder": 0,
+  "tv": true,
+  "pflanzenfreund": false,
+  "arbeitet_zuhause": false,
+  "bildschirme": 1,
+  "kundenbesuch": false,
+  "haustiere": [],
+  "funktionen": [],
+  "symbole": false,
+  "religioes": false,
+  "wasserobjekt": false,
+  "sofa_frei": false,
+  "ruecken_zur_tuer": false,
+  "bett_fuesse_zur_tuer": false,
+  "tisch_in_linie_haustuer": false,
+  "herd_spuele_nah": false,
+  "wc_von_tuer_sichtbar": false
+ },
+ "objekte": {
+  "bett": {
+   "name": "Bett mit festem/gepolstertem Kopfteil",
+   "cv": "bed",
+   "produkt": "bett",
+   "boden_m2": 3.2,
+   "gruppe": "",
+   "element": "erde"
+  },
+  "nachttisch": {
+   "name": "Nachttisch (rund oder niedriger als Matratze, geschlossen)",
+   "cv": "nightstand",
+   "produkt": "nachttisch",
+   "boden_m2": 0.2,
+   "gruppe": "",
+   "element": ""
+  },
+  "kleiderschrank": {
+   "name": "Kleiderschrank (ein großer statt mehrerer)",
+   "cv": "wardrobe",
+   "produkt": "schrank",
+   "boden_m2": 0.9,
+   "gruppe": "",
+   "element": ""
+  },
+  "kommode": {
+   "name": "Kommode",
+   "cv": "dresser",
+   "produkt": "kommode",
+   "boden_m2": 0.5,
+   "gruppe": "",
+   "element": ""
+  },
+  "sideboard": {
+   "name": "Sideboard (niedrig)",
+   "cv": "sideboard",
+   "produkt": "kommode",
+   "boden_m2": 0.7,
+   "gruppe": "",
+   "element": ""
+  },
+  "konsole": {
+   "name": "Konsole, schmal und niedrig",
+   "cv": "console table",
+   "produkt": null,
+   "boden_m2": 0.4,
+   "gruppe": "",
+   "element": ""
+  },
+  "regal_geschlossen": {
+   "name": "Regal/Schrank mit Türen",
+   "cv": "cabinet",
+   "produkt": "regal",
+   "boden_m2": 0.4,
+   "gruppe": "",
+   "element": ""
+  },
+  "raumteiler": {
+   "name": "Raumteiler (niedriges Regal oder Paravent)",
+   "cv": "room divider",
+   "produkt": "regal",
+   "boden_m2": 0.5,
+   "gruppe": "",
+   "element": ""
+  },
+  "paravent": {
+   "name": "Paravent",
+   "cv": "folding screen",
+   "produkt": null,
+   "boden_m2": 0.3,
+   "gruppe": "",
+   "element": ""
+  },
+  "bank": {
+   "name": "Bank oder Hocker",
+   "cv": "bench",
+   "produkt": null,
+   "boden_m2": 0.5,
+   "gruppe": "",
+   "element": ""
+  },
+  "sofa": {
+   "name": "Sofa (Hauptsitz, mit kräftiger Rückenlehne)",
+   "cv": "sofa",
+   "produkt": "sofa",
+   "boden_m2": 1.9,
+   "gruppe": "",
+   "element": ""
+  },
+  "sessel": {
+   "name": "Sessel",
+   "cv": "armchair",
+   "produkt": "sessel",
+   "boden_m2": 0.7,
+   "gruppe": "",
+   "element": ""
+  },
+  "beistelltisch": {
+   "name": "Beistelltisch, rund",
+   "cv": "side table",
+   "produkt": null,
+   "boden_m2": 0.2,
+   "gruppe": "",
+   "element": ""
+  },
+  "couchtisch": {
+   "name": "Couchtisch, rund oder oval",
+   "cv": "coffee table",
+   "produkt": "couchtisch",
+   "boden_m2": 0.8,
+   "gruppe": "",
+   "element": "erde"
+  },
+  "tv_lowboard": {
+   "name": "TV auf niedrigem Lowboard",
+   "cv": "tv stand",
+   "produkt": "tv",
+   "boden_m2": 0.6,
+   "gruppe": "",
+   "element": ""
+  },
+  "esstisch": {
+   "name": "Esstisch rund/oval, Holz oder Stein",
+   "cv": "dining table",
+   "produkt": "esstisch",
+   "boden_m2": 1.2,
+   "gruppe": "",
+   "element": "erde"
+  },
+  "esstuhl": {
+   "name": "Esszimmerstuhl (alle gleich, stabil)",
+   "cv": "dining chair",
+   "produkt": "stuhl",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "schreibtisch": {
+   "name": "Schreibtisch, hell/naturfarben",
+   "cv": "desk",
+   "produkt": "schreibtisch",
+   "boden_m2": 0.9,
+   "gruppe": "",
+   "element": ""
+  },
+  "buerostuhl": {
+   "name": "Bürostuhl",
+   "cv": "office chair",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "besucherstuhl": {
+   "name": "Besucherstuhl",
+   "cv": "chair",
+   "produkt": null,
+   "boden_m2": 0.4,
+   "gruppe": "",
+   "element": ""
+  },
+  "tagesbett": {
+   "name": "Tagesbett oder Schlafsofa",
+   "cv": "daybed",
+   "produkt": null,
+   "boden_m2": 1.6,
+   "gruppe": "",
+   "element": ""
+  },
+  "schminktisch": {
+   "name": "Schminktisch",
+   "cv": "vanity table",
+   "produkt": null,
+   "boden_m2": 0.5,
+   "gruppe": "",
+   "element": ""
+  },
+  "schuhschrank": {
+   "name": "Schuhschrank, geschlossen und niedrig",
+   "cv": "shoe cabinet",
+   "produkt": null,
+   "boden_m2": 0.3,
+   "gruppe": "",
+   "element": ""
+  },
+  "garderobe": {
+   "name": "Garderobe",
+   "cv": "coat rack",
+   "produkt": null,
+   "boden_m2": 0.2,
+   "gruppe": "",
+   "element": ""
+  },
+  "teppich": {
+   "name": "Teppich",
+   "cv": "rug",
+   "produkt": "teppich",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "tischleuchte": {
+   "name": "Tischleuchte mit Schirm (diffus)",
+   "cv": "table lamp",
+   "produkt": "tischleuchte",
+   "boden_m2": 0.0,
+   "gruppe": "leuchte_niedrig",
+   "element": "feuer"
+  },
+  "stehleuchte": {
+   "name": "Stehleuchte mit Schirm",
+   "cv": "floor lamp",
+   "produkt": "stehleuchte",
+   "boden_m2": 0.1,
+   "gruppe": "leuchte_niedrig",
+   "element": "feuer"
+  },
+  "uplighter": {
+   "name": "Deckenfluter (Uplighter)",
+   "cv": "floor lamp",
+   "produkt": "stehleuchte",
+   "boden_m2": 0.1,
+   "gruppe": "leuchte_niedrig",
+   "element": "feuer"
+  },
+  "schreibtischleuchte": {
+   "name": "Schreibtischleuchte",
+   "cv": "desk lamp",
+   "produkt": "tischleuchte",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "feuer"
+  },
+  "pendelleuchte": {
+   "name": "Pendelleuchte, rund oder kegelförmig",
+   "cv": "pendant lamp",
+   "produkt": "pendelleuchte",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "metall"
+  },
+  "pendelleuchte_leicht": {
+   "name": "leichte Papier-Pendelleuchte",
+   "cv": "paper pendant lamp",
+   "produkt": "pendelleuchte",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "wandleuchte": {
+   "name": "Wandleuchte",
+   "cv": "wall lamp",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "leuchtmittel": {
+   "name": "Leuchtmittel 2700–2900 K, alle gleich",
+   "cv": "light bulb",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "pflanze_gross": {
+   "name": "große Pflanze mit runden Blättern (Monstera, Geldbaum, Gummibaum)",
+   "cv": "potted plant",
+   "produkt": "pflanze",
+   "boden_m2": 0.15,
+   "gruppe": "pflanze",
+   "element": "holz"
+  },
+  "pflanze_klein": {
+   "name": "kleine Pflanze mit runden Blättern (Peperomia, Jadepflanze, Farn)",
+   "cv": "potted plant",
+   "produkt": "pflanze",
+   "boden_m2": 0.0,
+   "gruppe": "pflanze",
+   "element": "holz"
+  },
+  "zimmerbrunnen": {
+   "name": "Zimmerbrunnen (bewegtes Wasser)",
+   "cv": "fountain",
+   "produkt": null,
+   "boden_m2": 0.1,
+   "gruppe": "",
+   "element": "wasser"
+  },
+  "aquarium": {
+   "name": "Aquarium",
+   "cv": "aquarium",
+   "produkt": null,
+   "boden_m2": 0.3,
+   "gruppe": "",
+   "element": "wasser"
+  },
+  "windspiel": {
+   "name": "Windspiel (hohl)",
+   "cv": "wind chime",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "mobile": {
+   "name": "Mobile oder anderes bewegtes Objekt",
+   "cv": "mobile",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "bild": {
+   "name": "Bild, Querformat",
+   "cv": "picture frame",
+   "produkt": "bild",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "bild_gross": {
+   "name": "großes Bild",
+   "cv": "painting",
+   "produkt": "bild",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "bild_hochformat": {
+   "name": "Bild, Hochformat",
+   "cv": "picture frame",
+   "produkt": "bild",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "holz"
+  },
+  "bild_froehlich": {
+   "name": "fröhliches Bild (lebhafte Farben, gern Essen)",
+   "cv": "painting",
+   "produkt": "bild",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "feuer"
+  },
+  "bild_wasser": {
+   "name": "ruhiges Wasserbild (See, Wasserfall)",
+   "cv": "painting",
+   "produkt": "bild",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "wasser"
+  },
+  "wandbehang": {
+   "name": "leichter Wandbehang/Wandteppich",
+   "cv": "tapestry",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "familienfoto": {
+   "name": "Familienfoto im Rahmen (auf einer Fläche)",
+   "cv": "photo frame",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "spiegel": {
+   "name": "Spiegel, ganz und unverzerrt, auf Gesichtshöhe",
+   "cv": "mirror",
+   "produkt": "spiegel",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "wasser"
+  },
+  "tischspiegel": {
+   "name": "kleiner Tischspiegel",
+   "cv": "mirror",
+   "produkt": "spiegel",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "pinnwand": {
+   "name": "Pinnwand (alle Zettel an einem Ort)",
+   "cv": "bulletin board",
+   "produkt": "pinnwand",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "uhr": {
+   "name": "Wanduhr",
+   "cv": "clock",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "metall"
+  },
+  "obstschale": {
+   "name": "runde Schale mit Obst",
+   "cv": "fruit bowl",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "erde"
+  },
+  "vase_blumen": {
+   "name": "Vase mit frischen Blumen",
+   "cv": "vase",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "erde"
+  },
+  "vase_hoch": {
+   "name": "hohes Accessoire (hohe Vase/Skulptur) – gibt Höhe",
+   "cv": "vase",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "schale_rund": {
+   "name": "runde Schale/Objekt als Mittelpunkt",
+   "cv": "bowl",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "metall"
+  },
+  "objektgruppe": {
+   "name": "kleine Objekte als Gruppe (mit Platz drumherum)",
+   "cv": "decoration",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "vorhang": {
+   "name": "Vorhang (leicht)",
+   "cv": "curtain",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "vorhang_verdunkelung": {
+   "name": "Vorhang (schwer, verdunkelnd)",
+   "cv": "curtain",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "vorhang_bodenlang": {
+   "name": "Vorhang, bodenlang (Decke bis Boden)",
+   "cv": "curtain",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "bettwaesche": {
+   "name": "Bettwäsche in hellen, ruhigen Farben",
+   "cv": "bedding",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "kissen_plaid": {
+   "name": "Kissen und Plaid (Farbakzente)",
+   "cv": "cushion",
+   "produkt": "zubehoer",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "fussmatte": {
+   "name": "Fußmatte (ohne Logo oder Verehrtes)",
+   "cv": "doormat",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "badematte": {
+   "name": "Badematte in Natur-/Erdton",
+   "cv": "bath mat",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": "erde"
+  },
+  "hocker_holz": {
+   "name": "Holzhocker",
+   "cv": "stool",
+   "produkt": null,
+   "boden_m2": 0.1,
+   "gruppe": "",
+   "element": "holz"
+  },
+  "duft": {
+   "name": "Duft/edle Pflegeprodukte",
+   "cv": "toiletries",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "waschtischunterschrank": {
+   "name": "Waschtisch-Unterschrank, geschlossen",
+   "cv": "bathroom cabinet",
+   "produkt": null,
+   "boden_m2": 0.3,
+   "gruppe": "",
+   "element": ""
+  },
+  "muelleimer_einbau": {
+   "name": "Mülleimer im Schrank (versteckt)",
+   "cv": "trash can",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "religioeses_objekt": {
+   "name": "religiöses Objekt, erhöht aufgestellt",
+   "cv": "religious statue",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "fu_hunde": {
+   "name": "Fu-Hunde als Paar",
+   "cv": "statue",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "hundebox": {
+   "name": "Hundebox",
+   "cv": "dog crate",
+   "produkt": null,
+   "boden_m2": 0.6,
+   "gruppe": "",
+   "element": ""
+  },
+  "kratzbaum": {
+   "name": "Kratzbaum",
+   "cv": "cat tree",
+   "produkt": null,
+   "boden_m2": 0.3,
+   "gruppe": "",
+   "element": ""
+  },
+  "futterplatz": {
+   "name": "Futter- und Wassernapf",
+   "cv": "pet bowl",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "katzenklo": {
+   "name": "Katzenklo",
+   "cv": "litter box",
+   "produkt": null,
+   "boden_m2": 0.2,
+   "gruppe": "",
+   "element": ""
+  },
+  "kaefig": {
+   "name": "Käfig oder Terrarium",
+   "cv": "cage",
+   "produkt": null,
+   "boden_m2": 0.3,
+   "gruppe": "",
+   "element": ""
+  },
+  "wandregal": {
+   "name": "offenes Wandregal",
+   "cv": "wall shelf",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "tv": {
+   "name": "Fernseher",
+   "cv": "tv",
+   "produkt": "tv",
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "computer": {
+   "name": "Computer",
+   "cv": "computer",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "drache": {
+   "name": "Drachenfigur/-bild",
+   "cv": "dragon statue",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "glastisch": {
+   "name": "Glastisch",
+   "cv": "glass table",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "plastikstuhl": {
+   "name": "Plastikstuhl",
+   "cv": "plastic chair",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "kaktus": {
+   "name": "Kaktus/spitze Pflanze",
+   "cv": "cactus",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "kunstpflanze": {
+   "name": "Kunstpflanze",
+   "cv": "artificial plant",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "geldfrosch": {
+   "name": "Geldfrosch",
+   "cv": "frog statue",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "bagua_spiegel": {
+   "name": "Bagua-Spiegel",
+   "cv": "bagua mirror",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "messerblock": {
+   "name": "Messerblock",
+   "cv": "knife block",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  },
+  "bank_lang": {
+   "name": "lange Sitzbank am Esstisch",
+   "cv": "bench",
+   "produkt": null,
+   "boden_m2": 0.0,
+   "gruppe": "",
+   "element": ""
+  }
+ },
+ "feste_objekte": {
+  "herd": "stove",
+  "spuele": "sink",
+  "kuehlschrank": "refrigerator",
+  "wc": "toilet",
+  "badewanne": "bathtub",
+  "dusche": "shower",
+  "waschtisch": "bathroom sink",
+  "kamin": "fireplace",
+  "treppe": "stairs",
+  "heizkoerper": "radiator",
+  "arbeitsflaeche": "countertop"
+ },
+ "orte": {
+  "kommando": "an fester Wand (kein Fenster dahinter), freier Blick zur Tür, nicht in Linie mit der Tür, nicht direkt neben der Tür",
+  "raummitte": "mittig im Raum bzw. in der Mitte der Zone",
+  "wand_ohne_fenster": "an einer Wand ohne Fenster",
+  "laengswand": "an einer langen Wand",
+  "stirnwand_fern": "an der kurzen Wand, die von der Tür am weitesten weg ist",
+  "seitenwand": "an einer Seitenwand (nicht gegenüber der Tür)",
+  "fensternah": "neben oder vor einem Fenster",
+  "freie_ecke": "in einer freien Raumecke",
+  "ecke_fern_tuer": "in einer Ecke weit weg von der Tür",
+  "nahe_tuer": "nahe der Tür, aber nicht davor",
+  "ruhigste_zone": "im ruhigsten, dunkelsten Teil (meist hinten)",
+  "hellste_zone": "im hellsten Teil (nahe den Fenstern)",
+  "augenhoehe": "Bildmitte etwa auf Augenhöhe (~1,5 m)",
+  "unteres_drittel": "Oberkante im unteren Drittel der Wandhöhe",
+  "durchgang": "im Durchgangsbereich",
+  "niedriges_ende_schraege": "unter dem niedrigen Ende der Dachschräge",
+  "laengsseite_an_wand": "Bett mit der Längsseite an einer Wand",
+  "quer": "quer zur Raumlänge",
+  "kuechenseite": "auf der Seite der Küchenzeile (wenn nicht erkannt: Seite nahe der Tür)",
+  "neben:*": "direkt neben dem Objekt",
+  "beidseitig:*": "links UND rechts des Objekts, gleiches Gewicht",
+  "vor:*": "vor dem Objekt (Blickrichtung)",
+  "hinter:*": "hinter dem Objekt (Rückseite)",
+  "auf:*": "auf dem Objekt",
+  "ueber:*": "über dem Objekt (an der Wand bzw. von der Decke)",
+  "unter:*": "unter dem Objekt",
+  "fussende:*": "am Fußende des Bettes",
+  "gegenueber:*": "gegenüber, zugewandt",
+  "schraeg_zu:*": "schräg zum Objekt, ihm zugewandt (Sitzkreis)",
+  "seitlich:*": "seitlich vom Objekt",
+  "zwischen:*:*": "zwischen den beiden Objekten",
+  "nahe:*": "in der Nähe",
+  "fern:*": "möglichst weit weg"
+ },
+ "verbote": {
+  "in_linie_tuer": "nicht in einer Linie mit der Tür",
+  "an_tuerwand": "nicht an der Wand mit der Tür",
+  "gegenueber_tuer": "nicht direkt gegenüber der Tür",
+  "fenster_dahinter": "nicht mit dem Rücken/Kopfteil am Fenster",
+  "fuesse_zur_tuer": "Fußende nicht zur Tür",
+  "ruecken_zur_tuer": "nicht mit dem Rücken zur Tür",
+  "fenster_davor": "nicht mit Blick direkt ins Fenster",
+  "nahe_tuer": "nicht direkt an der Tür",
+  "unter_balken": "nicht unter einem Balken",
+  "ueber_bett": "nicht über dem Bett",
+  "ueber_sitzplatz": "nicht über Sitzplätzen",
+  "ueber_kopf": "nicht über dem Kopf am Arbeitsplatz",
+  "sichtbar_vom_bett": "vom Bett aus nicht sichtbar",
+  "spiegelt_tuer": "spiegelt keine Tür",
+  "spiegelt_tv": "spiegelt keinen Bildschirm",
+  "spiegelt_herd": "spiegelt nicht den Herd",
+  "spiegelt_wc": "spiegelt nicht das WC",
+  "nahe_herd": "nicht direkt am Herd",
+  "stirnwand": "nicht an der Stirnwand eines langen Raums/Flurs",
+  "raummitte": "nicht frei in der Raummitte",
+  "an_wand": "nicht direkt an die Wand (Platz rundherum)",
+  "tischecke": "nicht an eine Tischecke",
+  "ecke_zum_bett": "keine Möbelecke zeigt aufs Bett",
+  "im_laufweg": "nicht im Laufweg (60 cm frei)",
+  "zentral": "nicht als Mittelpunkt des Raums",
+  "hoch_an_wand": "nicht hoch an der Wand",
+  "ueber_kamin": "nicht über dem Kamin",
+  "bildschirm_zur_tuer": "Bildschirm von der Tür aus nicht einsehbar",
+  "boden": "nicht auf dem Boden",
+  "nahe_bett": "nicht in der Nähe des Bettes",
+  "nahe_eingang": "nicht nahe dem Eingang",
+  "nahe_kueche": "nicht nahe der Küche/des Herds"
+ },
+ "regeln": [
+  {
+   "id": "E-AL-01",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio",
+    "eingang"
+   ],
+   "titel": "Drei von vier Ecken beleuchten",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     9
+    ]
+   ],
+   "warum": "Mehrere niedrige Lichtquellen statt einer Deckenlampe; eine Ecke bleibt dunkel (Yin). Eine Leuchte gehört vor oder neben ein Fenster.",
+   "buch": [
+    "LI-04",
+    "LI-05",
+    "LI-06"
+   ],
+   "seiten": "156–161",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "stehleuchte",
+     "menge": 3,
+     "prio": 2,
+     "ort": [
+      "freie_ecke",
+      "fensternah"
+     ],
+     "nicht": [
+      "ueber_sitzplatz"
+     ],
+     "name": "",
+     "mindestens": true
+    }
+   ]
+  },
+  {
+   "id": "E-AL-02",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio",
+    "eingang"
+   ],
+   "titel": "Gleiche, warme Leuchtmittel",
+   "wenn": [],
+   "warum": "Alle Leuchtmittel eines Raums gleich, um 2700–2900 K; im Schlafzimmer matt (opal).",
+   "buch": [
+    "LI-01",
+    "LI-02",
+    "LI-03"
+   ],
+   "seiten": "156–157",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "leuchtmittel",
+     "menge": "leuchten",
+     "prio": 2,
+     "ort": [],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-03",
+   "raeume": [
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio",
+    "kinderzimmer"
+   ],
+   "titel": "Pflanzengruppe am Fenster",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     1
+    ]
+   ],
+   "warum": "Pflanzen als Gruppe nahe am Fenster statt verstreut; runde, weiche Blätter. Keine Kakteen, keine Kunstpflanzen.",
+   "buch": [
+    "PF-04",
+    "PF-07",
+    "PF-08",
+    "PF-10"
+   ],
+   "seiten": "188–193",
+   "ohne": [
+    "kaktus",
+    "kunstpflanze"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "fensternah"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "pflanze_klein",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "neben:pflanze_gross"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-04",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio",
+    "eingang",
+    "bad"
+   ],
+   "titel": "Raum ohne Fenster",
+   "wenn": [
+    [
+     "fenster",
+     "==",
+     0
+    ]
+   ],
+   "warum": "Ohne Fenster: weiches Licht gegen die Wände statt einer grellen Deckenleuchte, ein bewegtes Objekt gegen Stillstand. Pflanzen würden eingehen.",
+   "buch": [
+    "LI-11",
+    "KS-15",
+    "PF-01"
+   ],
+   "seiten": "160, 163, 176, 189",
+   "ohne": [
+    "pflanze_gross",
+    "pflanze_klein"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "uplighter",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "freie_ecke"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "mobile",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [
+      "ueber_bett"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-05",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio"
+   ],
+   "titel": "Langer Raum",
+   "wenn": [
+    [
+     "verhaeltnis",
+     ">=",
+     1.6
+    ]
+   ],
+   "warum": "Möbel quer zur Länge stellen; große Bilder an den Längswänden wirken wie Fenster; ein Blickfang (Leuchte, Kunst, Möbel) am Ende macht den Raum kürzer. Kein Spiegel an der Stirnwand.",
+   "buch": [
+    "WZ-22",
+    "SZ-48",
+    "EZ-21",
+    "LI-06"
+   ],
+   "seiten": "73, 84, 118, 160",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "Spiegel: Verbot 'stirnwand'",
+   "dann": [
+    {
+     "objekt": "bild_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "laengswand",
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "stehleuchte",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "stirnwand_fern"
+     ],
+     "nicht": [],
+     "name": "Leuchte am Raumende",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-06",
+   "raeume": [
+    "wohnzimmer",
+    "esszimmer",
+    "eingang",
+    "studio"
+   ],
+   "titel": "Hohe Decke",
+   "wenn": [
+    [
+     "deckenhoehe",
+     ">=",
+     2.8
+    ]
+   ],
+   "warum": "Hohe Räume mit großer Kunst und einer Pendelleuchte füllen.",
+   "buch": [
+    "KS-19",
+    "LI-08"
+   ],
+   "seiten": "162, 171",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bild_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "pendelleuchte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [
+      "ueber_sitzplatz"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-07",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio"
+   ],
+   "titel": "Niedrige Decke",
+   "wenn": [
+    [
+     "deckenhoehe",
+     "<=",
+     2.4
+    ]
+   ],
+   "warum": "Niedrige Decken mit Deckenfluter, niedrigen Möbeln und hochformatigen Bildern anheben.",
+   "buch": [
+    "LI-11",
+    "KS-19"
+   ],
+   "seiten": "160, 163, 171",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "uplighter",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "freie_ecke"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "bild_hochformat",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-08",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio"
+   ],
+   "titel": "Dachschräge",
+   "wenn": [
+    [
+     "dachschraege",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Lampen am niedrigen Ende der Schräge 'heben' die Decke.",
+   "buch": [
+    "LI-06",
+    "WZ-11",
+    "SZ-34"
+   ],
+   "seiten": "71, 114, 161",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "tischleuchte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "niedriges_ende_schraege"
+     ],
+     "nicht": [],
+     "name": "Leuchte unter der Schräge",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-09",
+   "raeume": [
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio",
+    "eingang"
+   ],
+   "titel": "Viele Fenster",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     3
+    ]
+   ],
+   "warum": "Ein hohles Windspiel bremst zu viel Chi in Durchgangsbereichen; nie über Bett oder Schreibtisch.",
+   "buch": [
+    "KS-16"
+   ],
+   "seiten": "176",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "windspiel",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "durchgang"
+     ],
+     "nicht": [
+      "ueber_bett",
+      "ueber_kopf"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-10",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio",
+    "eingang"
+   ],
+   "titel": "Bild über niedrigem Möbel",
+   "wenn": [
+    [
+     "plan",
+     "enthaelt_eins",
+     [
+      "sideboard",
+      "kommode",
+      "konsole"
+     ]
+    ]
+   ],
+   "warum": "Bilder mittig über ein niedriges Möbel hängen, Bildmitte auf Augenhöhe; über hohe Möbel nichts hängen.",
+   "buch": [
+    "KS-18"
+   ],
+   "seiten": "177",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bild",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "ueber:@ablage",
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "Bild über der Ablage",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-11",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio",
+    "eingang"
+   ],
+   "titel": "Flächen nie leer",
+   "wenn": [
+    [
+     "plan",
+     "enthaelt_eins",
+     [
+      "sideboard",
+      "kommode",
+      "konsole"
+     ]
+    ]
+   ],
+   "warum": "Vasen immer mit Blumen oder Obst; kleine Dinge als Gruppe mit Luft drumherum; eine Leuchte verankert Konsolen und Sideboards.",
+   "buch": [
+    "KS-06",
+    "KS-17",
+    "EZ-08"
+   ],
+   "seiten": "160, 173, 177",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "vase_blumen",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:@ablage"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "tischleuchte",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "auf:@ablage"
+     ],
+     "nicht": [],
+     "name": "Leuchte auf der Ablage",
+     "mindestens": false
+    },
+    {
+     "objekt": "objektgruppe",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "auf:@ablage"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-12",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio",
+    "eingang",
+    "kueche",
+    "bad"
+   ],
+   "titel": "Unteres Drittel für Stauraum",
+   "wenn": [],
+   "warum": "Stauraum gehört ins untere Drittel der Wand; die oberen zwei Drittel nur für Bilder, Lampen, Pflanzen. Keine offenen Wandregale.",
+   "buch": [
+    "EI5-03",
+    "KU-12",
+    "BU-18"
+   ],
+   "seiten": "150",
+   "ohne": [
+    "wandregal"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": []
+  },
+  {
+   "id": "E-AL-13",
+   "raeume": [
+    "buero",
+    "kinderzimmer",
+    "kueche"
+   ],
+   "titel": "Zettel an einen Ort",
+   "wenn": [],
+   "warum": "Lose Zettel und Postkarten sind Unordnung; alles auf eine Pinnwand.",
+   "buch": [
+    "KS-04"
+   ],
+   "seiten": "172",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pinnwand",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "seitenwand"
+     ],
+     "nicht": [
+      "ueber_bett"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-14",
+   "raeume": [
+    "esszimmer",
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Keine Uhr",
+   "wenn": [],
+   "warum": "Uhren erzeugen Eile – nicht beim Essen und nicht beim Schlafen.",
+   "buch": [
+    "KS-02",
+    "EZ-09"
+   ],
+   "seiten": "79, 170",
+   "ohne": [
+    "uhr"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": []
+  },
+  {
+   "id": "E-AL-15",
+   "raeume": [
+    "buero",
+    "kueche",
+    "eingang"
+   ],
+   "titel": "Uhr, wo Pünktlichkeit zählt",
+   "wenn": [],
+   "warum": "Uhren dort, wo man Präzision und Zeitgefühl möchte.",
+   "buch": [
+    "KS-02"
+   ],
+   "seiten": "170",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "uhr",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "seitenwand"
+     ],
+     "nicht": [
+      "ueber_kopf"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-AL-16",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "wohnzimmer",
+    "esszimmer",
+    "buero",
+    "studio"
+   ],
+   "titel": "Farbakzente über Textilien",
+   "wenn": [],
+   "warum": "Wer sich an farbige Wände nicht traut, bringt Farbe über Kissen, Plaids und Kunst – mit Maß.",
+   "buch": [
+    "KS-20",
+    "GL-03"
+   ],
+   "seiten": "178",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "kissen_plaid",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "auf:sofa",
+      "auf:bett",
+      "auf:sessel"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-01",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "studio"
+   ],
+   "titel": "Bett in Kommandoposition",
+   "wenn": [],
+   "warum": "Feste Wand hinter dem Kopfteil, Tür im Blick, nicht an der Türwand, Füße nicht zur Tür. Kopfteil fest oder gepolstert, Bett mit Luft darunter.",
+   "buch": [
+    "SZ-13",
+    "SZ-16",
+    "SZ-19",
+    "SZ-20",
+    "SZ-23",
+    "SZ-24",
+    "SZ-28",
+    "SZ-33"
+   ],
+   "seiten": "110–115",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bett",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "kommando"
+     ],
+     "nicht": [
+      "fenster_dahinter",
+      "an_tuerwand",
+      "in_linie_tuer",
+      "fuesse_zur_tuer",
+      "unter_balken"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-02",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Zwei Nachttische mit Leuchten",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     8
+    ]
+   ],
+   "warum": "Bett von beiden Seiten zugänglich; zwei Nachttische und zwei Lampen mit gleichem Gewicht. Nachttische rund oder niedriger als die Matratze, geschlossen, kein Glas; Lampen mit diffusem Licht.",
+   "buch": [
+    "SZ-25",
+    "SZ-26",
+    "SZ-45",
+    "LI-03",
+    "LI-10"
+   ],
+   "seiten": "113, 116",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "nachttisch",
+     "menge": 2,
+     "prio": 1,
+     "ort": [
+      "beidseitig:bett"
+     ],
+     "nicht": [
+      "ecke_zum_bett"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "tischleuchte",
+     "menge": 2,
+     "prio": 2,
+     "ort": [
+      "auf:nachttisch"
+     ],
+     "nicht": [],
+     "name": "Nachttischleuchten",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-03",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Kleines Schlafzimmer: Bett in die Ecke",
+   "wenn": [
+    [
+     "flaeche",
+     "<",
+     8
+    ]
+   ],
+   "warum": "Sehr klein: Bett mit der Längsseite an die Wand ist erlaubt (gut für Singles); dann ein Nachttisch. Große Stücke zuerst in die entferntesten Ecken.",
+   "buch": [
+    "SZ-27",
+    "SZ-47"
+   ],
+   "seiten": "113, 118",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "nachttisch",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "neben:bett"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "tischleuchte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:nachttisch"
+     ],
+     "nicht": [],
+     "name": "Nachttischleuchten",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-04",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "studio"
+   ],
+   "titel": "Ein großer Kleiderschrank",
+   "wenn": [],
+   "warum": "Ein großer (am besten eingebauter) Schrank statt mehrerer kleiner – weniger Ecken. Türen dezent und geschlossen; ein freistehender Schrank kann eine unregelmäßige Wand begradigen.",
+   "buch": [
+    "SZ-41",
+    "SZ-05",
+    "SZ-42"
+   ],
+   "seiten": "116",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "kleiderschrank",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "ecke_fern_tuer"
+     ],
+     "nicht": [
+      "ecke_zum_bett",
+      "in_linie_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-05",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Schutz am Fußende",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     14
+    ]
+   ],
+   "warum": "In größeren Räumen das Bett am Fußende mit einer Bank oder einem Sofa schützen.",
+   "buch": [
+    "SZ-06"
+   ],
+   "seiten": "108",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bank",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "fussende:bett"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-06",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Langes Schlafzimmer",
+   "wenn": [
+    [
+     "verhaeltnis",
+     ">=",
+     1.6
+    ]
+   ],
+   "warum": "Bett quer zur Raumlänge und nie ungeschützt am Raumende – ein Möbel davor; Kunst an die Längswände, keine Spiegel.",
+   "buch": [
+    "SZ-48"
+   ],
+   "seiten": "118",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bank",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "fussende:bett"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "bild",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "laengswand",
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "Bild an der Längswand",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-07",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Großes Schlafzimmer: Zonen",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     18.0
+    ]
+   ],
+   "warum": "Ein großer Raum lässt uns verloren fühlen: Schlaf- und Sitzzone bilden, jede mit eigenem Teppich.",
+   "buch": [
+    "SZ-06"
+   ],
+   "seiten": "108",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "sessel",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "ruhigste_zone"
+     ],
+     "nicht": [
+      "in_linie_tuer"
+     ],
+     "name": "Lesesessel",
+     "mindestens": false
+    },
+    {
+     "objekt": "beistelltisch",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "neben:sessel"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "teppich",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "unter:bett"
+     ],
+     "nicht": [],
+     "name": "Teppich Schlafzone",
+     "mindestens": false
+    },
+    {
+     "objekt": "teppich",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "unter:sessel"
+     ],
+     "nicht": [],
+     "name": "Teppich Sitzzone",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-08",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Ruhige Kunst statt Spiegel",
+   "wenn": [],
+   "warum": "Ruhige Kunst mit horizontalen Linien; über dem Bett nur Leichtes (Wandbehang), nie schwere, verglaste Bilder. Kunst statt Spiegel, um den Raum zu ergänzen.",
+   "buch": [
+    "SZ-04",
+    "SZ-36",
+    "SZ-49"
+   ],
+   "seiten": "108, 114, 119",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bild",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "gegenueber:bett",
+      "augenhoehe"
+     ],
+     "nicht": [
+      "ueber_bett"
+     ],
+     "name": "Bild im Schlafzimmer",
+     "mindestens": false
+    },
+    {
+     "objekt": "wandbehang",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "ueber:bett"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-09",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Was nicht ins Schlafzimmer gehört",
+   "wenn": [],
+   "warum": "Keine Bildschirme, keine Spiegel (wenn doch: vom Bett nicht sichtbar), kein Wasser, keine Drachen und keine Regale über dem Kopfteil; keine schweren Lampen über dem Bett.",
+   "buch": [
+    "SZ-10",
+    "SZ-12",
+    "SZ-32",
+    "SZ-35",
+    "SZ-37",
+    "WA-03",
+    "KS-08"
+   ],
+   "seiten": "108–109, 114, 181",
+   "ohne": [
+    "tv",
+    "computer",
+    "spiegel",
+    "aquarium",
+    "zimmerbrunnen",
+    "drache",
+    "wandregal",
+    "glastisch"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": []
+  },
+  {
+   "id": "E-SZ-10",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Keine Pflanzen – außer man will sie",
+   "wenn": [
+    [
+     "pflanzenfreund",
+     "==",
+     false
+    ]
+   ],
+   "warum": "Pflanzen bringen Yang und Energie; das Schlafzimmer soll ruhig sein.",
+   "buch": [
+    "SZ-12",
+    "PF-03"
+   ],
+   "seiten": "109, 189",
+   "ohne": [
+    "pflanze_gross",
+    "pflanze_klein"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": []
+  },
+  {
+   "id": "E-SZ-11",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Pflanzenfreunde: Gruppe am Fenster",
+   "wenn": [
+    [
+     "pflanzenfreund",
+     "==",
+     true
+    ],
+    [
+     "fenster",
+     ">=",
+     1
+    ]
+   ],
+   "warum": "Wer Pflanzen als Freunde sieht: als eine Gruppe direkt ans Fenster, Bett möglichst weit weg.",
+   "buch": [
+    "PF-03"
+   ],
+   "seiten": "189",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_gross",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "fensternah"
+     ],
+     "nicht": [
+      "nahe_bett"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "pflanze_klein",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "neben:pflanze_gross"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-12",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Vorhänge",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     1
+    ]
+   ],
+   "warum": "Bei vielen Fenstern dringt zu viel Energie ein – nachts die Vorhänge schließen.",
+   "buch": [
+    "SZ-08",
+    "SZ-50"
+   ],
+   "seiten": "108, 119",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "vorhang_verdunkelung",
+     "menge": "fenster",
+     "prio": 2,
+     "ort": [
+      "fensternah"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-13",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer",
+    "kinderzimmer",
+    "studio"
+   ],
+   "titel": "Helle Bettwäsche",
+   "wenn": [],
+   "warum": "Helle, ruhige Farben; wenn dunkel, dann nicht Schwarz.",
+   "buch": [
+    "SZ-17"
+   ],
+   "seiten": "110",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bettwaesche",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:bett"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-14",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Leichte Deckenleuchte",
+   "wenn": [],
+   "warum": "Über dem Bett nur eine leichte Papierleuchte – keine schweren Leuchter oder Ventilatoren.",
+   "buch": [
+    "SZ-35",
+    "LI-13"
+   ],
+   "seiten": "114, 164",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pendelleuchte_leicht",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-15",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Schminktisch",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     14
+    ]
+   ],
+   "warum": "Ein Schminktisch passt besser ins Schlafzimmer als ein Schreibtisch; Spiegel vom Bett weg drehen.",
+   "buch": [
+    "SZ-44"
+   ],
+   "seiten": "116",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "schminktisch",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "seitenwand"
+     ],
+     "nicht": [
+      "sichtbar_vom_bett"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-16",
+   "raeume": [
+    "schlafzimmer",
+    "gaestezimmer"
+   ],
+   "titel": "Arbeiten im Schlafzimmer",
+   "wenn": [
+    [
+     "arbeitet_zuhause",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Arbeitsbereich klar getrennt: nahe der Tür und im helleren Teil, Schlafbereich hinten; eigener Stuhl, nie auf dem Bett arbeiten.",
+   "buch": [
+    "SZ-43",
+    "GR-07"
+   ],
+   "seiten": "116, 138",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "schreibtisch",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe_tuer",
+      "hellste_zone"
+     ],
+     "nicht": [
+      "ruecken_zur_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "buerostuhl",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "vor:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-SZ-17",
+   "raeume": [
+    "gaestezimmer"
+   ],
+   "titel": "Gästezimmer mit zweiter Nutzung",
+   "wenn": [
+    [
+     "funktionen",
+     "enthaelt_eins",
+     [
+      "arbeiten",
+      "wohnen"
+     ]
+    ]
+   ],
+   "warum": "Schlafsofa/Tagesbett so stellen, dass es aufgeklappt in der Kommandoposition liegt.",
+   "buch": [
+    "SZ-58"
+   ],
+   "seiten": "123",
+   "ohne": [
+    "bett"
+   ],
+   "phase": "auswahl",
+   "hinweis": "ersetzt das Bett",
+   "dann": [
+    {
+     "objekt": "tagesbett",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "kommando"
+     ],
+     "nicht": [
+      "fuesse_zur_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KZ-01",
+   "raeume": [
+    "kinderzimmer"
+   ],
+   "titel": "Einzelbett mit Längsseite an der Wand",
+   "wenn": [],
+   "warum": "Ein Einzelbett mit der Längsseite an der Wand gibt Kindern Halt.",
+   "buch": [
+    "SZ-55"
+   ],
+   "seiten": "122",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bett",
+     "menge": "kinder",
+     "prio": 1,
+     "ort": [
+      "laengsseite_an_wand"
+     ],
+     "nicht": [
+      "fenster_dahinter",
+      "fuesse_zur_tuer",
+      "unter_balken"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "nachttisch",
+     "menge": "kinder",
+     "prio": 2,
+     "ort": [
+      "neben:bett"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "tischleuchte",
+     "menge": "kinder",
+     "prio": 2,
+     "ort": [
+      "auf:nachttisch"
+     ],
+     "nicht": [],
+     "name": "Nachtlicht",
+     "mindestens": false
+    },
+    {
+     "objekt": "bettwaesche",
+     "menge": "kinder",
+     "prio": 2,
+     "ort": [
+      "auf:bett"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KZ-02",
+   "raeume": [
+    "kinderzimmer"
+   ],
+   "titel": "Schreibtisch für das Kind",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     7
+    ]
+   ],
+   "warum": "Bildschirm nicht so stellen, dass die Eltern von der Tür aus mitlesen – das gibt Sicherheit und Respekt. Computer sind im Kinderzimmer okay.",
+   "buch": [
+    "SZ-55",
+    "SZ-56"
+   ],
+   "seiten": "122",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "schreibtisch",
+     "menge": "kinder",
+     "prio": 1,
+     "ort": [
+      "hellste_zone"
+     ],
+     "nicht": [
+      "bildschirm_zur_tuer",
+      "ruecken_zur_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "buerostuhl",
+     "menge": "kinder",
+     "prio": 2,
+     "ort": [
+      "vor:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "schreibtischleuchte",
+     "menge": "kinder",
+     "prio": 3,
+     "ort": [
+      "auf:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KZ-03",
+   "raeume": [
+    "kinderzimmer"
+   ],
+   "titel": "Geschlossene Regale",
+   "wenn": [],
+   "warum": "Offene Bücherregale wirken wie Balken; besser Regale mit Türen.",
+   "buch": [
+    "SZ-57"
+   ],
+   "seiten": "122",
+   "ohne": [
+    "wandregal"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "regal_geschlossen",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "wand_ohne_fenster",
+      "unteres_drittel"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KZ-04",
+   "raeume": [
+    "kinderzimmer"
+   ],
+   "titel": "Geteiltes Kinderzimmer",
+   "wenn": [
+    [
+     "kinder",
+     ">=",
+     2
+    ]
+   ],
+   "warum": "Gleich große Betten mit Abstand, kein Fuß am Kopf des anderen; jeder ein eigener Bereich. Etagenbett nur wenn nötig – das ältere Kind oben.",
+   "buch": [
+    "SZ-51",
+    "SZ-52"
+   ],
+   "seiten": "119–121",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "Platzierung: Betten getrennt",
+   "dann": []
+  },
+  {
+   "id": "E-KZ-05",
+   "raeume": [
+    "kinderzimmer"
+   ],
+   "titel": "Mehr Yang erlaubt",
+   "wenn": [],
+   "warum": "Kinderzimmer dürfen lebendiger sein als Schlafzimmer (Pflanzen, Farbe, Computer).",
+   "buch": [
+    "SZ-55"
+   ],
+   "seiten": "122",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "teppich",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "bild",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "seitenwand",
+      "augenhoehe"
+     ],
+     "nicht": [
+      "ueber_bett"
+     ],
+     "name": "fröhliches Bild",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-01",
+   "raeume": [
+    "wohnzimmer",
+    "studio"
+   ],
+   "titel": "Ein Hauptsofa in Kommandoposition",
+   "wenn": [],
+   "warum": "Wand hinter dem Sofa, Platz davor, Blick zur Tür; nicht in Linie mit einem Flur. Ein Hauptsofa, der Rest ergänzt.",
+   "buch": [
+    "WZ-06",
+    "WZ-07"
+   ],
+   "seiten": "68",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "sofa",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "kommando"
+     ],
+     "nicht": [
+      "in_linie_tuer",
+      "unter_balken",
+      "fenster_dahinter"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-02",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Sitzkreis mit Sesseln",
+   "wenn": [],
+   "warum": "Sitze schauen sich an; genug Plätze für Bewohner und Gäste; das Sofa nie allein lassen. Sessel zum Sofa drehen, nicht alle in eine Richtung.",
+   "buch": [
+    "WZ-02",
+    "WZ-03",
+    "WZ-12",
+    "WZ-13"
+   ],
+   "seiten": "68–71",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "sessel",
+     "menge": "sessel_sitzkreis",
+     "prio": 2,
+     "ort": [
+      "schraeg_zu:sofa",
+      "gegenueber:sofa"
+     ],
+     "nicht": [
+      "in_linie_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-03",
+   "raeume": [
+    "wohnzimmer",
+    "studio"
+   ],
+   "titel": "Couchtisch als Anker",
+   "wenn": [],
+   "warum": "Ohne Couchtisch schwebt der Raum um eine Leere. Rund oder oval; darauf etwas Schönes und Lebendiges, z. B. eine runde Schale mit Obst.",
+   "buch": [
+    "WZ-14",
+    "KS-19"
+   ],
+   "seiten": "72, 177",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "couchtisch",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "vor:sofa",
+      "raummitte"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "obstschale",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:couchtisch"
+     ],
+     "nicht": [],
+     "name": "Schale auf dem Couchtisch",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-04",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Beistelltisch",
+   "wenn": [],
+   "warum": "Beistelltische machen kleine Sofas großzügiger.",
+   "buch": [
+    "WZ-15"
+   ],
+   "seiten": "72",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "beistelltisch",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "neben:sofa"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-05",
+   "raeume": [
+    "wohnzimmer",
+    "studio"
+   ],
+   "titel": "Fernseher dezent",
+   "wenn": [
+    [
+     "tv",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Der TV ist nicht der Mittelpunkt: niedrig, in einer Ecke oder auf einem breiten Möbel mit einer Lampe am anderen Ende als Gegengewicht; nie über den Kamin.",
+   "buch": [
+    "WZ-16",
+    "WZ-17"
+   ],
+   "seiten": "72",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "tv_lowboard",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "freie_ecke",
+      "seitenwand"
+     ],
+     "nicht": [
+      "gegenueber_tuer",
+      "zentral",
+      "hoch_an_wand",
+      "ueber_kamin"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "tischleuchte",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "auf:tv_lowboard"
+     ],
+     "nicht": [],
+     "name": "Leuchte am Lowboard",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-06",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Sideboard",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     12
+    ]
+   ],
+   "warum": "Sideboards geben Stauraum und machen den Raum wohnlich; ein hohes Accessoire gibt Höhe, darüber ein Bild.",
+   "buch": [
+    "WZ-18"
+   ],
+   "seiten": "72",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "sideboard",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "wand_ohne_fenster",
+      "unteres_drittel"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "vase_hoch",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "auf:sideboard"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-07",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Spiegel, wo ein Fenster fehlt",
+   "wenn": [],
+   "warum": "Im Wohnzimmer sind Spiegel gut: dort aufhängen, wo man sich ein Fenster wünschen würde, und nur Schönes spiegeln.",
+   "buch": [
+    "WZ-05",
+    "SP-02",
+    "SP-05"
+   ],
+   "seiten": "68, 73, 180",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "spiegel",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "wand_ohne_fenster",
+      "augenhoehe"
+     ],
+     "nicht": [
+      "spiegelt_tuer",
+      "spiegelt_tv",
+      "gegenueber_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-08",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Leuchte über dem Couchtisch",
+   "wenn": [],
+   "warum": "Viele Lichtquellen; eine Statement-Leuchte nur über dem Couchtisch, nie über dem Sofa.",
+   "buch": [
+    "WZ-19",
+    "WZ-20",
+    "LI-08"
+   ],
+   "seiten": "73, 162",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pendelleuchte",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "ueber:couchtisch"
+     ],
+     "nicht": [
+      "ueber_sitzplatz"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-09",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Lebendige Deko",
+   "wenn": [],
+   "warum": "Das Wohnzimmer verträgt viel Energie: Pflanzen machen offene Ecken weich, ein großes Bild gibt Weite.",
+   "buch": [
+    "WZ-04",
+    "PF-02",
+    "KS-19"
+   ],
+   "seiten": "68, 70, 188",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "freie_ecke"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "Pflanze an freier Ecke",
+     "mindestens": false
+    },
+    {
+     "objekt": "bild_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "ueber:sofa",
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "Bild über dem Sofa",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-10",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Aquarium",
+   "wenn": [
+    [
+     "wasserobjekt",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Ein gepflegtes Aquarium passt ins energiereiche Wohnzimmer.",
+   "buch": [
+    "WZ-04",
+    "WA-04"
+   ],
+   "seiten": "68, 186",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "aquarium",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "seitenwand"
+     ],
+     "nicht": [
+      "nahe_eingang"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-11",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Kleines Wohnzimmer",
+   "wenn": [
+    [
+     "flaeche",
+     "<",
+     14
+    ]
+   ],
+   "warum": "Weniger, aber größere Stücke (ein 2er-Sofa statt zweier Sessel); Größe über Dinge, die keinen Boden brauchen: großes Bild, große Leuchte, bodenlange Vorhänge. Teppich so groß, dass die Hälfte der Möbel darauf steht.",
+   "buch": [
+    "WZ-21"
+   ],
+   "seiten": "74",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "Sessel auf 1 begrenzen (Mengenformel sessel_sitzkreis)",
+   "dann": [
+    {
+     "objekt": "vorhang_bodenlang",
+     "menge": "fenster",
+     "prio": 2,
+     "ort": [
+      "fensternah"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "teppich",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "unter:couchtisch"
+     ],
+     "nicht": [],
+     "name": "großer Teppich",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-12",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Normaler/großer Teppich",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     14
+    ]
+   ],
+   "warum": "Ein Teppich verbindet den Sitzkreis; groß genug für die vorderen Beine von Sofa und Sesseln.",
+   "buch": [
+    "WZ-21",
+    "WZ-14"
+   ],
+   "seiten": "72, 74",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "teppich",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "unter:couchtisch"
+     ],
+     "nicht": [],
+     "name": "großer Teppich",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-13",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Viele Türen und Fenster",
+   "wenn": [
+    [
+     "tueren",
+     ">=",
+     2
+    ]
+   ],
+   "warum": "Ein starker Mittelpunkt (großer Couchtisch mit Blickfang) lenkt von den vielen Türen ab; der Laufweg führt um die Sitzgruppe herum.",
+   "buch": [
+    "WZ-24"
+   ],
+   "seiten": "75",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "schale_rund",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:couchtisch"
+     ],
+     "nicht": [],
+     "name": "Blickfang auf dem Couchtisch",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-14",
+   "raeume": [
+    "wohnzimmer",
+    "studio"
+   ],
+   "titel": "Freistehendes Sofa",
+   "wenn": [
+    [
+     "sofa_frei",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Steht das Sofa frei im Raum, gibt eine niedrige Konsole dahinter Rückendeckung.",
+   "buch": [
+    "WZ-10"
+   ],
+   "seiten": "71",
+   "ohne": [],
+   "phase": "nach_platzierung",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "konsole",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "hinter:sofa"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-15",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Religiöse Objekte",
+   "wenn": [
+    [
+     "religioes",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Religiöse Objekte gehören in den wichtigsten Raum, das Wohnzimmer – erhöht, nie auf den Boden.",
+   "buch": [
+    "KS-13"
+   ],
+   "seiten": "175",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "religioeses_objekt",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:sideboard"
+     ],
+     "nicht": [
+      "boden"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-16",
+   "raeume": [
+    "wohnzimmer"
+   ],
+   "titel": "Wohnen und Essen in einem Raum",
+   "wenn": [
+    [
+     "funktionen",
+     "enthaelt",
+     "essen"
+    ]
+   ],
+   "warum": "Der Esstisch ragt nicht in den Wohnbereich; eine niedrige Konsole trennt die Zonen; Essen auf der aktiveren Seite bzw. nahe der Küche; Pendelleuchten nur über dem Esstisch.",
+   "buch": [
+    "GR-03"
+   ],
+   "seiten": "133–134",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "esstisch",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "hellste_zone"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "esstuhl",
+     "menge": "esstuehle",
+     "prio": 1,
+     "ort": [
+      "beidseitig:esstisch"
+     ],
+     "nicht": [
+      "tischecke"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "pendelleuchte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "ueber:esstisch"
+     ],
+     "nicht": [],
+     "name": "Pendel über dem Esstisch",
+     "mindestens": false
+    },
+    {
+     "objekt": "konsole",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "zwischen:sofa:esstisch"
+     ],
+     "nicht": [],
+     "name": "Trenner",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-WZ-17",
+   "raeume": [
+    "wohnzimmer",
+    "esszimmer",
+    "studio"
+   ],
+   "titel": "Arbeiten im Wohnbereich",
+   "wenn": [
+    [
+     "arbeitet_zuhause",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Lieber ein kleiner eigener Schreibtisch am Rand – weit weg von Küche, Durchgängen und Eingang.",
+   "buch": [
+    "GR-06"
+   ],
+   "seiten": "137",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "schreibtisch",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "ruhigste_zone"
+     ],
+     "nicht": [
+      "nahe_kueche",
+      "im_laufweg",
+      "nahe_eingang",
+      "ruecken_zur_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "buerostuhl",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "vor:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-01",
+   "raeume": [
+    "esszimmer"
+   ],
+   "titel": "Esstisch in der Mitte",
+   "wenn": [],
+   "warum": "Der Tisch steht in der Mitte, mit Blick zum Eingang, aber nicht im Weg. Rund ist am besten, dann oval, quadratisch, rechteckig; Holz oder Stein, kein Glas; passende Größe.",
+   "buch": [
+    "EZ-03",
+    "EZ-10",
+    "EZ-12",
+    "EZ-13",
+    "EZ-14"
+   ],
+   "seiten": "77–81",
+   "ohne": [
+    "glastisch"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "esstisch",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [
+      "an_wand",
+      "in_linie_tuer",
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-02",
+   "raeume": [
+    "esszimmer"
+   ],
+   "titel": "Gerade Zahl gleicher Stühle",
+   "wenn": [],
+   "warum": "Alle Stühle gleich und stabil, gerade Anzahl, keiner an einer Tischecke; Ersatzstühle aus dem Raum.",
+   "buch": [
+    "EZ-15",
+    "EZ-16",
+    "EZ-17",
+    "EZ-18"
+   ],
+   "seiten": "81",
+   "ohne": [
+    "plastikstuhl"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "esstuhl",
+     "menge": "esstuehle",
+     "prio": 1,
+     "ort": [
+      "beidseitig:esstisch"
+     ],
+     "nicht": [
+      "tischecke"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-03",
+   "raeume": [
+    "esszimmer",
+    "kueche",
+    "studio"
+   ],
+   "titel": "Pendelleuchte über dem Tisch",
+   "wenn": [
+    [
+     "plan",
+     "enthaelt",
+     "esstisch"
+    ]
+   ],
+   "warum": "Eine schöne Pendelleuchte mittig über dem Tisch – auch wenn der Tisch außermittig steht.",
+   "buch": [
+    "EZ-05",
+    "EZ-23",
+    "LI-09"
+   ],
+   "seiten": "77, 85, 162",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pendelleuchte",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "ueber:esstisch"
+     ],
+     "nicht": [
+      "ueber_sitzplatz"
+     ],
+     "name": "Pendel über dem Esstisch",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-04",
+   "raeume": [
+    "esszimmer"
+   ],
+   "titel": "Sideboard an der Wand",
+   "wenn": [],
+   "warum": "Konsolen und Sideboards stützen den Esstisch – an die Wand, nicht zu hoch; in der Mitte stehen nur Tisch und Stühle.",
+   "buch": [
+    "EZ-19"
+   ],
+   "seiten": "82",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "sideboard",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "wand_ohne_fenster",
+      "unteres_drittel"
+     ],
+     "nicht": [
+      "raummitte"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-05",
+   "raeume": [
+    "esszimmer"
+   ],
+   "titel": "Spiegel spiegelt den Tisch",
+   "wenn": [],
+   "warum": "Spiegel verdoppeln gutes Essen und schöne Momente – den Tisch spiegeln, nicht die Tür; ganze, unverzerrte Spiegel.",
+   "buch": [
+    "EZ-06",
+    "SP-05",
+    "SP-07"
+   ],
+   "seiten": "78, 180, 182",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "spiegel",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "gegenueber:esstisch",
+      "augenhoehe"
+     ],
+     "nicht": [
+      "spiegelt_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-06",
+   "raeume": [
+    "esszimmer"
+   ],
+   "titel": "Fröhliche Kunst",
+   "wenn": [],
+   "warum": "Kunst in fröhlichen, lebhaften Farben, gern mit Essen.",
+   "buch": [
+    "EZ-07"
+   ],
+   "seiten": "78",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bild_froehlich",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "ueber:@ablage",
+      "laengswand",
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "Bild über der Ablage",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-07",
+   "raeume": [
+    "esszimmer",
+    "kueche",
+    "studio"
+   ],
+   "titel": "Tisch nie leer",
+   "wenn": [
+    [
+     "plan",
+     "enthaelt",
+     "esstisch"
+    ]
+   ],
+   "warum": "Fülle zeigen: Auf Tisch und Sideboard steht immer etwas – Obst oder Blumen.",
+   "buch": [
+    "EZ-08"
+   ],
+   "seiten": "78",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "vase_blumen",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:esstisch"
+     ],
+     "nicht": [],
+     "name": "Blumen auf dem Esstisch",
+     "mindestens": false
+    },
+    {
+     "objekt": "obstschale",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "auf:@ablage"
+     ],
+     "nicht": [],
+     "name": "Obst auf der Ablage",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-08",
+   "raeume": [
+    "esszimmer"
+   ],
+   "titel": "Pflanzen machen Ecken weich",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     1
+    ]
+   ],
+   "warum": "Pflanzen an Ecken bringen Yang und machen Kanten weich – wenn genug Licht da ist.",
+   "buch": [
+    "EZ-08",
+    "PF-02"
+   ],
+   "seiten": "78–79",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "freie_ecke",
+      "fensternah"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "Pflanze an freier Ecke",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-09",
+   "raeume": [
+    "esszimmer"
+   ],
+   "titel": "Kleines Esszimmer",
+   "wenn": [
+    [
+     "flaeche",
+     "<",
+     10.0
+    ]
+   ],
+   "warum": "Kleiner Tisch mit großzügigen Armlehnstühlen; nicht alles klein machen – ein großes Bild und ein hohes Tischobjekt lassen den Raum größer wirken; Spiegel helfen.",
+   "buch": [
+    "EZ-20"
+   ],
+   "seiten": "82–83",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "vase_hoch",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:esstisch"
+     ],
+     "nicht": [],
+     "name": "hohes Tischobjekt",
+     "mindestens": false
+    },
+    {
+     "objekt": "bild_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "laengswand",
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-10",
+   "raeume": [
+    "esszimmer"
+   ],
+   "titel": "Langes Esszimmer",
+   "wenn": [
+    [
+     "verhaeltnis",
+     ">=",
+     1.6
+    ]
+   ],
+   "warum": "Ovaler statt langer Tisch, Armlehnstühle, keine langen Bänke; Spiegel nur an den Längswänden; Stirnseiten für Konsolen frei lassen.",
+   "buch": [
+    "EZ-21"
+   ],
+   "seiten": "83–84",
+   "ohne": [
+    "bank_lang"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "konsole",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "stirnwand_fern"
+     ],
+     "nicht": [],
+     "name": "Konsole an der Stirnseite",
+     "mindestens": false
+    },
+    {
+     "objekt": "spiegel",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "laengswand"
+     ],
+     "nicht": [
+      "stirnwand",
+      "spiegelt_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EZ-11",
+   "raeume": [
+    "esszimmer",
+    "wohnzimmer",
+    "studio"
+   ],
+   "titel": "Tisch in Linie mit der Haustür",
+   "wenn": [
+    [
+     "tisch_in_linie_haustuer",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Steht der Esstisch in Linie mit der Wohnungstür, schützt ihn eine Konsole.",
+   "buch": [
+    "EZ-10"
+   ],
+   "seiten": "85",
+   "ohne": [],
+   "phase": "nach_platzierung",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "konsole",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe_tuer"
+     ],
+     "nicht": [],
+     "name": "Schutz-Konsole",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-01",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Schreibtisch in Kommandoposition",
+   "wenn": [],
+   "warum": "Wand im Rücken, Tür im Blick, nicht zu nah an der Tür; Fenster seitlich – nicht im Rücken, nicht davor. Kein Balken und keine Pendelleuchte über dem Kopf.",
+   "buch": [
+    "BU-04",
+    "BU-12",
+    "BU-13",
+    "BU-14"
+   ],
+   "seiten": "99–101",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "schreibtisch",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "kommando"
+     ],
+     "nicht": [
+      "ruecken_zur_tuer",
+      "fenster_dahinter",
+      "fenster_davor",
+      "nahe_tuer",
+      "unter_balken"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "buerostuhl",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "vor:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-02",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Wissen im Rücken",
+   "wenn": [],
+   "warum": "Hinter dir eine feste Wand mit dem Bücherregal (Karriere, Wissen, Mentoren); lieber mit Türen und in Reichweite.",
+   "buch": [
+    "BU-18",
+    "BU-19"
+   ],
+   "seiten": "101–102",
+   "ohne": [
+    "wandregal"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "regal_geschlossen",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "hinter:schreibtisch",
+      "unteres_drittel"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-03",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Gleichmäßiges, helles Licht",
+   "wenn": [],
+   "warum": "Im Büro gleichmäßig hell; ein kräftiger Deckenfluter gegen die weiße Decke gibt schattenfreies Licht.",
+   "buch": [
+    "BU-08",
+    "LI-11"
+   ],
+   "seiten": "98, 163",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "uplighter",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "freie_ecke"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "schreibtischleuchte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-04",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Pflanzen am Fenster",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     1
+    ]
+   ],
+   "warum": "Das Büro ist Yang – Pflanzen am Fenster stehen für Wachstum.",
+   "buch": [
+    "BU-10"
+   ],
+   "seiten": "98",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "fensternah"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-05",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Kunst und Familie",
+   "wenn": [],
+   "warum": "Kunst, die die Arbeit und Wachstum symbolisiert; keine Porträts. Neben dir, was dich erinnert, wofür du arbeitest (Familie).",
+   "buch": [
+    "BU-07",
+    "KS-03"
+   ],
+   "seiten": "98, 101",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bild",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "gegenueber:schreibtisch",
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "Bild zum Thema Arbeit/Wachstum",
+     "mindestens": false
+    },
+    {
+     "objekt": "familienfoto",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "seitlich:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-06",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Wasser bringt Wohlstand",
+   "wenn": [
+    [
+     "wasserobjekt",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Ein gepflegtes Aquarium oder bewegtes Wasser passt zum Arbeiten.",
+   "buch": [
+    "BU-11",
+    "WA-01",
+    "WA-03"
+   ],
+   "seiten": "98, 185",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "zimmerbrunnen",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "seitenwand"
+     ],
+     "nicht": [
+      "ueber_kopf"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-07",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Kundenbesuch",
+   "wenn": [
+    [
+     "kundenbesuch",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Kommen Kunden, braucht es einen einladenden Eingang und einen Platz für sie.",
+   "buch": [
+    "BU-05"
+   ],
+   "seiten": "98",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "besucherstuhl",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "vor:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-08",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Tagesbett",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     12
+    ]
+   ],
+   "warum": "Bei Platz ein Tagesbett zum Ausruhen oder für Gäste – die beste Position bleibt dem Schreibtisch.",
+   "buch": [
+    "BU-21"
+   ],
+   "seiten": "102",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "tagesbett",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "wand_ohne_fenster"
+     ],
+     "nicht": [
+      "fuesse_zur_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-09",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Viele Bildschirme",
+   "wenn": [
+    [
+     "bildschirme",
+     ">=",
+     2
+    ]
+   ],
+   "warum": "Mit vielen Bildschirmen lieber zur Wand schauen (Bildschirme wirken wie Fenster) – die Tür aber seitlich im Blick; keine Regale über dem Tisch.",
+   "buch": [
+    "BU-16"
+   ],
+   "seiten": "101",
+   "ohne": [
+    "wandregal"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": []
+  },
+  {
+   "id": "E-BU-10",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Rücken zur Tür unvermeidbar",
+   "wenn": [
+    [
+     "ruecken_zur_tuer",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Muss der Rücken zur Tür zeigen: Tür beim Arbeiten schließen, kleiner Spiegel auf dem Tisch, Stuhl mit hoher Lehne.",
+   "buch": [
+    "BU-22"
+   ],
+   "seiten": "103",
+   "ohne": [],
+   "phase": "nach_platzierung",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "tischspiegel",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BU-11",
+   "raeume": [
+    "buero"
+   ],
+   "titel": "Schreibtisch vor der Wand",
+   "wenn": [
+    [
+     "flaeche",
+     "<",
+     8
+    ]
+   ],
+   "warum": "Im kleinen Raum vor der Wand: tieferer Tisch, und Bilder oder eine Pinnwand an die Wand davor.",
+   "buch": [
+    "BU-23"
+   ],
+   "seiten": "103",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pinnwand",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "ueber:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "Pinnwand vor dem Tisch",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-ST-01",
+   "raeume": [
+    "studio"
+   ],
+   "titel": "Schichten im Studio",
+   "wenn": [],
+   "warum": "Bett im privatesten Teil hinten, der Wohnbereich als Puffer, Essen nahe der Küche, Küche weit weg vom Bett; ein Raumteiler zwischen Küche und Bett.",
+   "buch": [
+    "GR-08"
+   ],
+   "seiten": "140–142",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bett",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "ruhigste_zone"
+     ],
+     "nicht": [
+      "nahe_kueche",
+      "fuesse_zur_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "raumteiler",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "zwischen:bett:sofa"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-ST-02",
+   "raeume": [
+    "studio"
+   ],
+   "titel": "Essplatz nahe der Küche",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     20
+    ]
+   ],
+   "warum": "Der Esstisch gehört nahe an die Küche – diese Regel geht anderen vor. Im kleinen Studio reicht die Theke.",
+   "buch": [
+    "GR-08"
+   ],
+   "seiten": "140",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "esstisch",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe:herd",
+      "kuechenseite"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "esstuhl",
+     "menge": 2,
+     "prio": 2,
+     "ort": [
+      "beidseitig:esstisch"
+     ],
+     "nicht": [
+      "tischecke"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-ST-03",
+   "raeume": [
+    "studio"
+   ],
+   "titel": "Arbeitsplatz mit Tageslicht",
+   "wenn": [
+    [
+     "arbeitet_zuhause",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Der Arbeitsplatz bekommt Tageslicht.",
+   "buch": [
+    "GR-07",
+    "GR-08"
+   ],
+   "seiten": "141–142",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "schreibtisch",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "hellste_zone"
+     ],
+     "nicht": [
+      "ruecken_zur_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "buerostuhl",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "vor:schreibtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-ST-04",
+   "raeume": [
+    "studio"
+   ],
+   "titel": "Kleiner Eingangsbereich",
+   "wenn": [
+    [
+     "tuer_in_wohnraum",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Rund um die Tür einen kleinen Eingangsbereich schaffen, ohne ihn zuzustellen.",
+   "buch": [
+    "GR-08",
+    "EI-19"
+   ],
+   "seiten": "62, 140",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "garderobe",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe_tuer"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "fussmatte",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "nahe_tuer"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-01",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Heller Eingang",
+   "wenn": [],
+   "warum": "Der Eingang ist immer hell; im engen Flur eine schöne Hängeleuchte, am Ende eine Leuchte, die hineinzieht.",
+   "buch": [
+    "EI-14",
+    "EI-21",
+    "LI-06"
+   ],
+   "seiten": "62, 65, 160",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pendelleuchte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [],
+     "name": "Statement-Leuchte im Flur",
+     "mindestens": false
+    },
+    {
+     "objekt": "stehleuchte",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "stirnwand_fern"
+     ],
+     "nicht": [],
+     "name": "Leuchte am Flurende",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-02",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Blickfang",
+   "wenn": [],
+   "warum": "Ein Blickfang (Konsole mit Blumen, Skulptur, Leuchte) lenkt den Blick in die Wohnung.",
+   "buch": [
+    "EI-21",
+    "EI-25",
+    "EI5-01"
+   ],
+   "seiten": "60, 65, 148",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "konsole",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "stirnwand_fern"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "vase_blumen",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:konsole"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-03",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Breitblättrige Pflanze",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     1
+    ]
+   ],
+   "warum": "Breitblättrige Pflanzen zeigen: Hier gedeiht Leben – nur mit Tageslicht.",
+   "buch": [
+    "EI-15",
+    "PF-02"
+   ],
+   "seiten": "62, 189",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_gross",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "seitenwand"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-04",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Spiegel an der Seitenwand",
+   "wenn": [],
+   "warum": "Ein Spiegel an der Seitenwand macht den Flur breiter – nie gegenüber der Tür oder an der Stirnwand.",
+   "buch": [
+    "EI-13",
+    "EI-21"
+   ],
+   "seiten": "62, 65",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "spiegel",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "seitenwand",
+      "augenhoehe"
+     ],
+     "nicht": [
+      "gegenueber_tuer",
+      "stirnwand"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-05",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Lebendige Bilder im langen Flur",
+   "wenn": [
+    [
+     "verhaeltnis",
+     ">=",
+     1.8
+    ]
+   ],
+   "warum": "Helle, lebendige Kunst an beiden Seiten lenkt von der Länge ab und bremst das Chi.",
+   "buch": [
+    "EI-21"
+   ],
+   "seiten": "65",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "bild_froehlich",
+     "menge": 2,
+     "prio": 2,
+     "ort": [
+      "seitenwand",
+      "augenhoehe"
+     ],
+     "nicht": [],
+     "name": "Bilder an den Flurwänden",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-06",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Alles hat seinen Platz",
+   "wenn": [],
+   "warum": "Den Flur wie ein Zimmer behandeln: Schuhe, Besen und Müll verschwinden; Fußmatte ohne Logo; Eingang frei.",
+   "buch": [
+    "EI-07",
+    "EI-11",
+    "EI-17",
+    "EI-20"
+   ],
+   "seiten": "59, 62–63",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "schuhschrank",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "seitenwand",
+      "unteres_drittel"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "garderobe",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe_tuer"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "fussmatte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe_tuer"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-07",
+   "raeume": [
+    "eingang",
+    "wohnzimmer",
+    "studio"
+   ],
+   "titel": "Tür direkt in den Wohnraum",
+   "wenn": [
+    [
+     "tuer_in_wohnraum",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Öffnet die Wohnungstür direkt in den Wohnraum: Paravent oder Tisch mit Blumen als Puffer, Möbel so stellen, dass ein kleiner Eingangsbereich entsteht.",
+   "buch": [
+    "EI-19"
+   ],
+   "seiten": "62, 66",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "paravent",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe_tuer"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "Chi-Bremse",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-08",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Langer, gerader Flur",
+   "wenn": [
+    [
+     "verhaeltnis",
+     ">=",
+     2.5
+    ]
+   ],
+   "warum": "Ein langer Flur auf die Tür zu bringt rauschendes Chi – Paravent oder mehrere Hängeleuchten bremsen es.",
+   "buch": [
+    "EI-12"
+   ],
+   "seiten": "62",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pendelleuchte",
+     "menge": 2,
+     "prio": 2,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [],
+     "name": "Statement-Leuchte im Flur",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-09",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Treppe gegenüber der Tür",
+   "wenn": [
+    [
+     "erkannt",
+     "enthaelt",
+     "treppe"
+    ]
+   ],
+   "warum": "Liegt eine Treppe gegenüber der Tür: Paravent, Statement-Leuchte oder ein Windspiel dämpfen das Chi.",
+   "buch": [
+    "EI-24",
+    "KS-16"
+   ],
+   "seiten": "66, 176",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "windspiel",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "durchgang"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "pendelleuchte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [],
+     "name": "Statement-Leuchte an der Treppe",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-10",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Glückssymbole",
+   "wenn": [
+    [
+     "symbole",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Fu-Hunde paarweise am Eingang (von innen nach außen: Weibchen rechts, Männchen links). Kein Geldfrosch am Eingang, kein Bagua-Spiegel im Haus.",
+   "buch": [
+    "KS-07",
+    "KS-09",
+    "KS-10"
+   ],
+   "seiten": "174–175",
+   "ohne": [
+    "geldfrosch",
+    "bagua_spiegel"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "fu_hunde",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "nahe_tuer"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-11",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Wasser im Eingang",
+   "wenn": [
+    [
+     "wasserobjekt",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Ein Wasserobjekt darf in den Eingang – gut gesichert, damit nichts überläuft; Wasser immer bewegt.",
+   "buch": [
+    "WA-01"
+   ],
+   "seiten": "185",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "zimmerbrunnen",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "seitenwand"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-EI-12",
+   "raeume": [
+    "eingang"
+   ],
+   "titel": "Keine Kanten über dem Eingang",
+   "wenn": [],
+   "warum": "Keine offenen Regale, Kanten oder Balken über und um den Eingang.",
+   "buch": [
+    "EI-18"
+   ],
+   "seiten": "62",
+   "ohne": [
+    "wandregal"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": []
+  },
+  {
+   "id": "E-KU-01",
+   "raeume": [
+    "kueche",
+    "studio"
+   ],
+   "titel": "Holz zwischen Feuer und Wasser",
+   "wenn": [
+    [
+     "herd_spuele_nah",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Stehen Herd und Spüle/Kühlschrank nebeneinander oder gegenüber, vermittelt Holz (eine Pflanze) – nicht direkt am Herd.",
+   "buch": [
+    "KU-08",
+    "PF-05"
+   ],
+   "seiten": "88, 190",
+   "ohne": [],
+   "phase": "nach_platzierung",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_klein",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "zwischen:herd:spuele"
+     ],
+     "nicht": [
+      "nahe_herd"
+     ],
+     "name": "Pflanze zwischen Herd und Spüle",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KU-02",
+   "raeume": [
+    "kueche"
+   ],
+   "titel": "Pflanze in der Küche",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     1
+    ]
+   ],
+   "warum": "Pflanzen (Holz) mildern die Hitze und vermitteln zwischen Feuer und Wasser.",
+   "buch": [
+    "PF-05"
+   ],
+   "seiten": "190",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_klein",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "fensternah"
+     ],
+     "nicht": [
+      "nahe_herd"
+     ],
+     "name": "Kräuter/Pflanze am Fenster",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KU-03",
+   "raeume": [
+    "kueche"
+   ],
+   "titel": "Ordnung sichtbar machen",
+   "wenn": [],
+   "warum": "Arbeitsflächen frei, Geräte verstauen; eine schöne Obstschale darf stehen. Mülleimer versteckt, Messer in die Schublade, wenig offene Regale.",
+   "buch": [
+    "KU-09",
+    "KU-11",
+    "KU-12",
+    "KU-14",
+    "GR-05"
+   ],
+   "seiten": "88–89, 136–137",
+   "ohne": [
+    "messerblock",
+    "wandregal"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "obstschale",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "auf:arbeitsflaeche"
+     ],
+     "nicht": [],
+     "name": "Obstschale auf der Arbeitsfläche",
+     "mindestens": false
+    },
+    {
+     "objekt": "muelleimer_einbau",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "unteres_drittel"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KU-04",
+   "raeume": [
+    "kueche"
+   ],
+   "titel": "Keine Spiegel in der Küche",
+   "wenn": [],
+   "warum": "Spiegel würden das aggressive Chi verteilen – besonders keiner, der den Herd spiegelt.",
+   "buch": [
+    "KU-13",
+    "SP-06"
+   ],
+   "seiten": "89, 181",
+   "ohne": [
+    "spiegel"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": []
+  },
+  {
+   "id": "E-KU-05",
+   "raeume": [
+    "kueche"
+   ],
+   "titel": "Esstisch in der Küche",
+   "wenn": [
+    [
+     "flaeche",
+     ">=",
+     10
+    ],
+    [
+     "funktionen",
+     "enthaelt",
+     "essen"
+    ]
+   ],
+   "warum": "Im Essbereich der Küche keine Polster, eher lässig; die Pendelleuchte gehört über den Tisch.",
+   "buch": [
+    "GR-05"
+   ],
+   "seiten": "136",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "esstisch",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "fern:herd"
+     ],
+     "nicht": [
+      "im_laufweg"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "esstuhl",
+     "menge": "esstuehle",
+     "prio": 2,
+     "ort": [
+      "beidseitig:esstisch"
+     ],
+     "nicht": [
+      "tischecke"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KU-06",
+   "raeume": [
+    "kueche"
+   ],
+   "titel": "Lange Küche",
+   "wenn": [
+    [
+     "verhaeltnis",
+     ">=",
+     2.0
+    ]
+   ],
+   "warum": "In langen Küchen eine breite Pendelleuchte statt einer Reihe kleiner (sonst wirkt es wie ein Waggon).",
+   "buch": [
+    "KU-21"
+   ],
+   "seiten": "96",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pendelleuchte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "raummitte"
+     ],
+     "nicht": [],
+     "name": "breite Pendelleuchte",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-KU-07",
+   "raeume": [
+    "kueche"
+   ],
+   "titel": "Fensterlose Küche",
+   "wenn": [
+    [
+     "fenster",
+     "==",
+     0
+    ]
+   ],
+   "warum": "Mehr Seitenlicht; keine Spiegel, auch wenn es verlockt.",
+   "buch": [
+    "KU-23"
+   ],
+   "seiten": "96",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "wandleuchte",
+     "menge": 2,
+     "prio": 2,
+     "ort": [
+      "seitenwand"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BA-01",
+   "raeume": [
+    "bad"
+   ],
+   "titel": "Spiegel über dem Waschtisch",
+   "wenn": [
+    [
+     "erkannt",
+     "enthaelt",
+     "waschtisch"
+    ]
+   ],
+   "warum": "Spiegel ganz und unverzerrt, nie aufs WC gerichtet; Licht von den Seiten neben dem Spiegel statt von oben.",
+   "buch": [
+    "BA-04",
+    "BA-15",
+    "SP-07"
+   ],
+   "seiten": "126, 131, 182",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "spiegel",
+     "menge": 1,
+     "prio": 1,
+     "ort": [
+      "ueber:waschtisch",
+      "augenhoehe"
+     ],
+     "nicht": [
+      "spiegelt_wc"
+     ],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "wandleuchte",
+     "menge": 2,
+     "prio": 2,
+     "ort": [
+      "beidseitig:spiegel"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BA-02",
+   "raeume": [
+    "bad"
+   ],
+   "titel": "Pflanze nur mit Fenster",
+   "wenn": [
+    [
+     "fenster",
+     ">=",
+     1
+    ]
+   ],
+   "warum": "Mit Tageslicht sind Pflanzen im feuchten Bad ideal (Holz + Wasser); ohne Fenster gar keine.",
+   "buch": [
+    "BA-08",
+    "PF-06"
+   ],
+   "seiten": "126, 190",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "pflanze_klein",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "fensternah"
+     ],
+     "nicht": [],
+     "name": "Farn oder feuchtigkeitsliebende Pflanze",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BA-03",
+   "raeume": [
+    "bad"
+   ],
+   "titel": "Erde und Holz gleichen Wasser aus",
+   "wenn": [],
+   "warum": "Erd- und Holztöne (Naturstein, Holz) balancieren das Wasser; keine Feuerfarben wie Rot.",
+   "buch": [
+    "BA-02"
+   ],
+   "seiten": "125",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "badematte",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "vor:waschtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "hocker_holz",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "neben:badewanne",
+      "neben:dusche"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BA-04",
+   "raeume": [
+    "bad"
+   ],
+   "titel": "Geschlossener Stauraum",
+   "wenn": [],
+   "warum": "Stauraum geschlossen; Einbauschränke in Nischen.",
+   "buch": [
+    "BA-17",
+    "EI5-03"
+   ],
+   "seiten": "131",
+   "ohne": [
+    "wandregal"
+   ],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "waschtischunterschrank",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "unter:waschtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BA-05",
+   "raeume": [
+    "bad"
+   ],
+   "titel": "Fensterloses Bad",
+   "wenn": [
+    [
+     "fenster",
+     "==",
+     0
+    ]
+   ],
+   "warum": "Ohne Fenster: Lüfter, große Spiegel, edle Düfte; Licht an den Wänden neben dem Spiegel.",
+   "buch": [
+    "BA-15"
+   ],
+   "seiten": "130–131",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "duft",
+     "menge": 1,
+     "prio": 3,
+     "ort": [
+      "auf:waschtisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-BA-06",
+   "raeume": [
+    "bad"
+   ],
+   "titel": "WC abschirmen",
+   "wenn": [
+    [
+     "wc_von_tuer_sichtbar",
+     "==",
+     true
+    ]
+   ],
+   "warum": "Das WC soll von der Tür aus nicht zu sehen sein – im großen Bad eine eigene Nische oder ein Sichtschutz.",
+   "buch": [
+    "BA-05",
+    "BA-11",
+    "BA-16"
+   ],
+   "seiten": "125, 129, 131",
+   "ohne": [],
+   "phase": "nach_platzierung",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "paravent",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "zwischen:wc:waschtisch"
+     ],
+     "nicht": [],
+     "name": "Sichtschutz WC",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-TI-01",
+   "raeume": [
+    "wohnzimmer",
+    "studio",
+    "buero"
+   ],
+   "titel": "Hund",
+   "wenn": [
+    [
+     "haustiere",
+     "enthaelt",
+     "hund"
+    ]
+   ],
+   "warum": "Die Box so, dass der Hund sieht, wer zur Tür hereinkommt.",
+   "buch": [
+    "GR-10"
+   ],
+   "seiten": "143",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "hundebox",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "wand_ohne_fenster"
+     ],
+     "nicht": [
+      "in_linie_tuer"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-TI-02",
+   "raeume": [
+    "wohnzimmer",
+    "studio"
+   ],
+   "titel": "Katze",
+   "wenn": [
+    [
+     "haustiere",
+     "enthaelt",
+     "katze"
+    ]
+   ],
+   "warum": "Kratzbaum hoch und nah bei dir mit Blick in den Raum; Futter und Klo getrennt, Klo privat, Futter nahe deinem Essplatz.",
+   "buch": [
+    "GR-10",
+    "GR-11"
+   ],
+   "seiten": "143",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "kratzbaum",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe:sofa"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "futterplatz",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "nahe:esstisch"
+     ],
+     "nicht": [],
+     "name": "",
+     "mindestens": false
+    },
+    {
+     "objekt": "katzenklo",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "ecke_fern_tuer"
+     ],
+     "nicht": [
+      "nahe_kueche"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  },
+  {
+   "id": "E-TI-03",
+   "raeume": [
+    "wohnzimmer",
+    "buero"
+   ],
+   "titel": "Vogel, Nager, Fische",
+   "wenn": [
+    [
+     "haustiere",
+     "enthaelt_eins",
+     [
+      "vogel",
+      "nager",
+      "fisch",
+      "reptil"
+     ]
+    ]
+   ],
+   "warum": "Käfige und Becken an eine Wand, im Wohnbereich – nicht in Küche, Bad oder Schlafzimmer, nicht am Eingang.",
+   "buch": [
+    "GR-09"
+   ],
+   "seiten": "143",
+   "ohne": [],
+   "phase": "auswahl",
+   "hinweis": "",
+   "dann": [
+    {
+     "objekt": "kaefig",
+     "menge": 1,
+     "prio": 2,
+     "ort": [
+      "wand_ohne_fenster"
+     ],
+     "nicht": [
+      "raummitte",
+      "nahe_eingang"
+     ],
+     "name": "",
+     "mindestens": false
+    }
+   ]
+  }
+ ]
+}
