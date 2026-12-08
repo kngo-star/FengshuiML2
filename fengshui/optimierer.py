@@ -12,7 +12,7 @@ import random
 from typing import Optional
 
 from .bewertung import Ergebnis, bewerte
-from .modell import ROT_VEKTOR, VEKTOR_ROT, WAND_NORMALE, WAENDE, Layout, Moebel
+from .modell import VEKTOR_ROT, WAND_NORMALE, WAENDE, Layout, Moebel
 
 
 # ------------------------------------------------------------------ Platzierungshelfer

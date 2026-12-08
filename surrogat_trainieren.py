@@ -27,7 +27,7 @@ from fengshui.optimierer import optimiere
 from fengshui.surrogat import Surrogat, erzeuge_datensatz, merkmal_namen, nachbarn, vorauswahl
 from mein_zimmer import erstelle_layout
 
-ANZAHL = int(os.environ.get("SURR_N", 6000))
+ANZAHL = int(os.environ.get("SURR_N", "6000"))
 SEED = 2026
 FOLDS = 10
 ORDNER = "auswertung"
@@ -297,4 +297,5 @@ def main():
 
 
 if __name__ == "__main__":
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))   # Ergebnisse immer im Projektordner
     main()

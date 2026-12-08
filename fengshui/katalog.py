@@ -185,6 +185,13 @@ def _masse_text(p: Produkt) -> str:
     return f"{b * 100:.0f} × {t * 100:.0f} × {h * 100:.0f} cm"
 
 
+def _waehrung_hinweis(link: dict) -> str:
+    """Die Richtpreise sind in CHF. Rechnet ein Shop in einer anderen Währung (z. B. Amazon.de in EUR),
+    steht das beim Link dabei."""
+    w = link.get("waehrung", "CHF")
+    return "" if w == "CHF" else f" (Preise in {w})"
+
+
 def einkaufsliste_daten(positionen: list[Position], shops: dict, stil: str, budget: str) -> list[dict]:
     daten = []
     for pos in positionen:
@@ -194,7 +201,8 @@ def einkaufsliste_daten(positionen: list[Position], shops: dict, stil: str, budg
             "masse": _masse_text(pos.produkt), "element": pos.produkt.element, "buchregeln": list(pos.produkt.buch),
             "warum": pos.produkt.warum, "ort": pos.ort, "im_foto": pos.im_foto,
             "richtpreis_chf": pos.produkt.preis(budget), "summe_chf": pos.preis(budget),
-            "links": [{"shop": l.name, "url": l.url, "partnerlink": l.partner, "direkt": l.direkt} for l in links],
+            "links": [{"shop": l.name, "url": l.url, "partnerlink": l.partner, "direkt": l.direkt,
+                       "waehrung": shops.get("shops", {}).get(l.shop, {}).get("waehrung", "CHF")} for l in links],
         })
     return daten
 
@@ -208,7 +216,7 @@ def einkaufsliste_text(positionen: list[Position], shops: dict, stil: str, budge
         z.append(f"    Warum: {d['warum']}")
         for l in d["links"][:1]:
             partner = partner or l["partnerlink"]
-            z.append(f"    {l['shop']}{' (Werbelink)' if l['partnerlink'] else ''}: {l['url']}")
+            z.append(f"    {l['shop']}{_waehrung_hinweis(l)}{' (Werbelink)' if l['partnerlink'] else ''}: {l['url']}")
         z.append("")
     z.append(f"Summe: ca. CHF {sum(p.preis(budget) for p in positionen):.0f}  (grobe Richtpreise, keine Live-Preise)")
     if partner:
@@ -268,8 +276,8 @@ def _css_eingebettet(css: str, wurzel: str = ".fsl") -> str:
             continue
         zu = css.find("}", auf)
         teile = []
-        for t in sel.split(","):
-            t = t.strip()
+        for teil in sel.split(","):
+            t = teil.strip()
             teile.append(wurzel if t in (":root", "body") else f"{wurzel} {t}")
         aus.append(",".join(teile) + css[auf:zu + 1])
         i = zu + 1
@@ -298,7 +306,7 @@ def einkaufsliste_html(positionen: list[Position], shops: dict, stil: str, budge
     if eingebettet:
         t = [f"<style>{_css_eingebettet(_CSS)}</style><div class='fsl'><div class='seite'>"]
     else:
-        t = [f"<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'>",
+        t = ["<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'>",
              "<meta name='viewport' content='width=device-width,initial-scale=1'>",
              f"<title>{e(titel)}</title><style>{_CSS}</style></head><body><div class='seite'>"]
     if titel:
@@ -329,12 +337,13 @@ def einkaufsliste_html(positionen: list[Position], shops: dict, stil: str, budge
         if haupt:
             art = "Zum Produkt" if haupt["direkt"] else "Im Shop suchen"
             kauf += (f"<a class='knopf' href='{e(haupt['url'])}' target='_blank' rel='noopener sponsored'>"
-                     f"{art}: {e(haupt['shop'])}</a>")
+                     f"{art}: {e(haupt['shop'])}{e(_waehrung_hinweis(haupt))}</a>")
             if haupt["partnerlink"]:
                 kauf += "<span class='werb'>Werbelink</span>"
         if rest:
             kauf += "<div class='mehr'>auch bei " + ", ".join(
-                f"<a href='{e(l['url'])}' target='_blank' rel='noopener sponsored'>{e(l['shop'])}</a>"
+                f"<a href='{e(l['url'])}' target='_blank' rel='noopener sponsored'>{e(l['shop'])}"
+                f"{e(_waehrung_hinweis(l))}</a>"
                 + ("*" if l["partnerlink"] else "") for l in rest) + "</div>"
         t.append(kauf + "</div></div>")
     summe = sum(p.preis(budget) for p in positionen)

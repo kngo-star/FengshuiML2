@@ -7845,6 +7845,38 @@
       "raumtypen": null
     },
     {
+      "id": "H08",
+      "titel": "Schränke stehen an der Wand",
+      "beschreibung": "Schränke, Kommoden und Regale stehen mit der Rückseite an einer Wand – frei im Raum wirken sie wie ein Hindernis und kippen leichter. (Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",
+      "kategorie": "hart",
+      "gewicht": 6.0,
+      "raumtypen": null
+    },
+    {
+      "id": "H09",
+      "titel": "Spiegel und Bilder nicht verdecken",
+      "beschreibung": "Vor Spiegeln, Bildern und Wandregalen steht kein hohes Möbel – sonst sind sie nutzlos. (Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",
+      "kategorie": "hart",
+      "gewicht": 6.0,
+      "raumtypen": null
+    },
+    {
+      "id": "H10",
+      "titel": "Kein hohes Möbel vor dem Fenster",
+      "beschreibung": "Schränke und andere hohe Möbel (ab 1,5 m) gehören nicht vor ein Fenster – es wird dunkel und das Fenster lässt sich nicht mehr öffnen. (Menschenverstand – das Buch sagt nur „Ausblick nicht verstellen“ (S03), aus Nutzer-Feedback ergänzt.)",
+      "kategorie": "hart",
+      "gewicht": 6.0,
+      "raumtypen": null
+    },
+    {
+      "id": "H11",
+      "titel": "Arbeitsplatz frei benutzbar",
+      "beschreibung": "Direkt vor der Tischkante (wo du hinschaust und die Hände hast) steht nichts Hohes wie Schrank oder Pflanze. (Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",
+      "kategorie": "hart",
+      "gewicht": 6.0,
+      "raumtypen": null
+    },
+    {
       "id": "K01",
       "titel": "Schildkröte: feste Wand im Rücken",
       "beschreibung": "Bett mit Kopfteil an eine massive Wand, Sofa mit Rücken zur Wand (sonst niedrige Konsole dahinter), am Schreibtisch eine Wand hinter dir. Nicht frei im Raum schweben lassen.",

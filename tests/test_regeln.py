@@ -357,7 +357,6 @@ def test_runde1_feedback_wird_erkannt():
     """Die Mängel, die Kevin in Runde 1 kommentiert hat, verletzen jetzt eine Regel."""
     import json
     import os
-    from fengshui.modell import Layout as _L
     from mein_zimmer import erstelle_layout
     pfad = os.path.join(os.path.dirname(__file__), "..", "daten", "runde1_vorschlaege.json")
     with open(pfad, encoding="utf-8") as f:

@@ -7,6 +7,7 @@ Die Regeln selbst ändern sich dadurch nicht.
 
 In PyCharm: Run 'lernen' – die Bilder öffnen sich, die Note gibst du in der Konsole ein.
 """
+import os
 import random
 
 from fengshui.bewertung import bericht, bewerte
@@ -86,4 +87,5 @@ def main():
 
 
 if __name__ == "__main__":
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))   # Ergebnisse immer im Projektordner
     main()

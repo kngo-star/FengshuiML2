@@ -36,7 +36,7 @@ from typing import Optional
 import numpy as np
 
 from .foto import STANDARD_MASSE, Erkennung
-from .modell import ROT_VEKTOR, VEKTOR_ROT, WAND_NORMALE, Bewohner, Layout, Moebel, Oeffnung, Raum
+from .modell import VEKTOR_ROT, WAND_NORMALE, Bewohner, Layout, Moebel, Oeffnung, Raum
 
 TIEFENMODELL = "depth-anything/Depth-Anything-V2-Metric-Indoor-Base-hf"
 

@@ -11,5 +11,7 @@ pillow
 transformers>=4.45
 torch
 pillow-heif   # iPhone-Fotos (HEIC)
+opencv-python # Foto-Korrektur und Foto-Vermessung (cv2)
+requests      # Download des LaMa-Modells (foto_korrektur.py)
 # Optional: Tests auch mit `python -m pytest tests` (sonst einfach tests_ausfuehren.py starten)
 # pytest

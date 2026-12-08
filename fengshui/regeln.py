@@ -21,11 +21,11 @@ eigenen Bewertungen nachlernen – ganz im Sinne des Buchs:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, Optional
 
 from . import geometrie as g
-from .modell import (FLACH, KOMMANDO_MOEBEL, ROT_VEKTOR, VEKTOR_WAND, WAND_NORMALE, Layout, Moebel)
+from .modell import (FLACH, KOMMANDO_MOEBEL, VEKTOR_WAND, WAND_NORMALE, Layout, Moebel)
 
 
 @dataclass

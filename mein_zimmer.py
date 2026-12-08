@@ -9,7 +9,7 @@ Koordinaten: Ursprung (0,0) = linke untere Ecke in der Draufsicht.
 Möbelmaße: `breite` = quer zur Blickrichtung, `tiefe` = in Blickrichtung
            (beim Bett ist `tiefe` die Bettlänge, z.B. 2.0 m).
 """
-from fengshui.modell import Balken, Bewohner, Layout, Moebel, Oeffnung, Raum, Schraege
+from fengshui.modell import Bewohner, Layout, Moebel, Oeffnung, Raum
 
 
 def erstelle_layout() -> Layout:

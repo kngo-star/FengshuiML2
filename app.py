@@ -76,7 +76,7 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, demo=Fals
     except gr.Error:
         raise
     except Exception as fehler:
-        raise _fehler(fehler)
+        raise _fehler(fehler) from fehler
 
     e = r["einrichtung"]
     raum = e.layout.raum
@@ -106,7 +106,7 @@ def verbessern_ui(foto, raumtyp, paar, breite, fortschritt=gr.Progress()):
         r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=bool(paar)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None, zeigen=False)
     except Exception as fehler:
-        raise _fehler(fehler)
+        raise _fehler(fehler) from fehler
     vorher, nachher = r["vorher"].score, r["nachher"].score
     kopf = (f"### {RAUM_NAMEN.get(r['raumtyp'], r['raumtyp'])} – Score **{vorher:.0f}** → **{nachher:.0f}**/100\n"
             + ("\n".join(f"- {z}" for z in r["legende"]) if r["legende"]

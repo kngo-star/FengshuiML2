@@ -81,7 +81,7 @@ def erzeuge_datensatz(basis: Layout, anzahl: int = 6000, seed: int = 0, ausgabe:
     """
     rng = random.Random(seed)
     startpunkte = []
-    for i in range(30):
+    for _ in range(30):
         lay, _ = optimiere(basis, iterationen=rng.choice([100, 200, 400, 800]), neustarts=1,
                            seed=rng.randrange(10 ** 9), anzahl_ergebnisse=1, ausgabe=False)[0]
         startpunkte.append(lay)

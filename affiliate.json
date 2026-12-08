@@ -7,6 +7,7 @@
     "  Das Netzwerk gibt dir eine Deeplink-Vorlage. Trage sie bei 'deeplink' ein und schreibe {url} an die Stelle,",
     "  an der die Ziel-Adresse stehen soll. Das Programm setzt dort den (kodierten) Produkt-Link ein.",
     "Partnerprogramme verlangen fast immer ein Mindestalter von 18 Jahren.",
+    "waehrung: in welcher Waehrung der Shop rechnet (Standard CHF). Weicht sie ab, steht das beim Link dabei.",
     "Sobald ein Link ein Partner-Link ist, kennzeichnet ihn die Einkaufsliste automatisch als Werbelink."
   ],
   "standard_shop": "ikea",
@@ -30,6 +31,7 @@
       "name": "Amazon",
       "suche": "https://www.amazon.de/s?k={q}",
       "domain": "amazon.de",
+      "waehrung": "EUR",
       "parameter": {"tag": ""},
       "deeplink": ""
     }

@@ -10,6 +10,7 @@ Rechtsklick auf push.py → Run 'push'. Das Skript
 Die Nachricht kannst du unten bei NACHRICHT eintragen oder beim Start eingeben.
 Fotos, Modelle und deine Bewertungen werden wegen der .gitignore nie hochgeladen.
 """
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -19,7 +20,7 @@ NACHRICHT = ""          # leer lassen = beim Start fragen (Enter = automatische 
 
 def git(*args, pruefen=True):
     """Führt einen git-Befehl aus und gibt (Erfolg, Ausgabe) zurück."""
-    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    r = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
     ausgabe = (r.stdout + r.stderr).rstrip()
     if pruefen and r.returncode != 0:
         print(f"✗ git {' '.join(args)} ist fehlgeschlagen:\n{ausgabe}")
@@ -96,4 +97,5 @@ def main():
 
 
 if __name__ == "__main__":
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))   # Ergebnisse immer im Projektordner
     main()

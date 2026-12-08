@@ -84,11 +84,14 @@ def main():
     print()
     print(e.text())
     print("\nDateien:")
-    for name, pfad in r["dateien"].items():
+    for pfad in r["dateien"].values():
         print(f"  {pfad}")
     if not a.nicht_oeffnen:
         oeffnen(os.path.abspath(r["dateien"]["einkaufsliste.html"]))
 
 
 if __name__ == "__main__":
+    # Foto-Pfade aus der Befehlszeile festhalten, bevor in den Projektordner gewechselt wird
+    sys.argv[1:] = [os.path.abspath(a) if os.path.exists(a) else a for a in sys.argv[1:]]
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))   # Ergebnisse immer im Projektordner
     main()
