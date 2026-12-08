@@ -11,6 +11,8 @@ Hinweis: Gedrehte Möbel können aus einem Foto nicht realistisch gedreht werden
 grüner 3D-Umriss mit „drehen“. Möbel, die vom Bildrand abgeschnitten sind, bleiben stehen.
 """
 import argparse
+import os
+import sys
 
 from fengshui.bewertung import bericht
 from fengshui.foto_korrektur import foto_korrigieren
@@ -51,4 +53,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Foto-Pfade aus der Befehlszeile festhalten, bevor in den Projektordner gewechselt wird
+    sys.argv[1:] = [os.path.abspath(a) if os.path.exists(a) else a for a in sys.argv[1:]]
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))   # Ergebnisse immer im Projektordner
     main()

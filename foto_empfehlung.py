@@ -10,6 +10,7 @@ Weitwinkel, Raum hell, möglichst viel vom Bett/Schreibtisch und den Fenstern im
 """
 import argparse
 import os
+import sys
 
 from fengshui.ausstattung import drucke_ausstattung
 from fengshui.bewertung import bericht
@@ -72,4 +73,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Foto-Pfade aus der Befehlszeile festhalten, bevor in den Projektordner gewechselt wird
+    sys.argv[1:] = [os.path.abspath(a) if os.path.exists(a) else a for a in sys.argv[1:]]
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))   # Ergebnisse immer im Projektordner
     main()

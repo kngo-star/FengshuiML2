@@ -29,7 +29,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from .bewertung import Ergebnis, bewerte
+from .bewertung import Ergebnis
 from .katalog import (ELEMENT_NAME, STILE, Position, Produkt, bild_als_daten, einkaufsliste_daten,
                       einkaufsliste_html, einkaufsliste_text, hex_zu_rgb, lade_produkte, lade_shops)
 from .modell import VEKTOR_WAND, Bewohner, Layout, Moebel
@@ -585,7 +585,6 @@ def tuer_hinter_kamera(v) -> bool:
 # ====================================================================== Grafiken
 def zeichne_grundriss(e: Einrichtung, datei: Optional[str] = None, v=None, ax=None):
     """Grundriss mit den Nummern der Einkaufsliste (und dem Kamerastandort, falls ein Foto vorliegt)."""
-    import matplotlib
     import matplotlib.pyplot as plt
     from .visualisierung import zeichne
 

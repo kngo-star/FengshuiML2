@@ -290,7 +290,7 @@ def _pflanze(sz, m, f, a):
     sz.zylinder(m.x, m.y, r * 0.5, 0.0, topf, (203, 188, 168), n=16, r_oben=r * 0.62)
     sz.zylinder(m.x, m.y, 0.015, topf, hoehe * 0.6, (96, 120, 70), n=6)
     rng = np.random.default_rng(zlib.crc32(m.name.encode()))
-    for i in range(7):
+    for _ in range(7):
         w, d = rng.uniform(0, 2 * math.pi), rng.uniform(0.0, r * 0.75)
         hh = rng.uniform(topf + 0.12, hoehe - 0.1)
         rr = rng.uniform(0.11, 0.17) * (1.0 if hoehe > 0.8 else 0.8)
@@ -372,8 +372,8 @@ def _wandobjekt(sz, m, f, a):
         streifen(0.0, 0.2, (190, 204, 212))
     elif m.typ == "pinnwand":
         streifen(0, 1, f)
-        for k, (x, y, farbe) in enumerate([(0.1, 0.55, (250, 248, 240)), (0.42, 0.2, (246, 226, 150)),
-                                            (0.68, 0.5, (250, 248, 240)), (0.2, 0.12, (188, 214, 226))]):
+        for x, y, farbe in [(0.1, 0.55, (250, 248, 240)), (0.42, 0.2, (246, 226, 150)),
+                            (0.68, 0.5, (250, 248, 240)), (0.2, 0.12, (188, 214, 226))]:
             sz.teil(L, u1 + (u2 - u1) * x, u1 + (u2 - u1) * (x + 0.2), v2, v2 + 0.003,
                     g1 + (g2 - g1) * y, g1 + (g2 - g1) * (y + 0.3), farbe, art=3)
     elif a.get("variante") == "froehlich":

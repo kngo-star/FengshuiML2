@@ -91,20 +91,33 @@ def _kontur(maske: np.ndarray) -> list:
 
 
 LAMA_URL = "https://github.com/enesmsahin/simple-lama-inpainting/releases/download/v0.1.0/big-lama.pt"
+# SHA-256 der Datei oben (205 803 670 Bytes). torch.jit.load führt die Datei aus – deshalb wird
+# jeder Download geprüft, bevor er benutzt wird.
+LAMA_SHA256 = "7ba7aa7ac37a4d41fdbbeba3a2af7ead18058552997e3a3cd1a3b2210c9e6b4c"
 _LAMA = {}
 
 
-def _herunterladen(url: str, ziel: str) -> None:
-    """Download mit `requests` (nutzt certifi) – umgeht das bekannte Mac-Zertifikatsproblem von urllib."""
+def _herunterladen(url: str, ziel: str, sha256: str) -> None:
+    """Download mit `requests` (nutzt certifi) – umgeht das bekannte Mac-Zertifikatsproblem von urllib.
+
+    Die Datei wird erst unter ihrem Namen gespeichert, wenn die Prüfsumme stimmt.
+    """
+    import hashlib
     import os
     import requests
-    print(f"  Lade LaMa-Modell (~200 MB, einmalig) …")
+    print("  Lade LaMa-Modell (~200 MB, einmalig) …")
     tmp = ziel + ".teil"
+    h = hashlib.sha256()
     with requests.get(url, stream=True, timeout=60) as r:
         r.raise_for_status()
         with open(tmp, "wb") as f:
             for block in r.iter_content(1 << 20):
                 f.write(block)
+                h.update(block)
+    if h.hexdigest() != sha256:
+        os.remove(tmp)
+        raise RuntimeError("Das heruntergeladene LaMa-Modell ist beschädigt oder nicht die erwartete Datei "
+                           "(Prüfsumme stimmt nicht). Bitte später erneut versuchen.")
     os.replace(tmp, ziel)
 
 
@@ -116,7 +129,7 @@ def _lama(rgb: np.ndarray, maske: np.ndarray) -> np.ndarray:
         pfad = os.environ.get("LAMA_MODELL") or os.path.join(torch.hub.get_dir(), "big-lama.pt")
         if not os.path.exists(pfad):
             os.makedirs(os.path.dirname(pfad), exist_ok=True)
-            _herunterladen(LAMA_URL, pfad)
+            _herunterladen(LAMA_URL, pfad, LAMA_SHA256)
         geraet = "cuda" if torch.cuda.is_available() else "cpu"
         _LAMA["m"] = torch.jit.load(pfad, map_location=geraet).eval()
         _LAMA["g"] = geraet
@@ -216,7 +229,7 @@ def korrigiere_foto(rgb: np.ndarray, v: Vermessung, neu: Layout, aenderungen: li
     schicht = Image.new("RGBA", erg_pil.size, (0, 0, 0, 0))
     d_erg = ImageDraw.Draw(schicht)
     ausserhalb = []
-    for nr, a in nur_umriss:
+    for _, a in nur_umriss:
         pts = _box_ecken(v, neu_m[a.name])
         sichtbar = pts is not None and any(0 <= x < W and 0 <= y < H for x, y in pts)
         if not sichtbar:

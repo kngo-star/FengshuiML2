@@ -4,6 +4,7 @@ Exportiert die komplette Regelbasis:
   regelbasis.json – maschinenlesbar (für Programme, ML oder ein Sprachmodell)
 """
 import json
+import os
 from collections import defaultdict
 from dataclasses import asdict
 
@@ -80,4 +81,5 @@ def main():
 
 
 if __name__ == "__main__":
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))   # Ergebnisse immer im Projektordner
     main()

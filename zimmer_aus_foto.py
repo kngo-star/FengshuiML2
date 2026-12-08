@@ -14,8 +14,9 @@ auf Brusthöhe, Handy gerade, Raum hell.
 """
 import argparse
 import os
+import sys
 
-from fengshui.bewertung import bericht, bewerte
+from fengshui.bewertung import bericht
 from fengshui.foto import foto_empfehlungen, text_bericht, zeichne_erkennungen
 from fengshui.foto3d import als_python_code, zeichne_vermessung, zimmer_aus_foto
 from fengshui.optimierer import optimiere
@@ -70,4 +71,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Foto-Pfade aus der Befehlszeile festhalten, bevor in den Projektordner gewechselt wird
+    sys.argv[1:] = [os.path.abspath(a) if os.path.exists(a) else a for a in sys.argv[1:]]
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))   # Ergebnisse immer im Projektordner
     main()
