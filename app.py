@@ -113,7 +113,8 @@ def verbessern_ui(foto, raumtyp, paar, breite, fortschritt=gr.Progress()):
                else "Keine Änderung nötig – dein Zimmer passt schon gut."))
     d = r["dateien"]
     return (r["korrigiert"], r["erklaerung"], d["vorher_nachher"], kopf, r["analyse"].text(),
-            [d["korrigiert"], d["aenderungen"], d["vorher_nachher"]])
+            [d[k] for k in ("korrigiert", "aenderungen", "vorher_nachher", "erkennung", "erkennungen",
+                            "grundriss_code") if os.path.exists(d.get(k, ""))])
 
 
 # ====================================================================== Seite
