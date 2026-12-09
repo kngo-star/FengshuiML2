@@ -366,6 +366,7 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
                      bewohner=None, gewichte: Optional[dict] = None, kamera_in_ecke: bool = True,
                      foto_von_tuer: bool = False, bekannte_breite: Optional[float] = None,
                      preis_pro_meter: float = 1.0, zeigen: bool = True, profil: Optional[dict] = None,
+                     bekannte_tiefe: Optional[float] = None,
                      vermessung: Optional[tuple] = None):
     """Foto rein → analysiertes, korrigiertes Foto raus.
 
@@ -385,7 +386,7 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
         v, erk = vermessung
     else:
         v, erk, _ = zimmer_aus_foto(pfad, raumtyp, kamera_in_ecke=kamera_in_ecke, foto_von_tuer=foto_von_tuer,
-                                    bekannte_breite=bekannte_breite)
+                                    bekannte_breite=bekannte_breite, bekannte_tiefe=bekannte_tiefe)
     if not any(not m.ist_wandobjekt and not m.ist_deckenobjekt for m in v.layout.moebel):
         raise ValueError("Keine Möbel erkannt – ist das ein Zimmerfoto? Bett, Sofa, Schreibtisch o. Ä. "
                          "sollten gut sichtbar sein.")

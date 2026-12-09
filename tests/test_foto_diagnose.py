@@ -75,3 +75,33 @@ def test_diagnose_dateien():
         with open(d["grundriss_code"], encoding="utf-8") as f:
             exec(f.read(), ns)                   # der Grundriss-Code muss lauffähig sein
         assert ns["layout"].raum.breite == v.layout.raum.breite
+
+
+def test_echtes_foto_beistelltisch_neben_sofa_und_bett():
+    """Grundriss genau so, wie ihn die App aus einem echten Studio-Foto vermessen hat (Tiefe zu kurz, darum
+    überlappen Bett, Sofa und Tisch). Der Tisch steht seitlich vom Sofa, direkt am Bett → Nachttisch."""
+    raum = Raum("Zimmer (aus Foto)", 4.18, 2.48, hoehe=2.74, raumtyp="studio")
+    lay = Layout(raum, [
+        Moebel("bett", 1.81, 2.0, 0.63, "Bett", x=2.65, y=1.005, rot=0),
+        Moebel("sofa", 1.47, 0.98, 0.91, "Sofa", x=2.76, y=1.985, rot=180),
+        Moebel("schreibtisch", 0.72, 0.63, 0.75, "Schreibtisch", x=0.95, y=2.16, rot=180),
+        Moebel("couchtisch", 0.6, 0.75, 0.57, "Couchtisch", x=3.8, y=1.485, rot=270),
+        Moebel("pflanze", 0.7, 0.68, 0.93, "Pflanze", x=3.825, y=2.135, rot=180, rund=True),
+    ], Bewohner())
+    moebel_verknuepfen(lay)
+    t = lay.nach_name("Couchtisch")
+    assert t.typ == "nachttisch" and t.gehoert_zu == "Bett"
+
+
+def test_bildwinkel_aus_raummassen():
+    """Foto ohne Kameradaten: falscher Bildwinkel verzerrt Breite : Tiefe. Mit beiden Maßen wird er gefunden."""
+    from fengshui.demo_zimmer import demo_raum, leeres_zimmer
+    from fengshui.foto3d import bildwinkel_aus_massen, kamera_mit_bildwinkel, vermesse
+    rgb, tiefe, kam, erk, wahr = leeres_zimmer(demo_raum("wohnzimmer"))
+    falsch = kamera_mit_bildwinkel(kam, 60)
+    v_falsch = vermesse(rgb.shape[:2], tiefe, falsch, erk, "wohnzimmer")
+    assert abs(v_falsch.layout.raum.breite - wahr.breite) > 0.5          # sichtbar verzerrt
+    winkel, _, v = bildwinkel_aus_massen(rgb.shape[:2], tiefe, falsch, erk, wahr.breite, wahr.tiefe,
+                                         raumtyp="wohnzimmer")
+    assert abs(winkel - 82) <= 3
+    assert abs(v.layout.raum.breite - wahr.breite) < 0.25 and abs(v.layout.raum.tiefe - wahr.tiefe) < 0.25

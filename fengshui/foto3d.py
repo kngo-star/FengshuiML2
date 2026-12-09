@@ -367,7 +367,7 @@ def moebel_verknuepfen(lay: Layout) -> None:
     """Nachttische ans Bett, Couchtisch ans Sofa, Stühle an den Esstisch hängen – aber nur, wenn sie wirklich
     daneben stehen. Sonst würde der Optimierer sie beim ersten Schritt quer durch den Raum „mitwandern“ lassen
     (z. B. einen als Couchtisch erkannten Beistelltisch neben dem Bett vor das Sofa – oder aufs Bett).
-    Ein „Couchtisch“, der direkt am Bett und weit weg vom Sofa steht, ist in Wahrheit ein Nachttisch."""
+    Ein „Couchtisch“, der direkt am Bett und nicht VOR dem Sofa steht, ist in Wahrheit ein Nachttisch."""
     from .geometrie import abstand_rechtecke
 
     betten = [m for m in lay.moebel if m.typ == "bett"]
@@ -380,11 +380,21 @@ def moebel_verknuepfen(lay: Layout) -> None:
         p = min(liste, key=lambda o: abstand_rechtecke(o.rechteck, m.rechteck))
         return p, abstand_rechtecke(p.rechteck, m.rechteck)
 
+    def vor_dem_sofa(tisch, sofa) -> bool:
+        """Liegt der Tisch im Bereich vor der Sitzfläche (höchstens 50° neben der Blickrichtung)?"""
+        dx, dy = tisch.x - sofa.x, tisch.y - sofa.y
+        d = math.hypot(dx, dy)
+        if d < 1e-6:
+            return True
+        fx, fy = sofa.vorne
+        return (dx * fx + dy * fy) / d >= math.cos(math.radians(50))
+
     for m in lay.moebel:
         if m.typ == "couchtisch":
             sofa, d_sofa = naechstes(m, sofas)
             bett, d_bett = naechstes(m, betten)
-            if sofa is not None and d_sofa <= NAH_AM_SOFA and d_sofa <= d_bett:
+            if sofa is not None and d_sofa <= NAH_AM_SOFA and vor_dem_sofa(m, sofa) and (
+                    d_sofa <= d_bett or d_bett > NAH_AM_BETT):
                 m.gehoert_zu, m.seite, m.abstand = sofa.name, "vorne", 0.45
             elif bett is not None and d_bett <= NAH_AM_BETT:
                 m.typ = "nachttisch"            # Beistelltisch am Bett – Name bleibt (für die Foto-Masken)
@@ -695,6 +705,42 @@ def _aufraeumen(lay: Layout, runden: int = 12) -> None:
 
 
 # ====================================================================== Alles in einem
+def kamera_mit_bildwinkel(kam: Kamera, fov_grad: float) -> Kamera:
+    """Gleiche Kamera, anderer horizontaler Bildwinkel (bezogen auf die lange Bildseite)."""
+    lang = max(kam.breite, kam.hoehe)
+    f = (lang / 2) / math.tan(math.radians(fov_grad) / 2)
+    return Kamera(f, f, kam.cx, kam.cy, kam.breite, kam.hoehe)
+
+
+def bildwinkel_aus_massen(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennungen: list,
+                          breite: float, raumtiefe: float, **vermesse_kw) -> tuple[float, Kamera, "Vermessung"]:
+    """Fotos ohne Kameradaten (z. B. per Messenger verschickt) haben keinen bekannten Bildwinkel. Ein falscher
+    Winkel verzerrt das Verhältnis Breite : Tiefe. Kennt man beide Raummaße, wird der Winkel gesucht, bei dem das
+    vermessene Verhältnis am besten passt. Die Tiefenkarte bleibt dieselbe – nur die Geometrie wird neu gerechnet.
+    Rückgabe: (Winkel in Grad, Kamera, Vermessung)."""
+    ziel = math.log(breite / raumtiefe)
+
+    def fehler(fov):
+        k = kamera_mit_bildwinkel(kam, fov)
+        try:
+            v = vermesse(rgb_form, tiefe, k, erkennungen, **vermesse_kw)
+        except Exception:
+            return float("inf"), k, None
+        r = v.layout.raum
+        if r.breite <= 0 or r.tiefe <= 0:
+            return float("inf"), k, v
+        return abs(math.log(r.breite / r.tiefe) - ziel), k, v
+
+    kandidaten = {fov: fehler(fov) for fov in range(45, 125, 5)}
+    bester = min(kandidaten, key=lambda w: kandidaten[w][0])
+    for fov in range(bester - 4, bester + 5):                  # fein nachsuchen
+        if 40 <= fov <= 130 and fov not in kandidaten:
+            kandidaten[fov] = fehler(fov)
+    bester = min(kandidaten, key=lambda w: kandidaten[w][0])
+    _, k, v = kandidaten[bester]
+    return float(bester), k, v
+
+
 def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-11s-seg.pt",
                     conf: float = 0.2, kamera_in_ecke: bool = True, foto_von_tuer: bool = False,
                     fov_grad: Optional[float] = None, bekannte_breite: Optional[float] = None,
@@ -702,7 +748,8 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
     """Foto → YOLO-Erkennung + Tiefenschätzung → Vermessung.
 
     bekannte_breite / bekannte_tiefe (optional): Wenn du EINE Länge kennst (z. B. die Raumbreite),
-    wird der Maßstab daran ausgerichtet – das verbessert die Genauigkeit deutlich.
+    wird der Maßstab daran ausgerichtet – das verbessert die Genauigkeit deutlich. Kennst du BEIDE, wird
+    außerdem der Bildwinkel daraus geschätzt (wichtig bei Fotos ohne Kameradaten, z. B. aus Messengern).
     """
     import os
     import tempfile
@@ -718,7 +765,15 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
         from .foto import raumtyp_erkennen
         raumtyp = raumtyp_erkennen(erk)
     tiefe = schaetze_tiefe(rgb)
-    v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer)
+    winkel_hinweis = None
+    if bekannte_breite and bekannte_tiefe and fov_grad is None:
+        # beide Maße bekannt: Bildwinkel so wählen, dass das Verhältnis Breite : Tiefe stimmt
+        winkel, kam, v = bildwinkel_aus_massen(rgb.shape[:2], tiefe, kam, erk, bekannte_breite, bekannte_tiefe,
+                                               raumtyp=raumtyp, kamera_in_ecke=kamera_in_ecke,
+                                               foto_von_tuer=foto_von_tuer)
+        winkel_hinweis = f"Bildwinkel aus deinen Raummaßen geschätzt: {winkel:.0f}° (Foto ohne Kameradaten)."
+    else:
+        v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer)
     bekannt = [(bekannte_breite, v.layout.raum.breite), (bekannte_tiefe, v.layout.raum.tiefe)]
     faktoren = [b / g for b, g in bekannt if b and g > 0]
     if faktoren:
@@ -728,6 +783,8 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
                      tuer_kalibrierung=False)
         v.skalierung = f
         v.hinweise.insert(0, f"Maßstab an deiner bekannten Länge ausgerichtet (Faktor {f:.2f}).")
+    if winkel_hinweis:
+        v.hinweise.insert(0, winkel_hinweis)
     return v, erk, tiefe
 
 
