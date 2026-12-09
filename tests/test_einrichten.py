@@ -315,3 +315,30 @@ def test_plan_stellt_bett_mit_absicht_und_begruendet_es():
                    ausgabe=False)
     assert any(h.startswith("Bett steht") for h in e.hinweise), e.hinweise
     assert begruende(e.layout)
+
+
+def test_moebel_steckt_nicht_in_einem_pfosten_aus_dem_foto():
+    """Zeigt das Foto vor einer Wand etwas Festes (Pfosten, Vorsprung), darf dort kein Möbel hin."""
+    import numpy as np
+    from fengshui.demo_zimmer import demo_vermessung
+    _, v, raum = demo_vermessung()
+    assert v.steckt_in_wand((1.0, 1.0, 2.6, 3.0), 0.5) == 0.0                  # mitten im Raum: frei
+    assert v.steckt_in_wand((1.0, raum.tiefe + 0.3, 2.6, raum.tiefe + 1.0), 1.0) > 0.9   # hinter der Wand
+    # künstlicher Pfosten: im linken Bilddrittel ist alles 0,8 m vor der Kamera
+    v.tiefe = v.tiefe.copy()
+    v.tiefe[:, : v.tiefe.shape[1] // 3] = 0.8
+    u, _, _ = v.raum_zu_pixel(0.4, 3.5, 1.0)
+    assert u < v.tiefe.shape[1] // 3
+    assert v.steckt_in_wand((0.1, 3.0, 0.7, 4.0), 2.0) > 0.3
+
+
+def test_eingang_bleibt_frei_und_balkontuer_erreichbar():
+    from fengshui.bewertung import bewerte
+    from fengshui.einrichten import einrichten
+    from fengshui.modell import Bewohner, Layout, Oeffnung, Raum
+    raum = Raum("Balkon", 3.5, 3.8, raumtyp="schlafzimmer", oeffnungen=[
+        Oeffnung("balkontuer", "rechts", 1.6, 1.9, hoehe=2.1), Oeffnung("tuer", "links", 1.3, 0.9)])
+    e = einrichten(Layout(raum, [], Bewohner()), "natur", "mittel", None, iterationen=800, neustarts=2,
+                   ausgabe=False)
+    erg = bewerte(e.layout)
+    assert erg.strafen["H14"] == 0.0 and erg.strafen["H04"] == 0.0, erg.befunde["H14"] + erg.befunde["H04"]
