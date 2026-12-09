@@ -45,6 +45,8 @@ BODENMOEBEL = {"bett", "nachttisch", "schreibtisch", "sofa", "sessel", "couchtis
                "kommode", "regal", "pflanze", "kaktus", "tv", "aquarium", "stuhl"}
 NICHT_ALS_MOEBEL = {"stuhl"}       # Stühle gehören zum Tisch, nicht in die Möbelliste
 STANDARD_TUER_HOEHE = 2.0
+STANDARD_KAMERAHOEHE = 1.4         # Handy auf Brusthöhe
+KAMERAHOEHE_PLAUSIBEL = (0.9, 2.0)
 
 
 # ====================================================================== Kamera
@@ -441,6 +443,13 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                     skala = s
                     hinweise.append(f"Maßstab mit Türhöhe kalibriert (Faktor {s:.2f}).")
             break
+    # ---------- 2b. Ohne Tür: Maßstab über die Kamerahöhe prüfen
+    # Das Tiefenmodell liegt beim Maßstab oft 20–50 % daneben (z. B. bei leeren Räumen ohne Möbel als Größenbezug).
+    # Ist die gemessene Kamerahöhe unplausibel, ist der ganze Raum falsch skaliert → auf Brusthöhe normieren.
+    if skala == 1.0 and d > 0.1 and not KAMERAHOEHE_PLAUSIBEL[0] <= d <= KAMERAHOEHE_PLAUSIBEL[1]:
+        skala = STANDARD_KAMERAHOEHE / float(d)
+        hinweise.append(f"Kamerahöhe gemessen: {float(d):.2f} m – unplausibel. Maßstab korrigiert "
+                        f"(Annahme: Foto auf Brusthöhe, {STANDARD_KAMERAHOEHE:.1f} m; Faktor {skala:.2f}).")
     if skala != 1.0:
         P = P * skala
         d = d * skala

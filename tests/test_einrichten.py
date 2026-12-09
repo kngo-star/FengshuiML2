@@ -231,3 +231,51 @@ def test_budget_und_stil_aendern_preis_und_suche():
     assert p.preis("guenstig") < p.preis("mittel") < p.preis("gehoben")
     assert len({p.suchbegriff(s) for s in STILE}) == len(STILE)
     assert set(BUDGETS) == {"guenstig", "mittel", "gehoben"}
+
+
+def test_falscher_tiefenmassstab_ohne_tuer_wird_ueber_kamerahoehe_korrigiert():
+    """Leeres Zimmer, Tiefenmodell 60 % zu groß, keine Tür im Bild → Raum trotzdem ungefähr richtig groß."""
+    from fengshui.demo_zimmer import demo_raum, leeres_zimmer
+    from fengshui.foto3d import vermesse
+    rgb, tiefe, kam, erk, wahr = leeres_zimmer(demo_raum())
+    ohne_tuer = [e for e in erk if e.typ != "tuer"]
+    v = vermesse(rgb.shape[:2], tiefe * 1.6, kam, ohne_tuer, "schlafzimmer", kamera_in_ecke=True)
+    r = v.layout.raum
+    assert abs(r.breite - wahr.breite) < 0.3 and abs(r.tiefe - wahr.tiefe) < 0.3, (r.breite, r.tiefe)
+    assert 1.2 <= v.kamerahoehe <= 1.6
+
+
+def test_balkontuer_mit_teilfeldern_ist_ein_fenster():
+    """YOLOE erkennt eine Balkontür oft als Ganzes UND als festes Glasfeld / Türflügel → nur eine Öffnung."""
+    from fengshui.foto import Erkennung, _dedupe
+    erk = [Erkennung("fenster", "sliding glass door", 0.40, (437, 173, 779, 633)),
+           Erkennung("fenster", "sliding glass door", 0.35, (442, 214, 624, 590)),
+           Erkennung("fenster", "sliding glass door", 0.28, (628, 181, 782, 636)),
+           Erkennung("fenster", "window", 0.50, (900, 200, 1100, 500))]      # zweites, echtes Fenster bleibt
+    assert len(_dedupe(erk, 0.6)) == 2
+
+
+def test_breite_balkontuer_sperrt_nicht_den_halben_raum():
+    """Eine 2,6 m breite Balkontür schwenkt nur einen Flügel auf – der Raum (3,5 × 3,8 m) bleibt einrichtbar."""
+    from fengshui import geometrie as g
+    from fengshui.einrichten import einrichten
+    from fengshui.modell import Bewohner, Layout, Oeffnung, Raum
+    raum = Raum("Balkon", 3.5, 3.8, raumtyp="schlafzimmer", oeffnungen=[
+        Oeffnung("balkontuer", "rechts", 1.0, 2.6, hoehe=2.1), Oeffnung("tuer", "links", 0.05, 0.9)])
+    x1, _, x2, _ = g.tuer_schwenkbereich(raum.oeffnungen[0], raum)
+    assert x2 - x1 <= 0.9 + 1e-9
+    e = einrichten(Layout(raum, [], Bewohner()), "natur", "mittel", None)
+    namen = {m.name for m in e.layout.moebel}
+    assert {"Bett", "Nachttisch links", "Nachttisch rechts", "Kleiderschrank"} <= namen, e.weggelassen
+
+
+def test_tuer_ort_aus_der_app_wird_uebernommen():
+    """„links im Bild“ usw. landet auf der richtigen Wand und ersetzt eine geschätzte Tür."""
+    from fengshui.demo_zimmer import demo_vermessung
+    from fengshui.einrichten import tuer_setzen
+    for wo, wand in (("links", "links"), ("rechts", "rechts"), ("hinten", "unten"), ("gegenueber", "oben")):
+        _, v, _ = demo_vermessung()
+        assert tuer_setzen(v, wo) == wand
+        tueren = [o for o in v.layout.raum.oeffnungen if o.typ == "tuer"]
+        assert len(tueren) == 1 and tueren[0].wand == wand
+        assert v.layout.raum.fenster, "Fenster darf nicht verschwinden"

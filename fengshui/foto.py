@@ -43,6 +43,12 @@ WORLD_KLASSEN = {
     "mirror": "spiegel",
     "picture frame": "bild",
     "window": "fenster",
+    # Balkon- und Terrassentüren aus Glas erkennt YOLOE mit "window" oft gar nicht (getestet: conf < 0.05),
+    # mit "sliding glass door" dagegen sicher (≈ 0.4). Sie zählen als Fenster; foto3d.py macht daraus eine
+    # Balkontür, wenn die Glasfläche bis zum Boden reicht.
+    "sliding glass door": "fenster",
+    "balcony door": "fenster",
+    "french door": "fenster",
     "door": "tuer",
     "potted plant": "pflanze",
     "cactus": "kaktus",
@@ -89,6 +95,11 @@ COCO_KLASSEN = {
 # Klassen, die oft verwechselt werden (Kamin -> TV, Tischlampe -> Hängelampe …), brauchen mehr Sicherheit
 MIN_CONF = {"messer": 0.35, "muell": 0.3, "kamin": 0.35, "tv": 0.35, "pendelleuchte": 0.35, "ventilator": 0.4, "aquarium": 0.4, "uhr": 0.35,
             "kaktus": 0.4, "handy": 0.35, "tuer": 0.3, "fenster": 0.25}
+
+# Raumhohe Türrahmen (oft am Bildrand angeschnitten) erkennt YOLOE nur mit geringer Sicherheit (~0.2).
+# Ein Objekt, das als "door" erkannt wird UND fast die ganze Bildhöhe einnimmt, ist trotzdem fast immer eine Tür.
+TUER_HOCH = 0.6           # Anteil der Bildhöhe
+TUER_HOCH_CONF = 0.15
 
 KLEINKRAM = {"kleinkram", "buch", "kleidung", "karton"}
 LAMPEN = {"pendelleuchte", "stehleuchte", "tischleuchte"}
@@ -164,7 +175,7 @@ def erkenne(bild: str, modell: str = "yoloe-11s-seg.pt", conf: float = 0.2,
         m = YOLO("yolo11n.pt")
         zuordnung = {**COCO_KLASSEN, **WORLD_KLASSEN}
 
-    res = m.predict(bild, conf=conf, verbose=False)[0]
+    res = m.predict(bild, conf=min(conf, TUER_HOCH_CONF), verbose=False)[0]   # Rest wird unten gefiltert
     h, w = res.orig_shape
     erg: list[Erkennung] = []
     polys = res.masks.xy if getattr(res, "masks", None) is not None else None
@@ -173,9 +184,12 @@ def erkenne(bild: str, modell: str = "yoloe-11s-seg.pt", conf: float = 0.2,
         typ = zuordnung.get(label, label if label in STANDARD_MASSE else None)
         if typ is None:
             continue
-        if float(b.conf) < max(conf, MIN_CONF.get(typ, 0.0)):
-            continue
         x1, y1, x2, y2 = (float(v) for v in b.xyxy[0].tolist())
+        schwelle = max(conf, MIN_CONF.get(typ, 0.0))
+        if typ == "tuer" and (y2 - y1) >= TUER_HOCH * h:
+            schwelle = min(schwelle, TUER_HOCH_CONF)     # raumhoher Rahmen: fast sicher eine Tür
+        if float(b.conf) < schwelle:
+            continue
         poly = polys[i].round(1).tolist() if polys is not None and len(polys[i]) >= 3 else None
         erg.append(Erkennung(typ, label, float(b.conf), (x1, y1, x2, y2), poly))
     return _dedupe(erg, iou_dedupe), (w, h)
@@ -189,12 +203,28 @@ def _iou(a, b) -> float:
     return inter / ua if ua > 0 else 0.0
 
 
+def _enthalten(a, b) -> float:
+    """Anteil der Box a, der in Box b liegt."""
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    fa = (a[2] - a[0]) * (a[3] - a[1])
+    return ix * iy / fa if fa > 0 else 0.0
+
+
+OEFFNUNGEN = {"fenster", "tuer"}
+
+
 def _dedupe(erg: list[Erkennung], schwelle: float) -> list[Erkennung]:
-    """Doppelte Boxen gleichen Typs (z.B. 'chair' + 'office chair') zusammenfassen."""
+    """Doppelte Boxen gleichen Typs (z.B. 'chair' + 'office chair') zusammenfassen.
+    Fenster/Türen: Ein Flügel oder Teilfeld INNERHALB einer schon erkannten Öffnung ist kein zweites Fenster
+    (Balkontür = festes Glasfeld + Türflügel wird sonst dreimal erkannt)."""
     erg = sorted(erg, key=lambda e: -e.conf)
     behalten: list[Erkennung] = []
     for e in erg:
-        if all(not (e.typ == k.typ and _iou(e.box, k.box) > schwelle) for k in behalten):
+        doppelt = any(e.typ == k.typ and (_iou(e.box, k.box) > schwelle or
+                                          (e.typ in OEFFNUNGEN and _enthalten(e.box, k.box) > 0.7))
+                      for k in behalten)
+        if not doppelt:
             behalten.append(e)
     return behalten
 

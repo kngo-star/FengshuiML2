@@ -112,6 +112,13 @@ def zeichne(layout: Layout, titel: str = "", datei: Optional[str] = None, zeigen
             ax.add_patch(FancyArrow(m.x, m.y, vx * 0.25, vy * 0.25, width=0.02, head_width=0.09,
                                     head_length=0.07, color="#333"))
         groesse = 7 if min(x2 - x1, y2 - y1) > 0.4 else 5.5
+        # Leuchte auf dem Nachttisch usw.: kein zweiter Name an derselben Stelle (sonst überlappt die Schrift)
+        auf_anderem = any(o is not m and o.typ != "teppich" and not o.ist_wandobjekt and
+                          o.rechteck[0] <= m.x <= o.rechteck[2] and o.rechteck[1] <= m.y <= o.rechteck[3] and
+                          (o.rechteck[2] - o.rechteck[0]) * (o.rechteck[3] - o.rechteck[1]) > (x2 - x1) * (y2 - y1)
+                          for o in layout.moebel)
+        if auf_anderem:
+            continue
         ax.text(m.x, m.y - 0.12 if not m.ist_wandobjekt else m.y, m.name, ha="center", va="center",
                 fontsize=groesse, color="#111")
         if m.typ == "bett":
