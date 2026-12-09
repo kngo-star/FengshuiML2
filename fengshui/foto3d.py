@@ -319,6 +319,37 @@ class Vermessung:
               max(0, int(y1 / z)):max(int(y1 / z) + 1, int(np.ceil(y2 / z)))]
         return float(a.mean()) if a.size else 0.0
 
+    def steckt_in_wand(self, rechteck: tuple[float, float, float, float], hoehe: float = 1.0,
+                       toleranz: float = 0.3) -> float:
+        """Anteil (0..1) eines Möbels, der laut Foto IN einer Wand / einem Türrahmen stecken würde.
+
+        Menschenverstand aus dem Foto: Wo das Foto an einer Stelle etwas Festes zeigt (Wand, Pfosten, Rahmen),
+        das näher an der Kamera ist als das Möbel, steht das Möbel dahinter – also außerhalb des Raums oder
+        mitten in der Wand. Die Raumvermessung ist ein Rechteck und kennt Nischen, Pfosten und Vorsprünge nicht;
+        diese Prüfung fängt das ab. Teile außerhalb des Bildes oder hinter der Kamera zählen nicht."""
+        if self.tiefe is None or self.kamera is None or self.geometrie is None:
+            return 0.0
+        x1, y1, x2, y2 = rechteck
+        xs = np.linspace(x1 + 0.05, x2 - 0.05, 5) if x2 - x1 > 0.1 else np.array([(x1 + x2) / 2])
+        ys = np.linspace(y1 + 0.05, y2 - 0.05, 5) if y2 - y1 > 0.1 else np.array([(y1 + y2) / 2])
+        hs = np.array([0.3, max(0.35, min(hoehe, 1.8) - 0.1)])
+        X, Y, Hh = np.meshgrid(xs, ys, hs, indexing="ij")
+        g = self.geometrie
+        r = np.stack([X.ravel() + g["links"], Y.ravel() + g["unten"]], -1) @ g["rot"].T
+        P = (r[:, :1] * g["e1"] + r[:, 1:] * g["e2"] + (Hh.ravel()[:, None] - g["d"]) * g["n"])
+        z = P[:, 2]
+        k = self.kamera
+        H, W = self.tiefe.shape
+        vorn = z > 0.05
+        u = np.where(vorn, k.fx * P[:, 0] / np.maximum(z, 1e-3) + k.cx, -1)
+        v = np.where(vorn, k.fy * P[:, 1] / np.maximum(z, 1e-3) + k.cy, -1)
+        im_bild = vorn & (u >= 0) & (u < W) & (v >= 0) & (v < H)
+        if not im_bild.any():
+            return 0.0
+        foto_z = self.tiefe[v[im_bild].astype(int), u[im_bild].astype(int)]
+        dahinter = foto_z < z[im_bild] - toleranz
+        return float(dahinter.sum()) / len(z)
+
     def unsichtbar_strafe(self, lay: Layout) -> float:
         """Kosten für Möbel, die in einen nicht gesehenen Bereich gestellt würden."""
         k = 0.0

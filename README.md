@@ -13,7 +13,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 |---|---|
 | Buchregeln (WENN-DANN, `fengshui/buchregeln.py`) | 322 |
 | davon automatisch geprüft (Grundriss, Foto oder Profil) | 219 |
-| geometrische Prüfungen (`fengshui/regeln.py`) | 83 = 77 aus dem Buch + 6 Menschenverstand (H08–H13) |
+| geometrische Prüfungen (`fengshui/regeln.py`) | 85 = 77 aus dem Buch + 8 Menschenverstand (H08–H15) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
 | Tests (`tests_ausfuehren.py`) | 89 |

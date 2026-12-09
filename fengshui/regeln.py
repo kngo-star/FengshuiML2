@@ -207,6 +207,10 @@ def _h04(layout):
                        "badewanne", "dusche"):
             z = _zone_vorne(m, 0.35)
             ziele.append(((z[0] + z[2]) / 2, (z[1] + z[3]) / 2)); namen.append(m.name)
+    for t in layout.raum.tueren:                          # Balkon / zweite Tür: auch dorthin muss man kommen
+        if t is not layout.raum.haupttuer:
+            ziele.append(g.punkt_vor_oeffnung(t, layout.raum, 0.45))
+            namen.append("Die Balkontür" if t.typ == "balkontuer" else "Die zweite Tür")
     if not ziele:
         return []
     flach, idx = [], []
@@ -338,6 +342,44 @@ def _h11(layout):
             if m.hoehe >= 0.9 and g.ueberlappung(zone, m.rechteck) > 0.01:
                 bef.append(Befund(1.0, f"{m.name} steht direkt vor dem {d.name}", d.name))
     return bef
+
+
+@regel("H14", "Eingang frei",
+       "Hinter der Zimmertür braucht es eine freie Fläche zum Ankommen: 1,1 m tief ab der Wand, so breit wie die Tür. "
+       "Kein Bett, Schrank oder Tisch direkt im Eingang – sonst läuft man beim Hereinkommen gegen ein Möbel. "
+       "(Menschenverstand – aus Nutzer-Feedback ergänzt; das Buch verlangt nur, dass die Tür frei aufgeht (H03).)",
+       "Menschenverstand (Nutzer-Feedback, Dez. 2026), ergänzt Kap. 4", "hart", 6.0, herkunft="verstand")
+def _h14(layout):
+    bef = []
+    raum = layout.raum
+    for t in raum.tueren:
+        if t.typ != "tuer":
+            continue
+        x1, y1, x2, y2 = g.tuer_schwenkbereich(t, raum)
+        nx, ny = WAND_NORMALE[t.wand]
+        if nx > 0: x2 = x1 + EINGANG_TIEFE
+        if nx < 0: x1 = x2 - EINGANG_TIEFE
+        if ny > 0: y2 = y1 + EINGANG_TIEFE
+        if ny < 0: y1 = y2 - EINGANG_TIEFE
+        for m in _boden(layout):
+            if m.typ in ("tischleuchte", "pendelleuchte"):
+                continue
+            if g.ueberlappung((x1, y1, x2, y2), m.rechteck) > 0.01:
+                bef.append(Befund(1.0, f"{m.name} steht im Eingang ({t.wand})", m.name))
+    return bef
+
+
+EINGANG_TIEFE = 1.1       # m ab der Wand – Türaufschlag (0,9 m) + 20 cm zum Ankommen
+
+
+@regel("H15", "Bett steht nie frei im Raum",
+       "Das Kopfteil des Betts steht an einer Wand. Ein frei im Raum schwebendes Bett wirkt zufällig und nimmt in "
+       "normalen Zimmern den Laufweg. Das Buch sagt es als Kommandoregel (K01) – hier als feste Grenze. "
+       "(Menschenverstand – aus Nutzer-Feedback ergänzt.)",
+       "Menschenverstand (Nutzer-Feedback, Dez. 2026), ergänzt K01", "hart", 6.0, herkunft="verstand")
+def _h15(layout):
+    return [Befund(1.0, f"Kopfteil von {b.name} steht {g.rueckenabstand(b, layout.raum):.2f} m vor der Wand", b.name)
+            for b in layout.finde("bett") if not b.fest and g.rueckenabstand(b, layout.raum) > 0.15]
 
 
 @regel("H12", "Vom Sofa aus fernsehen können",
