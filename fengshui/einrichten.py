@@ -35,7 +35,7 @@ from .regelplan import ort_kosten, uebernehmen
 from .katalog import (ELEMENT_NAME, STILE, Position, Produkt, bild_als_daten, einkaufsliste_daten,
                       einkaufsliste_html, einkaufsliste_text, hex_zu_rgb, lade_produkte, lade_shops)
 from .modell import DECKENOBJEKTE, FLACH, VEKTOR_WAND, WANDOBJEKTE, Bewohner, Layout, Moebel
-from .optimierer import kinder_platzieren, optimiere
+from .optimierer import begruende, kinder_platzieren, optimiere
 
 RAUMTYPEN = ("schlafzimmer", "gaestezimmer", "kinderzimmer", "wohnzimmer", "esszimmer", "buero", "studio")
 ELEMENTE = ("holz", "feuer", "erde", "metall", "wasser")
@@ -403,7 +403,7 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
             print(f"  Stelle {sum(1 for m in moebel if not m.fest)} Stücke nach der Regelbasis … "
                   f"(Runde {runde + 1})")
         lay, erg = optimiere(start, iterationen=iterationen, neustarts=neustarts, gewichte=gewichte,
-                             seed=None if seed is None else seed + runde, anzahl_ergebnisse=1, ausgabe=False,
+                             seed=(seed or 0) + runde, anzahl_ergebnisse=1, ausgabe=False,
                              zusatzkosten=zusatz)[0]
         if erg.machbar:
             break
@@ -435,7 +435,7 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
             start = Layout(raum, moebel, basis.bewohner)
             kinder_platzieren(start)
             lay2, erg2 = optimiere(start, iterationen=iterationen, neustarts=neustarts, gewichte=gewichte,
-                                   seed=None if seed is None else seed + 100, anzahl_ergebnisse=1, ausgabe=False,
+                                   seed=(seed or 0) + 100, anzahl_ergebnisse=1, ausgabe=False,
                                    zusatzkosten=zusatz)[0]
             if erg2.machbar and erg2.score > erg.score + 10:
                 lay, erg = lay2, erg2
@@ -443,6 +443,8 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                 wuensche = rest
     if weggelassen:
         hinweise.append("Aus Platzgründen weggelassen: " + ", ".join(weggelassen) + ".")
+    if erg.machbar:
+        hinweise += begruende(lay, gewichte, zusatz)        # warum steht das Bett genau hier?
 
     # ---- Einrichtungsregeln, Phase 'nachher': hängt vom fertigen Grundriss ab (z. B. Sofa steht frei →
     #      Konsole dahinter). Wird nur übernommen, wenn alles machbar bleibt und der Score nicht sinkt.
