@@ -348,19 +348,52 @@ class Vermessung:
     def fuer_optimierer(self) -> Layout:
         """Gleiche Möbel, aber Nachttische/Couchtisch hängen am Hauptmöbel (für optimiere())."""
         lay = self.layout.kopie()
-        betten = [m for m in lay.moebel if m.typ == "bett"]
-        sofas = [m for m in lay.moebel if m.typ == "sofa"]
-        tische = [m for m in lay.moebel if m.typ == "esstisch"]
-        seite = 0
-        for m in lay.moebel:
-            if m.typ == "nachttisch" and betten:
-                m.gehoert_zu, m.seite = betten[0].name, ("links", "rechts")[seite % 2]
-                seite += 1
-            if m.typ == "couchtisch" and sofas:
-                m.gehoert_zu, m.seite, m.abstand = sofas[0].name, "vorne", 0.45
-            if m.typ == "stuhl" and tische:
-                m.gehoert_zu = min(tische, key=lambda t: (t.x - m.x) ** 2 + (t.y - m.y) ** 2).name
+        moebel_verknuepfen(lay)
         return lay
+
+
+NAH_AM_BETT = 0.6        # m – so nah muss ein Nachttisch am Bett stehen, um dazuzugehören
+NAH_AM_SOFA = 1.2        # m – so nah muss ein Couchtisch am Sofa stehen
+
+
+def _seite_von(kind: Moebel, eltern: Moebel) -> str:
+    """Steht `kind` links oder rechts vom Elternmöbel (aus Sicht der Person darauf)?"""
+    fx, fy = eltern.vorne
+    rx, ry = fy, -fx
+    return "rechts" if (kind.x - eltern.x) * rx + (kind.y - eltern.y) * ry >= 0 else "links"
+
+
+def moebel_verknuepfen(lay: Layout) -> None:
+    """Nachttische ans Bett, Couchtisch ans Sofa, Stühle an den Esstisch hängen – aber nur, wenn sie wirklich
+    daneben stehen. Sonst würde der Optimierer sie beim ersten Schritt quer durch den Raum „mitwandern“ lassen
+    (z. B. einen als Couchtisch erkannten Beistelltisch neben dem Bett vor das Sofa – oder aufs Bett).
+    Ein „Couchtisch“, der direkt am Bett und weit weg vom Sofa steht, ist in Wahrheit ein Nachttisch."""
+    from .geometrie import abstand_rechtecke
+
+    betten = [m for m in lay.moebel if m.typ == "bett"]
+    sofas = [m for m in lay.moebel if m.typ == "sofa"]
+    tische = [m for m in lay.moebel if m.typ == "esstisch"]
+
+    def naechstes(m, liste):
+        if not liste:
+            return None, float("inf")
+        p = min(liste, key=lambda o: abstand_rechtecke(o.rechteck, m.rechteck))
+        return p, abstand_rechtecke(p.rechteck, m.rechteck)
+
+    for m in lay.moebel:
+        if m.typ == "couchtisch":
+            sofa, d_sofa = naechstes(m, sofas)
+            bett, d_bett = naechstes(m, betten)
+            if sofa is not None and d_sofa <= NAH_AM_SOFA and d_sofa <= d_bett:
+                m.gehoert_zu, m.seite, m.abstand = sofa.name, "vorne", 0.45
+            elif bett is not None and d_bett <= NAH_AM_BETT:
+                m.typ = "nachttisch"            # Beistelltisch am Bett – Name bleibt (für die Foto-Masken)
+        if m.typ == "nachttisch":
+            bett, d_bett = naechstes(m, betten)
+            if bett is not None and d_bett <= NAH_AM_BETT:
+                m.gehoert_zu, m.seite = bett.name, _seite_von(m, bett)
+        if m.typ == "stuhl" and tische:
+            m.gehoert_zu = min(tische, key=lambda t: (t.x - m.x) ** 2 + (t.y - m.y) ** 2).name
 
 
 def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennungen: list[Erkennung],

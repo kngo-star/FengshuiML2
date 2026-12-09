@@ -341,6 +341,26 @@ def vorher_nachher(rgb: np.ndarray, erkl: np.ndarray, korrigiert: np.ndarray, le
         plt.close(fig)
 
 
+# ------------------------------------------------------------------ Diagnose
+def _diagnose_speichern(pfad: str, rgb: np.ndarray, erk: list, v: Vermessung, dateien: dict) -> None:
+    """Was hat die KI erkannt, und welcher Grundriss ist daraus geworden? Zum Nachvollziehen von Fehlern:
+    <name>_erkennung.jpg (Kästen + Namen + Sicherheit), <name>_erkennungen.json, <name>_grundriss.py
+    (vermessener Grundriss als Python-Code – damit lässt sich der Lauf ohne die Foto-KI nachrechnen)."""
+    from .foto import speichere_erkennungen, zeichne_erkennungen
+    from .foto3d import als_python_code
+    try:
+        from PIL import Image
+        Image.fromarray(rgb).save(dateien["erkennung"], quality=90)   # genau das Bild, das die KI gesehen hat
+        zeichne_erkennungen(dateien["erkennung"], erk, dateien["erkennung"])
+        speichere_erkennungen(erk, (rgb.shape[1], rgb.shape[0]), dateien["erkennungen"])
+        with open(dateien["grundriss_code"], "w", encoding="utf-8") as f:
+            f.write("# Vermessener Grundriss aus dem Foto (automatisch erzeugt)\n"
+                    "from fengshui.modell import Bewohner, Layout, Moebel, Oeffnung, Raum\n\n")
+            f.write(als_python_code(v.layout) + "\nlayout = Layout(raum, moebel, Bewohner())\n")
+    except Exception as fehler:                         # Diagnose darf den eigentlichen Lauf nie abbrechen
+        print(f"Hinweis: Diagnose-Dateien konnten nicht gespeichert werden ({fehler}).")
+
+
 # ------------------------------------------------------------------ Alles in einem Aufruf
 def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "ausgabe",
                      bewohner=None, gewichte: Optional[dict] = None, kamera_in_ecke: bool = True,
@@ -387,7 +407,11 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
     stamm = os.path.splitext(os.path.basename(pfad))[0]
     dateien = {"korrigiert": os.path.join(ausgabe_ordner, f"{stamm}_korrigiert.jpg"),
                "aenderungen": os.path.join(ausgabe_ordner, f"{stamm}_aenderungen.jpg"),
-               "vorher_nachher": os.path.join(ausgabe_ordner, f"{stamm}_vorher_nachher.png")}
+               "vorher_nachher": os.path.join(ausgabe_ordner, f"{stamm}_vorher_nachher.png"),
+               "erkennung": os.path.join(ausgabe_ordner, f"{stamm}_erkennung.jpg"),
+               "erkennungen": os.path.join(ausgabe_ordner, f"{stamm}_erkennungen.json"),
+               "grundriss_code": os.path.join(ausgabe_ordner, f"{stamm}_grundriss.py")}
+    _diagnose_speichern(pfad, rgb, erk, v, dateien)
     Image.fromarray(korr).save(dateien["korrigiert"], quality=92)
     Image.fromarray(erkl).save(dateien["aenderungen"], quality=92)
     vorher_nachher(rgb, erkl, korr, legende, e_ist.score, e_neu.score, datei=dateien["vorher_nachher"],
