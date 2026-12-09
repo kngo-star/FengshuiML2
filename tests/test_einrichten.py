@@ -279,3 +279,39 @@ def test_tuer_ort_aus_der_app_wird_uebernommen():
         tueren = [o for o in v.layout.raum.oeffnungen if o.typ == "tuer"]
         assert len(tueren) == 1 and tueren[0].wand == wand
         assert v.layout.raum.fenster, "Fenster darf nicht verschwinden"
+
+
+def test_gleiches_zimmer_gibt_gleiches_ergebnis():
+    """Kein Zufall mehr: zweimal einrichten → exakt dieselben Plätze."""
+    from fengshui.einrichten import einrichten
+    from fengshui.modell import Bewohner, Layout, Oeffnung, Raum
+
+    def lauf():
+        raum = Raum("R", 3.6, 4.2, raumtyp="schlafzimmer", oeffnungen=[
+            Oeffnung("tuer", "unten", 0.2, 0.9), Oeffnung("fenster", "oben", 1.0, 1.4, bruestung=0.9)])
+        e = einrichten(Layout(raum, [], Bewohner()), "natur", "mittel", None, iterationen=600, neustarts=2,
+                       ausgabe=False)
+        return [(m.name, round(m.x, 3), round(m.y, 3), m.rot) for m in e.layout.moebel]
+    assert lauf() == lauf()
+
+
+def test_plan_stellt_bett_mit_absicht_und_begruendet_es():
+    """Der Plan (ohne Zufall) stellt das Bett nicht vor die Tür und nennt Gründe aus der Regelbasis."""
+    from fengshui import geometrie as g
+    from fengshui.bewertung import bewerte
+    from fengshui.einrichten import einrichten
+    from fengshui.modell import Bewohner, Layout, Moebel, Oeffnung, Raum
+    from fengshui.optimierer import begruende, planen
+    raum = Raum("R", 3.6, 4.2, raumtyp="schlafzimmer", oeffnungen=[
+        Oeffnung("tuer", "unten", 0.2, 0.9), Oeffnung("fenster", "oben", 1.0, 1.4, bruestung=0.9)])
+    lay = planen(Layout(raum, [Moebel("bett", 1.6, 2.0, 0.45, name="Bett"),
+                               Moebel("schrank", 1.5, 0.6, 2.0, name="Schrank")], Bewohner()))
+    assert bewerte(lay).machbar
+    bett = lay.nach_name("Bett")
+    zone = g.tuer_schwenkbereich(raum.oeffnungen[0], raum)
+    x1, y1, x2, y2 = bett.rechteck
+    assert x2 <= zone[0] or x1 >= zone[2] or y1 >= zone[3] or y2 <= zone[1], "Bett im Türbereich"
+    e = einrichten(Layout(raum, [], Bewohner()), "natur", "mittel", None, iterationen=600, neustarts=2,
+                   ausgabe=False)
+    assert any(h.startswith("Bett steht") for h in e.hinweise), e.hinweise
+    assert begruende(e.layout)
