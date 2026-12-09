@@ -143,11 +143,16 @@ def sichtlinie_frei(a: Punkt, b: Punkt, hindernisse: list[Rect], schritte: int =
 
 
 # ---------------------------------------------------------------- Türen
+MAX_FLUEGEL = 0.9          # m – breitester Türflügel, der in den Raum schwenkt
+
+
 def tuer_schwenkbereich(t: Oeffnung, raum: Raum) -> Rect:
     """Fläche, die eine nach innen öffnende Tür beim Aufschwenken braucht."""
     (ax, ay), (bx, by) = t.endpunkte(raum)
     nx, ny = WAND_NORMALE[t.wand]
-    tiefe = t.breite
+    # Ein Türflügel ist höchstens ~0,9 m breit. Eine 2,5 m breite Balkontür (festes Glasfeld + Flügel) schwenkt
+    # nicht 2,5 m in den Raum – sonst wäre die halbe Zimmerfläche gesperrt und Möbel fallen weg.
+    tiefe = min(t.breite, MAX_FLUEGEL)
     x1, x2 = min(ax, bx), max(ax, bx)
     y1, y2 = min(ay, by), max(ay, by)
     if nx != 0:

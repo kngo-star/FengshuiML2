@@ -37,6 +37,8 @@ RAUM_AUSWAHL = [(RAUM_NAMEN[r], r) for r in RAUMTYPEN]
 STIL_AUSWAHL = [("Natur – Eiche, Beige", "natur"), ("Hell – Birke, Hellgrau", "hell"),
                 ("Dunkel – Nussbaum, Anthrazit", "dunkel")]
 BUDGET_AUSWAHL = [("günstig", "guenstig"), ("mittel", "mittel"), ("gehoben", "gehoben")]
+TUER_AUSWAHL = [("automatisch (aus dem Foto, sonst hinter mir)", "auto"), ("hinter mir – ich stand in der Tür", "hinten"),
+                ("links im Bild", "links"), ("rechts im Bild", "rechts"), ("gegenüber, an der Wand im Bild", "gegenueber")]
 
 
 def _ordner() -> str:
@@ -54,7 +56,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
-def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, demo=False,
+def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", demo=False,
                   fortschritt=gr.Progress()):
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
@@ -72,7 +74,8 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, demo=Fals
         else:
             fortschritt(0.05, desc="Vermesse das Zimmer (beim ersten Mal werden die KI-Modelle geladen) …")
             r = zimmer_einrichten(foto, raumtyp, stil, budget, ausgabe_ordner=ordner, bewohner=bewohner,
-                                  gewichte=gewichte, bekannte_breite=breite or None, ausgabe=False)
+                                  gewichte=gewichte, bekannte_breite=breite or None, ausgabe=False,
+                                  tuer=tuer or "auto")
     except gr.Error:
         raise
     except Exception as fehler:
@@ -92,7 +95,8 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, demo=Fals
 
 
 def demo_ui(raumtyp, stil, budget, paar, pflanzen, fortschritt=gr.Progress()):
-    return einrichten_ui(None, raumtyp, stil, budget, paar, pflanzen, None, demo=True, fortschritt=fortschritt)
+    return einrichten_ui(None, raumtyp, stil, budget, paar, pflanzen, None, demo=True,
+                         fortschritt=fortschritt)
 
 
 # ====================================================================== 🪄 Zimmer verbessern
@@ -151,6 +155,8 @@ def seite() -> gr.Blocks:
                         pflanzen = gr.Checkbox(label="Pflanzen im Schlafzimmer geben mir Ruhe")
                         breite = gr.Number(label="Raumbreite in m, falls bekannt (0 = unbekannt) – macht die Maße genauer",
                                            value=0, minimum=0, maximum=12)
+                        tuer = gr.Dropdown(TUER_AUSWAHL, value="auto", label="Wo ist die Zimmertür? "
+                                           "(wichtig, damit das Bett nicht vor der Tür steht)")
                     los = gr.Button("✨ Zimmer einrichten", variant="primary", elem_id="knopf-los")
                     demo = gr.Button("Kein Foto? Demo-Zimmer ausprobieren")
                     gr.Markdown("**Tipp fürs Foto:** aus einer Ecke diagonal fotografieren, Weitwinkel 0,5×, "
@@ -166,7 +172,7 @@ def seite() -> gr.Blocks:
             dateien = gr.File(label="Herunterladen (die HTML-Datei kann man auch verschicken)",
                               file_count="multiple")
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien]
-            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite], aus)
+            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):

@@ -632,18 +632,22 @@ def zimmer_einrichten(pfad: str, raumtyp: str = "schlafzimmer", stil: str = "nat
                       ausgabe_ordner: str = "ausgabe", bewohner: Optional[Bewohner] = None,
                       gewichte: Optional[dict] = None, kamera_in_ecke: bool = True, foto_von_tuer: bool = True,
                       bekannte_breite: Optional[float] = None, zeigen: bool = False, vermessung=None,
-                      **optionen) -> dict:
+                      tuer: str = "auto", **optionen) -> dict:
     """Foto eines leeren Zimmers rein → eingerichtetes Foto + Grundriss + Einkaufsliste raus.
 
     foto_von_tuer=True: Wird im Foto keine Tür gefunden, nimmt das Programm an, dass du in der Tür standest.
     vermessung: schon vorhandenes Ergebnis von foto3d.zimmer_aus_foto (spart die Rechenzeit ein zweites Mal).
+    tuer: Wo ist die Zimmertür? "auto" (aus dem Foto, sonst hinter der Kamera) | "hinten" (hinter der Kamera) |
+          "links" / "rechts" (Wand links/rechts vom Blick) | "gegenueber" (Wand, auf die die Kamera schaut).
     """
     from .foto3d import kamera_aus_foto, zimmer_aus_foto
 
     v = vermessung
     if v is None:
         v, _, _ = zimmer_aus_foto(pfad, raumtyp, kamera_in_ecke=kamera_in_ecke, bekannte_breite=bekannte_breite)
-    if foto_von_tuer:
+    if tuer and tuer != "auto":
+        tuer_setzen(v, tuer)
+    elif foto_von_tuer:
         tuer_hinter_kamera(v)
     _, rgb = kamera_aus_foto(pfad)
     stamm = os.path.splitext(os.path.basename(pfad))[0]
@@ -665,6 +669,43 @@ def tuer_hinter_kamera(v) -> bool:
     raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), 0.9))
     v.hinweise.append(f"Keine Tür im Foto gefunden – angenommen: Du standest in der Tür (Wand „{wand}“).")
     return True
+
+
+TUER_ORTE = {"hinten": "hinter der Kamera", "links": "links im Bild", "rechts": "rechts im Bild",
+             "gegenueber": "gegenüber der Kamera"}
+
+
+def _wand_in_richtung(v, richtung: tuple[float, float]) -> str:
+    """Die Wand, die in dieser Blickrichtung (Raumkoordinaten) liegt."""
+    from .modell import WAND_NORMALE
+    # Wandnormalen zeigen in den Raum hinein -> gesuchte Wand hat die Normale ENTGEGEN der Richtung
+    return max(WAND_NORMALE, key=lambda w: -(WAND_NORMALE[w][0] * richtung[0] + WAND_NORMALE[w][1] * richtung[1]))
+
+
+def tuer_setzen(v, wo: str) -> str:
+    """Zimmertür dorthin setzen, wo die Person sie angegeben hat (ersetzt eine aus dem Foto geschätzte Tür).
+    Die Tür kommt auf der Wand möglichst nahe an den Kamerastandort – dort steht man meist beim Fotografieren."""
+    from .modell import Oeffnung
+    if wo not in TUER_ORTE:
+        raise ValueError(f"Unbekannter Tür-Ort „{wo}“ – erlaubt: auto, {', '.join(TUER_ORTE)}")
+    bx, by = v.kamera_blick
+    richtung = {"hinten": (-bx, -by), "gegenueber": (bx, by), "links": (-by, bx), "rechts": (by, -bx)}[wo]
+    wand = _wand_in_richtung(v, richtung)
+    raum = v.layout.raum
+    raum.oeffnungen = [o for o in raum.oeffnungen if o.typ != "tuer"]      # Balkontüren bleiben
+    L = raum.wandlaenge(wand)
+    if wo == "gegenueber":
+        pos = L / 2
+    else:
+        pos = v.kamera_pos[0] if wand in ("unten", "oben") else v.kamera_pos[1]
+    belegt = [(o.von, o.bis) for o in raum.oeffnungen if o.wand == wand]
+    von = min(max(pos - 0.45, 0.05), max(0.05, L - 0.95))
+    for a, b in belegt:                       # nicht in ein Fenster / eine Balkontür hinein
+        if von < b and von + 0.9 > a:
+            von = b + 0.05 if b + 0.95 <= L else max(0.05, a - 0.95)
+    raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), 0.9))
+    v.hinweise.append(f"Zimmertür laut deiner Angabe {TUER_ORTE[wo]} (Wand „{wand}“).")
+    return wand
 
 
 # ====================================================================== Grafiken
