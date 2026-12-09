@@ -195,22 +195,202 @@ def _nachbar(layout: Layout, rng: random.Random, temperatur_anteil: float) -> La
     return neu
 
 
+# ------------------------------------------------------------------ Kosten
+STANDARD_SEED = 2026      # fester Seed: gleiches Zimmer → gleiches Ergebnis (nachvollziehbar statt Zufall)
+HART = 1000.0             # harte Regeln (Tür frei, Laufweg, nichts überlappt …) sind nicht verhandelbar:
+                          # 1 harter Verstoß wiegt mehr als alle weichen Feng-Shui-Regeln zusammen (max. 100)
+PLAN_BONUS = 1.0          # bei (fast) gleichen Kosten gewinnt der nachvollziehbare Plan, nicht der Zufall
+
+
+def gesamtkosten(erg: Ergebnis) -> float:
+    return erg.harte_strafe * HART + (100.0 - erg.score)
+
+
+# ------------------------------------------------------------------ Plan wie ein Innenarchitekt
+FREI_STEHEND = {"esstisch", "couchtisch", "sofa", "sessel"}   # dürfen auch frei im Raum stehen
+SCHRITT_WAND = 0.15       # m – Raster entlang der Wand
+SCHRITT_FREI = 0.30       # m – Raster im Raum
+
+
+def _reihenfolge(m: Moebel) -> tuple:
+    """Erst die Ankermöbel (Bett, Sofa, Schreibtisch: Kommandoposition), dann große vor kleinen Stücken,
+    Wandbilder und Deckenleuchten zuletzt."""
+    from .modell import KOMMANDO_MOEBEL
+    return (m.ist_wandobjekt or m.ist_deckenobjekt, m.typ not in KOMMANDO_MOEBEL, -m.breite * m.tiefe, m.name)
+
+
+def _mit_kindern(layout: Layout, namen: set[str]) -> set[str]:
+    """Namen + alles, was (auch über mehrere Stufen) daran hängt: Bett → Nachttisch → Leuchte."""
+    neu = set(namen)
+    while True:
+        dazu = {m.name for m in layout.moebel if m.gehoert_zu in neu and m.name not in neu}
+        if not dazu:
+            return neu
+        neu |= dazu
+
+
+def kandidaten_plaetze(m: Moebel, layout: Layout):
+    """Alle sinnvollen Plätze für ein Möbel, in fester Reihenfolge: (x, y, rot, Beschreibung)."""
+    raum = layout.raum
+    plaetze = []
+    if m.ist_deckenobjekt:
+        y = SCHRITT_FREI
+        while y < raum.tiefe:
+            x = SCHRITT_FREI
+            while x < raum.breite:
+                plaetze.append((x, y, m.rot, "Decke"))
+                x += SCHRITT_FREI
+            y += SCHRITT_FREI
+        return plaetze
+    probe = m.kopie()
+    for wand in WAENDE:                                   # Rückseite an die Wand
+        L = raum.wandlaenge(wand)
+        an_wand_setzen(probe, layout, wand, L / 2)
+        ausdehnung_entlang = probe.ausdehnung[0] if wand in ("unten", "oben") else probe.ausdehnung[1]
+        halb = ausdehnung_entlang / 2
+        if L < 2 * halb:
+            continue
+        pos = halb
+        while pos <= L - halb + 1e-9:
+            an_wand_setzen(probe, layout, wand, pos)
+            plaetze.append((probe.x, probe.y, probe.rot, f"Wand „{wand}“"))
+            pos += SCHRITT_WAND
+    if m.typ in FREI_STEHEND:                             # frei im Raum, vier Blickrichtungen
+        for rot in (0, 90, 180, 270):
+            probe.rot = rot
+            dx, dy = probe.ausdehnung
+            y = dy / 2
+            while y <= raum.tiefe - dy / 2 + 1e-9:
+                x = dx / 2
+                while x <= raum.breite - dx / 2 + 1e-9:
+                    plaetze.append((x, y, rot, "frei im Raum"))
+                    x += SCHRITT_FREI
+                y += SCHRITT_FREI
+    return plaetze
+
+
+def planen(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusatzkosten=None,
+           protokoll: Optional[list] = None) -> Layout:
+    """Konstruktiver Plan ohne Zufall: Ein Stück nach dem anderen (Ankermöbel zuerst) kommt an den Platz,
+    der mit den schon gestellten Stücken die wenigsten Regelverstöße ergibt. Noch nicht gestellte Stücke
+    sind solange „nicht im Raum“. protokoll: bekommt je Stück (Name, Ort).
+    """
+    alle = layout.kopie()
+    reihenfolge = sorted(_beweglich(alle), key=_reihenfolge)
+    gestellt = {m.name for m in alle.moebel if m.fest}
+
+    def teil_layout(namen: set[str]) -> Layout:
+        lay = alle.kopie()
+        drin = _mit_kindern(alle, namen)
+        lay.moebel = [m for m in lay.moebel if m.name in drin]
+        kinder_platzieren(lay)
+        return lay
+
+    for m in reihenfolge:
+        namen = gestellt | {m.name}
+        lay = teil_layout(namen)
+        ziel = lay.nach_name(m.name)
+        bester = None
+        for x, y, rot, ort in kandidaten_plaetze(ziel, lay):
+            ziel.x, ziel.y, ziel.rot = x, y, rot
+            kinder_platzieren(lay)
+            erg = bewerte(lay, gewichte)
+            k = gesamtkosten(erg) + (zusatzkosten(lay) if zusatzkosten else 0.0)
+            if bester is None or k < bester[0] - 1e-9:
+                bester = (k, x, y, rot, ort)
+        if bester is None:
+            continue
+        original = alle.nach_name(m.name)
+        _, original.x, original.y, original.rot, ort = bester
+        gestellt.add(m.name)
+        if protokoll is not None:
+            protokoll.append((m.name, ort))
+    kinder_platzieren(alle)
+    return alle
+
+
+def begruende(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusatzkosten=None,
+              typen: tuple = ("bett", "sofa", "schreibtisch", "schrank", "esstisch")) -> list[str]:
+    """Warum steht ein Ankermöbel genau hier? Vergleicht mit dem besten Platz an einer ANDEREN Wand und nennt
+    die Regeln, die dort schlechter erfüllt wären."""
+    from .modell import WAND_NORMALE
+    erg0 = bewerte(layout, gewichte)
+    titel = {r.id: r.titel for r in erg0.regeln}
+    saetze = []
+    for m in layout.moebel:
+        if m.typ not in typen or m.fest or m.gehoert_zu:
+            continue
+        hinten = (-m.vorne[0], -m.vorne[1])
+        jetzt = next((w for w, n in WAND_NORMALE.items() if (-n[0], -n[1]) == hinten), None)
+        bester = None
+        lay = layout.kopie()
+        ziel = lay.nach_name(m.name)
+        for x, y, rot, ort in kandidaten_plaetze(ziel, lay):
+            if jetzt and ort == f"Wand „{jetzt}“":
+                continue
+            ziel.x, ziel.y, ziel.rot = x, y, rot
+            kinder_platzieren(lay)
+            e = bewerte(lay, gewichte)
+            k = gesamtkosten(e) + (zusatzkosten(lay) if zusatzkosten else 0.0)
+            if bester is None or k < bester[0]:
+                bester = (k, ort, e)
+        if bester is None:
+            continue
+        _, ort, e_alt = bester
+        diff = []
+        for rid, s_alt in e_alt.strafen.items():
+            s_jetzt = erg0.strafen.get(rid, 0.0)
+            r = next(r for r in e_alt.regeln if r.id == rid)
+            gew = HART if r.kategorie == "hart" else (gewichte or {}).get(rid, r.gewicht)
+            if s_alt - s_jetzt > 0.05:
+                diff.append(((s_alt - s_jetzt) * gew, rid))
+        diff.sort(reverse=True)
+        hier = f"an der Wand „{jetzt}“" if jetzt else "frei im Raum"
+        if diff:
+            gruende = ", ".join(f"{titel.get(rid, rid)} ({rid})" for _, rid in diff[:3])
+            saetze.append(f"{m.name} steht {hier}: {ort} wäre schlechter wegen {gruende}.")
+        else:
+            saetze.append(f"{m.name} steht {hier} (gleich gut wie {ort}).")
+    return saetze
+
+
 # ------------------------------------------------------------------ Simulated Annealing
 def optimiere(layout: Layout, iterationen: int = 3000, neustarts: int = 6,
               gewichte: Optional[dict[str, float]] = None, seed: Optional[int] = None,
               anzahl_ergebnisse: int = 3, ausgabe: bool = True,
-              zusatzkosten=None) -> list[tuple[Layout, Ergebnis]]:
+              zusatzkosten=None, mit_plan: bool = True) -> list[tuple[Layout, Ergebnis]]:
     """Gibt die besten, voneinander verschiedenen Layouts zurück (bestes zuerst).
 
     zusatzkosten: optionale Funktion Layout -> Kosten, die zu den Regelkosten addiert wird
     (z. B. „Möbel sollen im Foto sichtbar sein“ beim Einrichten eines leeren Zimmers).
+    mit_plan: zuerst einen Plan wie ein Mensch machen (`planen`) und nur verbessern; die Zufallssuche läuft
+              zusätzlich und gewinnt nur, wenn sie nach den Regeln deutlich besser ist.
+    seed: None = fester Standard-Seed → gleiches Zimmer, gleiches Ergebnis.
     """
-    rng = random.Random(seed)
+    rng = random.Random(STANDARD_SEED if seed is None else seed)
     kandidaten: list[tuple[float, Layout, Ergebnis]] = []
     t_start, t_ende = 6.0, 0.03
 
     def kosten(lay: Layout, erg: Ergebnis) -> float:
-        return erg.kosten + (zusatzkosten(lay) if zusatzkosten else 0.0)
+        return gesamtkosten(erg) + (zusatzkosten(lay) if zusatzkosten else 0.0)
+
+    if mit_plan:
+        # Lauf 0: wie ein Innenarchitekt – Ankermöbel zuerst, jedes Stück an den besten Platz (kein Zufall),
+        # danach nur noch kleine Verbesserungen. Die Zufallsläufe dürfen das nur schlagen, wenn sie nach den
+        # Regeln wirklich besser sind.
+        geplant = planen(layout, gewichte, zusatzkosten)
+        e_p = bewerte(geplant, gewichte)
+        bestes, e_best, k_best = geplant, e_p, kosten(geplant, e_p)
+        for _ in range(iterationen // 2):
+            neu = _nachbar(bestes, rng, 0.1)
+            e_neu = bewerte(neu, gewichte)
+            k_neu = kosten(neu, e_neu)
+            if k_neu < k_best:
+                bestes, e_best, k_best = neu, e_neu, k_neu
+        if ausgabe:
+            print(f"  Plan (Ankermöbel zuerst): Score {e_best.score:5.1f} "
+                  f"({'machbar' if e_best.machbar else 'NICHT machbar'})")
+        kandidaten.append((k_best - PLAN_BONUS, bestes, e_best))
 
     for lauf in range(neustarts):
         aktuell = zufallslayout(layout, rng)
@@ -378,7 +558,7 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
       * Jede übrige Änderung bekommt als Grund die Regeln, die sie löst oder verbessert.
     Rückgabe: (neues Layout, Ergebnis, Liste der Änderungen, Ergebnis vorher)
     """
-    rng = random.Random(seed)
+    rng = random.Random(STANDARD_SEED if seed is None else seed)
     ist_pos = {m.name: (m.x, m.y, m.rot) for m in ist.moebel}
     e_ist = bewerte(ist, gewichte)
 

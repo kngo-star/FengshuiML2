@@ -89,6 +89,9 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
             f"Richtpreis gesamt ca. **CHF {e.summe():,.0f}**".replace(",", "’"))
     if e.weggelassen:
         kopf += f"\n\nAus Platzgründen weggelassen: {', '.join(e.weggelassen)}."
+    warum = [h for h in e.hinweise if " steht " in h and "wäre schlechter" in h]
+    if warum:
+        kopf += "\n\n**Warum so?**\n" + "\n".join(f"- {h}" for h in warum)
     downloads = [d["einkaufsliste.html"], d["uebersicht.png"], d["eingerichtet.jpg"], d["grundriss.png"],
                  d["einkaufsliste.json"]]
     return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads)
