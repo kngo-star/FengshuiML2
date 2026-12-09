@@ -37,6 +37,8 @@ from .katalog import (ELEMENT_NAME, STILE, Position, Produkt, bild_als_daten, ei
 from .modell import DECKENOBJEKTE, FLACH, VEKTOR_WAND, WANDOBJEKTE, Bewohner, Layout, Moebel
 from .optimierer import begruende, kinder_platzieren, optimiere
 
+BETTGROESSEN = ["bett-90", "bett-120", "bett-140", "bett-160", "bett-180"]
+MAX_BETT_KLEINER = 2      # höchstens zwei Größen schmaler (160 → 120), dann lieber Stücke weglassen
 WAND_STRAFE = 200.0       # Möbel steckt laut Foto in einer Wand/einem Pfosten: praktisch verboten
 
 RAUMTYPEN = ("schlafzimmer", "gaestezimmer", "kinderzimmer", "wohnzimmer", "esszimmer", "buero", "studio")
@@ -393,15 +395,19 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                 k += sichtbar_gewicht * (0.5 if m.ist_wandobjekt else 1.0) * max(0.0, 0.7 - sichtbar(m.rechteck))
         if blockiert is not None:
             for m in lay.moebel:
-                if m.fest or m.ist_deckenobjekt or m.ist_wandobjekt or m.typ in ("teppich", "tischleuchte"):
+                if m.fest or m.ist_deckenobjekt or m.typ in ("teppich", "tischleuchte"):
                     continue
-                k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe)
+                if m.ist_wandobjekt:            # Bild/Spiegel: hängt auf ca. 1,2–1,9 m – nicht über einen Pfosten
+                    k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe, hoehen=(1.2, 1.9))
+                else:
+                    k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe)
         return k
 
     # ---- platzieren; wenn es nicht passt, das unwichtigste Stück weglassen und noch einmal
     weggelassen: list[str] = []
     lay, erg = None, None
-    for runde in range(max_runden):
+    bett_kleiner = 0
+    for runde in range(max_runden + MAX_BETT_KLEINER):
         moebel = [m.kopie() for m in bestand]
         for w in wuensche:
             p = produkte[w.pid]
@@ -417,6 +423,19 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                              zusatzkosten=zusatz)[0]
         if erg.machbar:
             break
+        # Menschenverstand: Passt das Bett nicht (steht im Eingang, vor der Balkontür …), lieber ein schmaleres
+        # Bett als Nachttische, Teppich und Bild wegzulassen.
+        bett_probleme = [b for rg in erg.regeln if rg.kategorie == "hart" for b in erg.befunde[rg.id]
+                         if b.moebel and b.moebel.startswith("Bett")]
+        bett_w = next((w for w in wuensche if w.name == "Bett" and w.pid in BETTGROESSEN), None)
+        if bett_probleme and bett_w is not None and BETTGROESSEN.index(bett_w.pid) > 0 and \
+                bett_kleiner < MAX_BETT_KLEINER:
+            alt = bett_w.pid
+            bett_w.pid = BETTGROESSEN[BETTGROESSEN.index(alt) - 1]
+            bett_kleiner += 1
+            hinweise.append(f"Schmaleres Bett gewählt ({bett_w.pid.split('-')[1]} statt {alt.split('-')[1]} cm "
+                            f"Liegefläche) – sonst passt es nicht neben Tür und Fenster.")
+            continue
         kandidaten = [w for w in wuensche if produkte[w.pid].typ != "zubehoer" and w.prio > 1]
         if not kandidaten:
             hinweise.append("Der Raum ist sehr klein: Nicht alle praktischen Regeln (z. B. 60 cm Laufweg) "
@@ -567,7 +586,7 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
     if bewohner is not None:
         basis.bewohner = bewohner
     e = einrichten(basis, stil, budget, gewichte, sichtbar=v.sichtbar,
-                   blockiert=getattr(v, "steckt_in_wand", None), **optionen)
+                   blockiert=getattr(v, "blockiert", None), **optionen)
 
     r = zeichne_ins_foto(rgb, v, e.layout, e.aussehen, e.deko, nur=e.neu)
     pr, sz = r["projektion"], r["szene"]
@@ -645,21 +664,24 @@ def zimmer_einrichten(pfad: str, raumtyp: str = "schlafzimmer", stil: str = "nat
                       ausgabe_ordner: str = "ausgabe", bewohner: Optional[Bewohner] = None,
                       gewichte: Optional[dict] = None, kamera_in_ecke: bool = True, foto_von_tuer: bool = True,
                       bekannte_breite: Optional[float] = None, zeigen: bool = False, vermessung=None,
-                      tuer: str = "auto", **optionen) -> dict:
+                      tuer: str = "auto", tuer_lage: str = "nah", **optionen) -> dict:
     """Foto eines leeren Zimmers rein → eingerichtetes Foto + Grundriss + Einkaufsliste raus.
 
     foto_von_tuer=True: Wird im Foto keine Tür gefunden, nimmt das Programm an, dass du in der Tür standest.
     vermessung: schon vorhandenes Ergebnis von foto3d.zimmer_aus_foto (spart die Rechenzeit ein zweites Mal).
     tuer: Wo ist die Zimmertür? "auto" (aus dem Foto, sonst hinter der Kamera) | "hinten" (hinter der Kamera) |
-          "links" / "rechts" (Wand links/rechts vom Blick) | "gegenueber" (Wand, auf die die Kamera schaut).
+          "links" / "rechts" (Wand links/rechts vom Blick) | "gegenueber" (Wand, auf die die Kamera schaut) |
+          "frage" (in der Konsole nachfragen, wenn das Foto keine Tür sicher zeigt).
     """
     from .foto3d import kamera_aus_foto, zimmer_aus_foto
 
     v = vermessung
     if v is None:
         v, _, _ = zimmer_aus_foto(pfad, raumtyp, kamera_in_ecke=kamera_in_ecke, bekannte_breite=bekannte_breite)
+    if tuer == "frage":
+        tuer, tuer_lage = frage_tuer_konsole(v) if tuer_unsicher(v) else ("auto", tuer_lage)
     if tuer and tuer != "auto":
-        tuer_setzen(v, tuer)
+        tuer_setzen(v, tuer, tuer_lage)
     elif foto_von_tuer:
         tuer_hinter_kamera(v)
     _, rgb = kamera_aus_foto(pfad)
@@ -695,36 +717,170 @@ def _wand_in_richtung(v, richtung: tuple[float, float]) -> str:
     return max(WAND_NORMALE, key=lambda w: -(WAND_NORMALE[w][0] * richtung[0] + WAND_NORMALE[w][1] * richtung[1]))
 
 
-def tuer_setzen(v, wo: str) -> str:
+TUER_LAGEN = {"nah": "nah bei mir", "mitte": "in der Mitte der Wand", "fern": "am weiten Ende"}
+
+
+def tuer_setzen(v, wo: str, lage: str = "nah") -> str:
     """Zimmertür dorthin setzen, wo die Person sie angegeben hat (ersetzt eine aus dem Foto geschätzte Tür).
-    Die Tür kommt auf der Wand möglichst nahe an den Kamerastandort – dort steht man meist beim Fotografieren."""
+
+    wo:   Wand aus Sicht des Fotos – "hinten", "links", "rechts", "gegenueber".
+    lage: Wo an dieser Wand? "nah" (Ende nahe der Kamera; bei „hinten“: genau hinter dir), "mitte", "fern".
+    """
     from .modell import Oeffnung
     if wo not in TUER_ORTE:
         raise ValueError(f"Unbekannter Tür-Ort „{wo}“ – erlaubt: auto, {', '.join(TUER_ORTE)}")
-    bx, by = v.kamera_blick
-    richtung = {"hinten": (-bx, -by), "gegenueber": (bx, by), "links": (-by, bx), "rechts": (by, -bx)}[wo]
-    wand = _wand_in_richtung(v, richtung)
+    if lage not in TUER_LAGEN:
+        raise ValueError(f"Unbekannte Lage „{lage}“ – erlaubt: {', '.join(TUER_LAGEN)}")
+    wand = tuer_orte_waende(v)[wo]
     raum = v.layout.raum
+    gesehen = next((o for o in raum.oeffnungen if o.typ == "tuer" and o.wand == wand), None)
     raum.oeffnungen = [o for o in raum.oeffnungen if o.typ != "tuer"]      # Balkontüren bleiben
     L = raum.wandlaenge(wand)
-    if wo == "gegenueber":
+    if gesehen is not None:
+        # Das Foto hat an dieser Wand schon (einen Teil) einer Tür gesehen: diese Stelle nehmen. Ist sie am Bildrand
+        # abgeschnitten, auf Normalbreite in die Richtung verlängern, die das Foto nicht mehr zeigt.
+        von, bis = gesehen.von, gesehen.bis
+        if bis - von < TUER_BREITE:
+            fehlt = TUER_BREITE - (bis - von)
+            if _im_bild(v, wand, bis + 0.2) and not _im_bild(v, wand, von - 0.2):
+                von -= fehlt
+            elif _im_bild(v, wand, von - 0.2) and not _im_bild(v, wand, bis + 0.2):
+                bis += fehlt
+            else:
+                von, bis = von - fehlt / 2, bis + fehlt / 2
+        von, bis = max(0.0, von), min(L, bis)
+        raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), round(bis - von, 2)))
+        v.hinweise.append(f"Zimmertür laut deiner Angabe {TUER_ORTE[wo]} – Stelle aus dem Foto (Wand „{wand}“).")
+        return wand
+    kamera_entlang = v.kamera_pos[0] if wand in ("unten", "oben") else v.kamera_pos[1]
+    nahes_ende = 0.0 if kamera_entlang < L / 2 else L
+    if lage == "mitte":
         pos = L / 2
+    elif lage == "nah":
+        pos = kamera_entlang if wo == "hinten" else abs(nahes_ende - 0.6)
     else:
-        pos = v.kamera_pos[0] if wand in ("unten", "oben") else v.kamera_pos[1]
+        pos = abs((L - nahes_ende) - 0.6)
+    # Die Lage ist nur grob angegeben (nah / Mitte / fern): Menschenverstand – lieber etwas mehr Platz frei lassen.
+    # Die Tür wird darum breiter eingetragen als eine echte Tür (Unsicherheit auf beiden Seiten).
+    b = TUER_BREITE + 2 * TUER_UNSICHER
     belegt = [(o.von, o.bis) for o in raum.oeffnungen if o.wand == wand]
-    von = min(max(pos - 0.45, 0.05), max(0.05, L - 0.95))
-    for a, b in belegt:                       # nicht in ein Fenster / eine Balkontür hinein
-        if von < b and von + 0.9 > a:
-            von = b + 0.05 if b + 0.95 <= L else max(0.05, a - 0.95)
-    raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), 0.9))
-    v.hinweise.append(f"Zimmertür laut deiner Angabe {TUER_ORTE[wo]} (Wand „{wand}“).")
+    von = min(max(pos - b / 2, 0.0), max(0.0, L - b))
+    for a, e in belegt:                       # nicht in ein Fenster / eine Balkontür hinein
+        if von < e and von + b > a:
+            von = e + 0.05 if e + 0.05 + b <= L else max(0.0, a - 0.05 - b)
+    raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), round(min(b, L - von), 2)))
+    v.hinweise.append(f"Zimmertür laut deiner Angabe {TUER_ORTE[wo]}, {TUER_LAGEN[lage]} (Wand „{wand}“) – "
+                      f"genaue Stelle unbekannt, darum ist rund um die Tür etwas mehr Platz frei gelassen.")
     return wand
+
+
+TUER_BREITE = 0.9         # m – normale Zimmertür
+TUER_UNSICHER = 0.25      # m – so viel Spielraum je Seite, wenn die Tür-Lage nur grob angegeben ist
+
+
+def _im_bild(v, wand: str, s: float, h: float = 1.0) -> bool:
+    """Liegt die Stelle `s` (m entlang der Wand) in Höhe h im Bildausschnitt des Fotos?"""
+    raum = v.layout.raum
+    x, y = {"unten": (s, 0.0), "oben": (s, raum.tiefe), "links": (0.0, s), "rechts": (raum.breite, s)}[wand]
+    try:
+        u, w, z = v.raum_zu_pixel(x, y, h)
+    except Exception:
+        return False
+    k = v.kamera
+    return z > 0 and 0 <= u < k.breite and 0 <= w < k.hoehe
+
+
+# ---------------------------------------------------------------------- Tür nachfragen
+TUER_SICHER = 0.35        # ab dieser Erkennungssicherheit wird nicht nachgefragt
+
+
+def tuer_unsicher(v) -> bool:
+    """Soll nach der Zimmertür gefragt werden? Ja, wenn das Foto keine Tür sicher zeigt – dann ist die
+    Tür-Position nur geraten, und ein Bett vor der Tür ist der häufigste grobe Fehler."""
+    raum = v.layout.raum
+    if not any(o.typ == "tuer" for o in raum.oeffnungen):
+        return True
+    tueren = [e for e in getattr(v, "erkennungen", []) if e.typ == "tuer"]
+    if not tueren:
+        return True
+    e = max(tueren, key=lambda t: t.conf)
+    W = getattr(getattr(v, "kamera", None), "breite", None)
+    am_rand = W is not None and (e.box[0] < 3 or e.box[2] > W - 3)      # nur angeschnitten im Bild
+    return e.conf < TUER_SICHER or am_rand
+
+
+def tuer_frage_text(v) -> str:
+    """Kurze Frage an die Person – mit dem, was das Foto schon vermuten lässt."""
+    raum = v.layout.raum
+    t = next((o for o in raum.oeffnungen if o.typ == "tuer"), None)
+    if t is None:
+        vermutung = "Im Foto habe ich keine Tür gefunden."
+    else:
+        ort = next((o for o, w in tuer_orte_waende(v).items() if w == t.wand), t.wand)
+        vermutung = f"Im Foto sieht es nach einer Tür **{TUER_ORTE.get(ort, ort)}** aus – aber nicht sicher."
+    return ("### 📍 Wo ist die Zimmertür?\n" + vermutung + " Die Tür bestimmt, wo das Bett hin darf. "
+            "Bitte bei **„Wo ist die Zimmertür?“** auswählen und nochmal auf **Zimmer einrichten** klicken. "
+            "(„schätzen lassen“ nimmt die Vermutung.)")
+
+
+def tuer_orte_waende(v) -> dict[str, str]:
+    """Ort aus Sicht des Fotos ("links", "hinten" …) → Wand im Grundriss ("unten" …)."""
+    bx, by = v.kamera_blick
+    richtungen = {"hinten": (-bx, -by), "gegenueber": (bx, by), "links": (-by, bx), "rechts": (by, -bx)}
+    return {o: _wand_in_richtung(v, r) for o, r in richtungen.items()}
+
+
+def zeichne_tuer_frage(v, datei: str) -> str:
+    """Kleiner Grundriss zum Antworten: Jede Wand ist so beschriftet, wie man sie im Foto sieht."""
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+    raum = v.layout.raum
+    fig, ax = plt.subplots(figsize=(5.2, 5.2 * raum.tiefe / max(raum.breite, 0.1) + 0.4))
+    ax.add_patch(Rectangle((0, 0), raum.breite, raum.tiefe, fill=False, lw=3, ec="#222"))
+    mitte = {"unten": (raum.breite / 2, -0.25), "oben": (raum.breite / 2, raum.tiefe + 0.25),
+             "links": (-0.25, raum.tiefe / 2), "rechts": (raum.breite + 0.25, raum.tiefe / 2)}
+    for ort, wand in tuer_orte_waende(v).items():
+        x, y = mitte[wand]
+        ax.text(x, y, TUER_ORTE[ort], ha="center", va="center", fontsize=10, fontweight="bold", color="#1b7f5b",
+                rotation=90 if wand in ("links", "rechts") else 0)
+    for o in raum.oeffnungen:
+        (x1, y1), (x2, y2) = o.endpunkte(raum)
+        farbe = "#7b2cbf" if o.typ == "balkontuer" else "#0096c7" if o.ist_fenster else "#d62828"
+        ax.plot([x1, x2], [y1, y2], color=farbe, lw=7, ls="--" if o.typ == "tuer" else "-")
+    kx, ky = v.kamera_pos
+    ax.annotate("", xy=(kx + v.kamera_blick[0] * 0.8, ky + v.kamera_blick[1] * 0.8), xytext=(kx, ky),
+                arrowprops=dict(arrowstyle="->", color="#e63946", lw=2))
+    ax.plot(kx, ky, marker="o", color="#e63946", ms=9)
+    ax.text(kx, ky - 0.22, "du (Foto)", color="#e63946", ha="center", fontsize=8)
+    ax.set_xlim(-0.6, raum.breite + 0.6)
+    ax.set_ylim(-0.6, raum.tiefe + 0.6)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title("Wo ist die Zimmertür?  (rot gestrichelt = Vermutung)", fontsize=10)
+    fig.tight_layout()
+    fig.savefig(datei, dpi=120)
+    plt.close(fig)
+    return datei
+
+
+def frage_tuer_konsole(v) -> tuple[str, str]:
+    """Fragt in der Konsole nach der Tür (für zimmer_einrichten.py). Enter = schätzen lassen."""
+    print(tuer_frage_text(v).replace("### ", "").replace("**", ""))
+    wahl = {"1": "hinten", "2": "links", "3": "rechts", "4": "gegenueber", "": "auto"}
+    antwort = input("  1 = hinter mir, 2 = links im Bild, 3 = rechts im Bild, 4 = gegenüber, Enter = schätzen: ")
+    wo = wahl.get(antwort.strip(), "auto")
+    if wo == "auto":
+        return "auto", "nah"
+    lagen = {"1": "nah", "2": "mitte", "3": "fern", "": "nah"}
+    antwort = input("  Wo an dieser Wand?  1 = nah bei mir, 2 = Mitte, 3 = weites Ende  [1]: ")
+    return wo, lagen.get(antwort.strip(), "nah")
 
 
 # ====================================================================== Grafiken
 def zeichne_grundriss(e: Einrichtung, datei: Optional[str] = None, v=None, ax=None):
     """Grundriss mit den Nummern der Einkaufsliste (und dem Kamerastandort, falls ein Foto vorliegt)."""
     import matplotlib.pyplot as plt
+    import numpy as np
     from .visualisierung import zeichne
 
     raum = e.layout.raum
@@ -744,6 +900,15 @@ def zeichne_grundriss(e: Einrichtung, datei: Optional[str] = None, v=None, ax=No
         ax.annotate("", xy=(kx + v.kamera_blick[0] * 0.5, ky + v.kamera_blick[1] * 0.5), xytext=(kx, ky),
                     arrowprops=dict(arrowstyle="->", color="#e63946", lw=1.6), zorder=9)
         ax.text(kx, ky - 0.17, "Kamera", color="#e63946", fontsize=7, ha="center")
+        if hasattr(v, "hindernis_raster"):           # Pfosten / Vorsprünge aus dem Foto
+            from matplotlib.patches import Rectangle
+            g = v.hindernis_raster()
+            for i, j in zip(*np.nonzero(g)) if g.any() else ():
+                ax.add_patch(Rectangle((i * 0.1, j * 0.1), 0.1, 0.1, fc="#555", ec="none", alpha=0.55, zorder=8))
+            if g.any():
+                i, j = np.argwhere(g).mean(0)
+                ax.text(i * 0.1 + 0.05, j * 0.1 - 0.12, "Hindernis (Foto)", fontsize=6, ha="center", color="#333",
+                        zorder=9)
     if eigene:
         fig.tight_layout()
         if datei:

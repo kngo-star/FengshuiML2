@@ -342,3 +342,23 @@ def test_eingang_bleibt_frei_und_balkontuer_erreichbar():
                    ausgabe=False)
     erg = bewerte(e.layout)
     assert erg.strafen["H14"] == 0.0 and erg.strafen["H04"] == 0.0, erg.befunde["H14"] + erg.befunde["H04"]
+
+
+def test_pfosten_im_foto_verdeckt_moebel_dahinter():
+    """Ein Pfosten, der laut Tiefenkarte vor dem Schrank steht, wird nicht übermalt."""
+    import numpy as np
+    from fengshui.demo_zimmer import demo_vermessung
+    from fengshui.modell import Layout, Moebel
+    from fengshui.render3d import zeichne_ins_foto
+    rgb, v, raum = demo_vermessung()
+    schrank = Moebel("schrank", 1.5, 0.6, 2.0, name="Schrank")
+    schrank.x, schrank.y, schrank.rot = 1.2, raum.tiefe - 0.3, 180
+    lay = Layout(raum, [schrank], v.layout.bewohner)
+    ohne = zeichne_ins_foto(rgb, v, lay)["maske"]
+    v.tiefe = v.tiefe.copy()
+    H, W = v.tiefe.shape
+    v.tiefe[:, : W // 4] = 0.8                       # Pfosten im linken Bildviertel, 0,8 m vor der Kamera
+    mit = zeichne_ins_foto(rgb, v, lay)["maske"]
+    h, w = mit.shape[:2]
+    assert ohne[:, : w // 4].sum() > 0, "Testaufbau: Schrank muss links im Bild sein"
+    assert mit[:, : w // 4 - 2].sum() < 0.05 * ohne[:, : w // 4].sum()
