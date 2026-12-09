@@ -38,18 +38,22 @@ def _wandpunkt(raum: Raum, o: Oeffnung, s: float, h: float) -> tuple[float, floa
 
 def leeres_zimmer(raum: Raum | None = None, bild_breite: int = 1200, bild_hoehe: int = 900,
                   kamera=(0.35, 0.35, 1.45), blickwinkel_grad: float = 82.0, rauschen: float = 0.004,
-                  seed: int = 0) -> tuple[np.ndarray, np.ndarray, Kamera, list[Erkennung], Raum]:
+                  seed: int = 0, ziel=None, hindernisse=(), tuer_erkennen: bool = True
+                  ) -> tuple[np.ndarray, np.ndarray, Kamera, list[Erkennung], Raum]:
     """Gibt (Bild, Tiefenkarte in Metern, Kamera, Erkennungen für Tür/Fenster, Raum) zurück.
 
     Die Kamera steht in der Ecke links unten und schaut diagonal in die gegenüberliegende Ecke –
     genau so, wie man ein Zimmer am besten fotografiert.
+    ziel:        Punkt (x, y, h), auf den die Kamera schaut (Standard: gegenüberliegende Ecke).
+    hindernisse: feste Quader (x1, y1, x2, y2, hoehe) im Raum – Pfosten, Wandvorsprung, Kamin … (für Tests).
+    tuer_erkennen: False = die Tür ist im Bild, wird aber (wie oft bei echten Fotos) nicht erkannt.
     """
     raum = raum or demo_raum()
     W, H = bild_breite, bild_hoehe
     f = (W / 2) / math.tan(math.radians(blickwinkel_grad) / 2)
     kam = Kamera(f, f, W / 2, H / 2, W, H)
     C = np.array(kamera, float)
-    ziel = np.array([raum.breite * 0.82, raum.tiefe * 0.9, 0.95])
+    ziel = np.array(ziel if ziel is not None else [raum.breite * 0.82, raum.tiefe * 0.9, 0.95], float)
     F = ziel - C
     F /= np.linalg.norm(F)
     R = np.cross(F, [0, 0, 1.0])
@@ -69,6 +73,16 @@ def leeres_zimmer(raum: Raum | None = None, bild_breite: int = 1200, bild_hoehe:
         ok = (t > 1e-6) & (t < tiefe)
         tiefe = np.where(ok, t, tiefe)
         flaeche = np.where(ok, kennung, flaeche)
+    for k, (x1, y1, x2, y2, hh) in enumerate(hindernisse):        # Quader: Strahl-Schnitt (Slab-Verfahren)
+        lo, hi = np.array([x1, y1, 0.0]), np.array([x2, y2, hh])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t1 = (lo - C) / strahl
+            t2 = (hi - C) / strahl
+        t_ein = np.nanmax(np.minimum(t1, t2), axis=-1)
+        t_aus = np.nanmin(np.maximum(t1, t2), axis=-1)
+        ok = (t_ein <= t_aus) & (t_ein > 1e-6) & (t_ein < tiefe)
+        tiefe = np.where(ok, t_ein, tiefe)
+        flaeche = np.where(ok, 10 + k, flaeche)
     P = C + strahl * tiefe[..., None]
 
     # ---- Farben: Parkett, helle Wände mit leichtem Verlauf, weiße Decke
@@ -79,6 +93,7 @@ def leeres_zimmer(raum: Raum | None = None, bild_breite: int = 1200, bild_hoehe:
     wandfarbe = {3: (228, 224, 216), 4: (236, 232, 224), 5: (221, 217, 209), 6: (231, 227, 219)}
     bild[flaeche == 1] = boden[flaeche == 1]
     bild[flaeche == 2] = (244, 243, 240)
+    bild[flaeche >= 10] = (240, 238, 233)                         # Pfosten / Vorsprung: weiß wie ein Türrahmen
     for k, farbe in wandfarbe.items():
         bild[flaeche == k] = farbe
     bild *= (1.0 - 0.10 * np.clip(tiefe / 7.0, 0, 1))[..., None]            # hinten etwas dunkler
@@ -120,6 +135,8 @@ def leeres_zimmer(raum: Raum | None = None, bild_breite: int = 1200, bild_hoehe:
             if z > 0.05:
                 poly.append([float(kam.fx * (d @ R) / z + kam.cx), float(kam.fy * (d @ D) / z + kam.cy)])
         typ = "tuer" if o.typ == "tuer" else "fenster"
+        if typ == "tuer" and not tuer_erkennen:
+            continue
         erk.append(Erkennung(typ, "door" if typ == "tuer" else "window", 0.9, box, poly if len(poly) == 4 else None))
 
     bild += rng.normal(0, 1.5, bild.shape)
@@ -127,8 +144,9 @@ def leeres_zimmer(raum: Raum | None = None, bild_breite: int = 1200, bild_hoehe:
     return np.clip(bild, 0, 255).astype(np.uint8), tiefe_mess.astype(np.float32), kam, erk, raum
 
 
-def demo_vermessung(raumtyp: str = "schlafzimmer", **kw) -> tuple[np.ndarray, Vermessung, Raum]:
+def demo_vermessung(raumtyp: str = "schlafzimmer", raum: Raum | None = None,
+                    **kw) -> tuple[np.ndarray, Vermessung, Raum]:
     """Leeres Demo-Zimmer bauen und wie ein Foto vermessen. Rückgabe: (Bild, Vermessung, wahrer Raum)."""
-    rgb, tiefe, kam, erk, raum = leeres_zimmer(demo_raum(raumtyp), **kw)
+    rgb, tiefe, kam, erk, raum = leeres_zimmer(raum or demo_raum(raumtyp), **kw)
     v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke=True)
     return rgb, v, raum

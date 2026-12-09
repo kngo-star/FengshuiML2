@@ -26,7 +26,8 @@ os.chdir(HIER)                                   # damit produkte.json, affiliat
 AUSGANG = os.path.join(HIER, "ausgabe", "app")
 TEILEN = False                                   # True = öffentlicher Link für Freunde/Lehrperson (72 h)
 
-from fengshui.einrichten import RAUMTYPEN, richte_foto_ein, zimmer_einrichten  # noqa: E402
+from fengshui.einrichten import (RAUMTYPEN, richte_foto_ein, tuer_frage_text, tuer_unsicher,  # noqa: E402
+                                 zeichne_tuer_frage, zimmer_einrichten)
 from fengshui.ml import Personalisierung  # noqa: E402
 from fengshui.modell import Bewohner  # noqa: E402
 
@@ -37,7 +38,9 @@ RAUM_AUSWAHL = [(RAUM_NAMEN[r], r) for r in RAUMTYPEN]
 STIL_AUSWAHL = [("Natur – Eiche, Beige", "natur"), ("Hell – Birke, Hellgrau", "hell"),
                 ("Dunkel – Nussbaum, Anthrazit", "dunkel")]
 BUDGET_AUSWAHL = [("günstig", "guenstig"), ("mittel", "mittel"), ("gehoben", "gehoben")]
-TUER_AUSWAHL = [("automatisch (aus dem Foto, sonst hinter mir)", "auto"), ("hinter mir – ich stand in der Tür", "hinten"),
+TUER_LAGE_AUSWAHL = [("nah bei mir", "nah"), ("Mitte", "mitte"), ("weites Ende", "fern")]
+TUER_AUSWAHL = [("noch nicht angegeben – bei Unsicherheit nachfragen", "frage"),
+                ("schätzen lassen (aus dem Foto, sonst hinter mir)", "auto"), ("hinter mir – ich stand in der Tür", "hinten"),
                 ("links im Bild", "links"), ("rechts im Bild", "rechts"), ("gegenüber, an der Wand im Bild", "gegenueber")]
 
 
@@ -56,7 +59,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
-def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", demo=False,
+def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", tuer_lage="nah", demo=False,
                   fortschritt=gr.Progress()):
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
@@ -73,9 +76,18 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
                                 ausgabe=False)
         else:
             fortschritt(0.05, desc="Vermesse das Zimmer (beim ersten Mal werden die KI-Modelle geladen) …")
+            v = _vermessung(foto, raumtyp, breite)
+            tuer = tuer or "frage"
+            if tuer == "frage":
+                if tuer_unsicher(v):          # Foto zeigt keine Tür sicher → erst fragen, dann einrichten
+                    bild = zeichne_tuer_frage(v, os.path.join(ordner, "wo_ist_die_tuer.png"))
+                    return (foto, None, bild, tuer_frage_text(v), "", [],
+                            gr.update(value="frage", elem_classes=["frage"]))
+                tuer = "auto"
+            fortschritt(0.3, desc="Wähle und stelle die Möbel nach der Regelbasis …")
             r = zimmer_einrichten(foto, raumtyp, stil, budget, ausgabe_ordner=ordner, bewohner=bewohner,
                                   gewichte=gewichte, bekannte_breite=breite or None, ausgabe=False,
-                                  tuer=tuer or "auto")
+                                  tuer=tuer, tuer_lage=tuer_lage or "nah", vermessung=v)
     except gr.Error:
         raise
     except Exception as fehler:
@@ -94,11 +106,28 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
         kopf += "\n\n**Warum so?**\n" + "\n".join(f"- {h}" for h in warum)
     downloads = [d["einkaufsliste.html"], d["uebersicht.png"], d["eingerichtet.jpg"], d["grundriss.png"],
                  d["einkaufsliste.json"]]
-    return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads)
+    return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads,
+            gr.update(elem_classes=[]))
+
+
+_VERMESSUNGEN: dict = {}     # Foto → Vermessung: Nach der Tür-Frage nicht alles neu rechnen (spart ~1 Minute)
+
+
+def _vermessung(foto: str, raumtyp: str, breite):
+    """Vermessung aus dem Zwischenspeicher – jede Einrichtung bekommt eine eigene Kopie (Tür setzen ändert sie)."""
+    import copy
+    from fengshui.foto3d import zimmer_aus_foto
+    schluessel = (foto, os.path.getmtime(foto), raumtyp, breite or None)
+    if schluessel not in _VERMESSUNGEN:
+        if len(_VERMESSUNGEN) >= 3:
+            _VERMESSUNGEN.pop(next(iter(_VERMESSUNGEN)))
+        _VERMESSUNGEN[schluessel], _, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True,
+                                                         bekannte_breite=breite or None)
+    return copy.deepcopy(_VERMESSUNGEN[schluessel])
 
 
 def demo_ui(raumtyp, stil, budget, paar, pflanzen, fortschritt=gr.Progress()):
-    return einrichten_ui(None, raumtyp, stil, budget, paar, pflanzen, None, demo=True,
+    return einrichten_ui(None, raumtyp, stil, budget, paar, pflanzen, None, "auto", "nah", demo=True,
                          fortschritt=fortschritt)
 
 
@@ -127,6 +156,7 @@ def verbessern_ui(foto, raumtyp, paar, breite, fortschritt=gr.Progress()):
 # ====================================================================== Seite
 CSS = """
 .gradio-container {max-width: 1250px !important; margin: 0 auto;}
+#tuer.frage {outline: 3px solid #e9a23b; border-radius: 10px; box-shadow: 0 0 0 6px rgba(233,162,59,.18);}
 #kopf h1 {margin-bottom: 0;}
 #kopf p {opacity: .8;}
 .fsl {border-radius: 14px; overflow: hidden;}
@@ -153,13 +183,14 @@ def seite() -> gr.Blocks:
                     raum = gr.Dropdown(RAUM_AUSWAHL, value="schlafzimmer", label="Was soll es werden?")
                     stil = gr.Radio(STIL_AUSWAHL, value="natur", label="Stil")
                     budget = gr.Radio(BUDGET_AUSWAHL, value="mittel", label="Budget")
+                    tuer = gr.Dropdown(TUER_AUSWAHL, value="frage", label="Wo ist die Zimmertür? (aus Sicht des "
+                                       "Fotos – damit das Bett nicht vor der Tür steht)", elem_id="tuer")
+                    tuer_lage = gr.Radio(TUER_LAGE_AUSWAHL, value="nah", label="Wo an dieser Wand?")
                     with gr.Accordion("Mehr Einstellungen", open=False):
                         paar = gr.Checkbox(label="Zwei Personen im Bett (breiteres Bett)")
                         pflanzen = gr.Checkbox(label="Pflanzen im Schlafzimmer geben mir Ruhe")
                         breite = gr.Number(label="Raumbreite in m, falls bekannt (0 = unbekannt) – macht die Maße genauer",
                                            value=0, minimum=0, maximum=12)
-                        tuer = gr.Dropdown(TUER_AUSWAHL, value="auto", label="Wo ist die Zimmertür? "
-                                           "(wichtig, damit das Bett nicht vor der Tür steht)")
                     los = gr.Button("✨ Zimmer einrichten", variant="primary", elem_id="knopf-los")
                     demo = gr.Button("Kein Foto? Demo-Zimmer ausprobieren")
                     gr.Markdown("**Tipp fürs Foto:** aus einer Ecke diagonal fotografieren, Weitwinkel 0,5×, "
@@ -174,8 +205,8 @@ def seite() -> gr.Blocks:
             liste = gr.HTML()
             dateien = gr.File(label="Herunterladen (die HTML-Datei kann man auch verschicken)",
                               file_count="multiple")
-            aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien]
-            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer], aus)
+            aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, tuer]
+            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer, tuer_lage], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):

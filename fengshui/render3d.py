@@ -594,6 +594,10 @@ def rastern(sz: Szene, pr: Projektion, raum, helligkeit: float = 1.0, stich=(1.0
     return farbe, tiefe, art
 
 
+VERDECKEN_ABSTAND = 0.25   # m – so viel näher muss die Foto-Wand sein, damit sie ein Möbel verdeckt
+VERDECKEN_RELATIV = 0.10   # + 10 % der Entfernung (Tiefenschätzung ist weiter weg ungenauer)
+
+
 def zeichne_ins_foto(rgb: np.ndarray, v, layout: Layout, aussehen: Optional[dict] = None,
                      deko: Optional[list] = None, nur: Optional[set] = None, max_seite: int = 1600,
                      ueberabtastung: int = 2) -> dict:
@@ -633,6 +637,16 @@ def zeichne_ins_foto(rgb: np.ndarray, v, layout: Layout, aussehen: Optional[dict
             verdeckt = tiefe > sperre + 0.1
             tiefe[verdeckt] = np.inf
             art[verdeckt] = 0
+
+    # Wände, Pfosten, Türrahmen aus dem Foto: Was laut Tiefenkarte deutlich NÄHER an der Kamera ist als das Möbel,
+    # steht davor und verdeckt es (sonst „klebt“ ein Schrank hinter einem Pfosten über dem Pfosten).
+    if getattr(v, "tiefe", None) is not None:
+        yy = np.clip((np.arange(H * ss) / (s * ss)).astype(int), 0, H0 - 1)
+        xx = np.clip((np.arange(W * ss) / (s * ss)).astype(int), 0, W0 - 1)
+        foto_tiefe = v.tiefe[yy][:, xx]
+        davor = np.isfinite(tiefe) & (foto_tiefe < tiefe * (1 - VERDECKEN_RELATIV) - VERDECKEN_ABSTAND)
+        tiefe[davor] = np.inf
+        art[davor] = 0
 
     # von der Überabtastung auf Bildgröße mitteln (glatte Kanten)
     da = (art > 0).astype(np.float32)
