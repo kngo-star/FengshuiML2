@@ -38,6 +38,8 @@ PAAR = False                      # zwei Personen im Bett? → breiteres Bett
 PFLANZEN_SIND_FREUNDE = False     # Buch: im Schlafzimmer nur Pflanzen, wenn sie dir Ruhe geben
 MIT_TV = True                     # Wohnzimmer: Lowboard für den Fernseher einplanen?
 BEKANNTE_BREITE = None            # optional: gemessene Raumbreite in m (macht die Maße genauer)
+TUER = "frage"                    # frage (nachfragen, wenn das Foto keine Tür sicher zeigt) | auto | hinten | links |
+                                  # rechts | gegenueber – wo ist die Zimmertür, aus Sicht des Fotos?
 KI_BILD = False                   # experimentell: fotorealistischeres Bild mit generativer KI (braucht GPU)
 
 
@@ -60,6 +62,8 @@ def main():
     ap.add_argument("--stil", default=STIL, choices=list(STILE))
     ap.add_argument("--budget", default=BUDGET, choices=list(BUDGETS))
     ap.add_argument("--breite", type=float, default=BEKANNTE_BREITE, help="bekannte Raumbreite in m")
+    ap.add_argument("--tuer", default=TUER, choices=["frage", "auto", "hinten", "links", "rechts", "gegenueber"],
+                    help="Wo ist die Zimmertür (aus Sicht des Fotos)?")
     ap.add_argument("--demo", action="store_true", help="nachgebautes leeres Zimmer statt Foto")
     ap.add_argument("--nicht-oeffnen", action="store_true")
     a = ap.parse_args()
@@ -78,7 +82,7 @@ def main():
     else:
         print(f"Vermesse {a.foto} … (beim ersten Mal werden die KI-Modelle geladen, ~450 MB)")
         r = zimmer_einrichten(a.foto, a.raum, a.stil, a.budget, bewohner=bewohner, gewichte=gewichte,
-                              bekannte_breite=a.breite, mit_tv=MIT_TV, realistisch=KI_BILD)
+                              bekannte_breite=a.breite, mit_tv=MIT_TV, realistisch=KI_BILD, tuer=a.tuer)
 
     e = r["einrichtung"]
     print()

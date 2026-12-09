@@ -45,6 +45,10 @@ BODENMOEBEL = {"bett", "nachttisch", "schreibtisch", "sofa", "sessel", "couchtis
                "kommode", "regal", "pflanze", "kaktus", "tv", "aquarium", "stuhl"}
 NICHT_ALS_MOEBEL = {"stuhl"}       # Stühle gehören zum Tisch, nicht in die Möbelliste
 STANDARD_TUER_HOEHE = 2.0
+KANTE_RELATIV = 0.04              # Tiefensprung je Rasterschritt, ab dem ein Pixel als Kante gilt
+HINDERNIS_WANDABSTAND = 0.25      # m – Wandpunkte weiter innen als das gehören zu einem Hindernis
+HINDERNIS_MIN_PUNKTE = 3          # so viele Punkte je 10-cm-Zelle (Rauschen der Tiefenschätzung ignorieren)
+MIN_SICHTBAR = 4                   # so viele Prüfpunkte eines Möbels müssen im Bild liegen (steckt_in_wand)
 STANDARD_KAMERAHOEHE = 1.4         # Handy auf Brusthöhe
 KAMERAHOEHE_PLAUSIBEL = (0.9, 2.0)
 
@@ -183,6 +187,21 @@ def rueckprojektion(tiefe: np.ndarray, kam: Kamera, schritt: int = 4):
     return np.stack([x, y, z], -1).reshape(-1, 3), v.reshape(-1), u.reshape(-1)
 
 
+def tiefen_kante(tiefe: np.ndarray, vv: np.ndarray, uu: np.ndarray, schritt: int,
+                 schwelle: float = KANTE_RELATIV) -> np.ndarray:
+    """True für Stichproben-Pixel an einer Tiefenkante (Nachbar 1–2 Raster weiter mehr als `schwelle`
+    relativ näher oder weiter weg)."""
+    H, W = tiefe.shape
+    z = tiefe[vv, uu]
+    kante = np.zeros(len(vv), bool)
+    for dv, du in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        for k in (1, 2):
+            a = np.clip(vv + dv * k * schritt, 0, H - 1)
+            b = np.clip(uu + du * k * schritt, 0, W - 1)
+            kante |= np.abs(tiefe[a, b] - z) > schwelle * k * z
+    return kante
+
+
 def boden_ransac(punkte: np.ndarray, iterationen: int = 400, toleranz: float = 0.04,
                  max_neigung_grad: float = 40, rng=None):
     """Größte fast-waagerechte Ebene. Rückgabe (n, d) mit n·X + d = Höhe über Boden (n zeigt nach oben)."""
@@ -290,6 +309,7 @@ class Vermessung:
     masken: list = field(default_factory=list)
     quelle: dict = field(default_factory=dict) # Möbelname -> Index in erkennungen/masken
     tiefe: Optional[np.ndarray] = None
+    hindernispunkte: Optional[np.ndarray] = None  # Wandpunkte ohne Tiefenkanten (für hindernis_raster)
 
     def sichtbar(self, rechteck: tuple[float, float, float, float], zelle: float = 0.1) -> float:
         """Anteil (0..1) einer Grundfläche, den das Foto tatsächlich gezeigt hat.
@@ -320,7 +340,7 @@ class Vermessung:
         return float(a.mean()) if a.size else 0.0
 
     def steckt_in_wand(self, rechteck: tuple[float, float, float, float], hoehe: float = 1.0,
-                       toleranz: float = 0.3) -> float:
+                       toleranz: float = 0.3, hoehen: Optional[tuple[float, float]] = None) -> float:
         """Anteil (0..1) eines Möbels, der laut Foto IN einer Wand / einem Türrahmen stecken würde.
 
         Menschenverstand aus dem Foto: Wo das Foto an einer Stelle etwas Festes zeigt (Wand, Pfosten, Rahmen),
@@ -332,7 +352,7 @@ class Vermessung:
         x1, y1, x2, y2 = rechteck
         xs = np.linspace(x1 + 0.05, x2 - 0.05, 5) if x2 - x1 > 0.1 else np.array([(x1 + x2) / 2])
         ys = np.linspace(y1 + 0.05, y2 - 0.05, 5) if y2 - y1 > 0.1 else np.array([(y1 + y2) / 2])
-        hs = np.array([0.3, max(0.35, min(hoehe, 1.8) - 0.1)])
+        hs = np.array(hoehen if hoehen else [0.3, max(0.35, min(hoehe, 1.8) - 0.1)])   # hoehen: z. B. Wandbild
         X, Y, Hh = np.meshgrid(xs, ys, hs, indexing="ij")
         g = self.geometrie
         r = np.stack([X.ravel() + g["links"], Y.ravel() + g["unten"]], -1) @ g["rot"].T
@@ -344,11 +364,66 @@ class Vermessung:
         u = np.where(vorn, k.fx * P[:, 0] / np.maximum(z, 1e-3) + k.cx, -1)
         v = np.where(vorn, k.fy * P[:, 1] / np.maximum(z, 1e-3) + k.cy, -1)
         im_bild = vorn & (u >= 0) & (u < W) & (v >= 0) & (v < H)
-        if not im_bild.any():
-            return 0.0
+        if im_bild.sum() < MIN_SICHTBAR:
+            return 0.0                       # (fast) nicht im Bild: das Foto sagt dazu nichts
         foto_z = self.tiefe[v[im_bild].astype(int), u[im_bild].astype(int)]
         dahinter = foto_z < z[im_bild] - toleranz
-        return float(dahinter.sum()) / len(z)
+        # Anteil der SICHTBAREN Punkte: Ein Schrank, der nur mit einer Kante ins Bild ragt und genau dort hinter
+        # einer Wand steckt, steckt in Wirklichkeit in der Wand.
+        return float(dahinter.sum()) / float(im_bild.sum())
+
+    def hindernis_raster(self, zelle: float = 0.1) -> np.ndarray:
+        """Feste Hindernisse IM Raum, die das Foto zeigt, die aber keine erkannten Möbel sind: Pfosten,
+        Wandvorsprünge, Kamin, eingebaute Schränke, Heizkörper … Die Vermessung macht aus dem Zimmer ein Rechteck;
+        Wandpunkte (0,4–2 m hoch), die deutlich INNERHALB dieses Rechtecks liegen, gehören zu solchen Hindernissen.
+        Rückgabe: Raster [x, y] mit True = belegt (Zelle `zelle` m)."""
+        if getattr(self, "_hindernis", None) is not None and self._hindernis[0] == zelle:
+            return self._hindernis[1]
+        raum = self.layout.raum
+        nx, ny = int(np.ceil(raum.breite / zelle)), int(np.ceil(raum.tiefe / zelle))
+        g = np.zeros((nx, ny), bool)
+        pts = getattr(self, "hindernispunkte", None)
+        if pts is None:
+            pts = np.zeros((0, 2))
+        if len(pts):
+            innen = ((pts[:, 0] > HINDERNIS_WANDABSTAND) & (pts[:, 0] < raum.breite - HINDERNIS_WANDABSTAND) &
+                     (pts[:, 1] > HINDERNIS_WANDABSTAND) & (pts[:, 1] < raum.tiefe - HINDERNIS_WANDABSTAND))
+            p = pts[innen]
+            ix = np.clip((p[:, 0] / zelle).astype(int), 0, nx - 1)
+            iy = np.clip((p[:, 1] / zelle).astype(int), 0, ny - 1)
+            zaehler = np.zeros((nx, ny), int)
+            np.add.at(zaehler, (ix, iy), 1)
+            g = zaehler >= HINDERNIS_MIN_PUNKTE
+            for m in self.layout.moebel:                # vorhandene (erkannte) Möbel sind keine Hindernisse
+                x1, y1, x2, y2 = m.rechteck
+                g[max(0, int(x1 / zelle) - 1):int(x2 / zelle) + 2, max(0, int(y1 / zelle) - 1):int(y2 / zelle) + 2] = False
+            if g.any():                                  # Rand von 10 cm: die Kante ist unscharf gemessen
+                try:
+                    import cv2
+                    g = cv2.dilate(g.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+                except ImportError:
+                    pass
+        self._hindernis = (zelle, g)
+        return g
+
+    def hindernis_anteil(self, rechteck: tuple[float, float, float, float], zelle: float = 0.1) -> float:
+        """Anteil (0..1) einer Grundfläche, der auf einem festen Hindernis aus dem Foto liegt."""
+        g = self.hindernis_raster(zelle)
+        if not g.any():
+            return 0.0
+        x1, y1, x2, y2 = rechteck
+        a = g[max(0, int(x1 / zelle)):max(int(x1 / zelle) + 1, int(np.ceil(x2 / zelle))),
+              max(0, int(y1 / zelle)):max(int(y1 / zelle) + 1, int(np.ceil(y2 / zelle)))]
+        return float(a.mean()) if a.size else 0.0
+
+    def blockiert(self, rechteck: tuple[float, float, float, float], hoehe: float = 1.0,
+                  hoehen: Optional[tuple[float, float]] = None) -> float:
+        """Darf hier ein Möbel hin? 0 = frei, 1 = steht ganz in einem Hindernis oder hinter einer Wand.
+        Kombiniert beide Foto-Prüfungen – gilt für jedes Foto, nicht nur für ein bestimmtes Zimmer."""
+        w = self.steckt_in_wand(rechteck, hoehe, hoehen=hoehen)
+        if hoehen:                                       # Wandbild: Bodenhindernisse sind egal
+            return w
+        return max(w, self.hindernis_anteil(rechteck))
 
     def unsichtbar_strafe(self, lay: Layout) -> float:
         """Kosten für Möbel, die in einen nicht gesehenen Bereich gestellt würden."""
@@ -688,12 +763,16 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
 
     lay = Layout(raum, moebel, Bewohner())
     _aufraeumen(lay)
+    # Punkte für die Hindernis-Erkennung (Pfosten, Vorsprünge): ohne "fliegende Pixel" an Tiefenkanten – dort
+    # mischt das Tiefenmodell Vorder- und Hintergrund und erzeugt Punkte mitten im Raum, die es nicht gibt.
+    kante = tiefen_kante(tiefe, vv, uu, schritt)
+    hpunkte = raumkoord(xy[wand_sel & ~kante])
     geo = {"n": n, "d": float(d), "e1": e1, "e2": e2, "rot": rot,
            "links": float(grenzen["links"]), "unten": float(grenzen["unten"])}
     return Vermessung(lay, (round(float(kam_pos[0]), 2), round(float(kam_pos[1]), 2)),
                       (float(blick[0]), float(blick[1])), round(kamerahoehe, 2), gesehen, geschaetzt, skala,
                       hinweise, raumkoord(wxy), raumkoord(xy[boden_sel]),
-                      kam, geo, erkennungen, masken, quelle, tiefe * skala)
+                      kam, geo, erkennungen, masken, quelle, tiefe * skala, hpunkte)
 
 
 def _aufraeumen(lay: Layout, runden: int = 12) -> None:

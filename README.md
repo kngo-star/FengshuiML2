@@ -16,7 +16,8 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 85 = 77 aus dem Buch + 8 Menschenverstand (H08–H15) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`tests_ausfuehren.py`) | 89 |
+| Tests (`tests_ausfuehren.py`) | 108 |
+| Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
 
@@ -88,8 +89,20 @@ eines Affiliate-Netzwerks werden daraus Partner-Links, und die Einkaufsliste ken
   automatisch getestet**).
 - Ohne eigenes Produkt unter `link` führen die Links zur **Shop-Suche** nach einem passenden Produkt-Typ.
   Die Preise sind **geschätzte Richtpreise**, keine Live-Preise.
-- Getestet ist die Funktion an einem **nachgebauten** leeren Zimmer (`fengshui/demo_zimmer.py`), nicht an echten Fotos.
+- Getestet ist die Funktion an **12 nachgebauten** leeren Zimmern (`fengshui/szenarien.py`) und an einem echten Foto.
   Bei echten Fotos gelten die Grenzen der Vermessung (±10–20 cm).
+
+**Mit Absicht statt Zufall (Dez. 2026):**
+- **Plan wie ein Innenarchitekt** (`optimierer.planen`): Bett zuerst an den besten Platz (15-cm-Raster an allen
+  Wänden), dann der Rest – gleiches Foto ergibt immer dasselbe Ergebnis. In der App steht unter „Warum so?“,
+  warum das Bett genau dort steht.
+- **Wo ist die Tür?** Zeigt das Foto keine Tür sicher, **fragt die App nach** (Wand aus Sicht des Fotos + nah /
+  Mitte / weit). In der Konsole: `python zimmer_einrichten.py foto.jpg --tuer frage`.
+- **Menschenverstand aus dem Foto:** Pfosten, Vorsprünge, Kamin usw. erkennt `Vermessung.hindernis_raster`; dort
+  und hinter Wänden (`steckt_in_wand`) steht kein Möbel. Was im Foto näher ist, verdeckt die Möbel im Bild.
+- **Szenario-Prüfung:** `python szenarien_pruefen.py` richtet 12 verschiedene Zimmer ein (klein/groß, Balkon,
+  Pfosten, Kamin, Tür nicht erkannt …) und prüft: machbar, im echten Raum, nicht im Hindernis, nichts vor der
+  echten Tür, richtige Verdeckung im Bild. Bilder in `ausgabe/szenarien/`.
 
 ## In Google Colab nutzen (ohne Installation)
 
