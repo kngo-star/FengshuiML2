@@ -37,6 +37,8 @@ from .katalog import (ELEMENT_NAME, STILE, Position, Produkt, bild_als_daten, ei
 from .modell import DECKENOBJEKTE, FLACH, VEKTOR_WAND, WANDOBJEKTE, Bewohner, Layout, Moebel
 from .optimierer import begruende, kinder_platzieren, optimiere
 
+WAND_STRAFE = 200.0       # Möbel steckt laut Foto in einer Wand/einem Pfosten: praktisch verboten
+
 RAUMTYPEN = ("schlafzimmer", "gaestezimmer", "kinderzimmer", "wohnzimmer", "esszimmer", "buero", "studio")
 ELEMENTE = ("holz", "feuer", "erde", "metall", "wasser")
 
@@ -82,7 +84,7 @@ def _plan(raum, bewohner: Bewohner, produkte: dict, mit_tv: bool = True) -> list
             bett = "bett-90" if A < 8 else "bett-120" if A < 10 else "bett-140" if A < 17 else "bett-160"
         bb = produkte[bett].masse[0]
         w += [W(bett, "Bett", 1),
-              W("nachttisch-rund", "Nachttisch links", 1, "Bett", "links"),
+              W("nachttisch-rund", "Nachttisch links", 2, "Bett", "links"),
               W("nachttisch-rund", "Nachttisch rechts", 2, "Bett", "rechts"),
               W("schrank-100" if A < 9 else "schrank-150" if A < 15 else "schrank-200", "Kleiderschrank", 1),
               W("tischleuchte", "Leuchte links", 2, "Nachttisch links", "auf"),
@@ -330,7 +332,8 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                gewichte: Optional[dict] = None, iterationen: int = 3000, neustarts: int = 6,
                seed: Optional[int] = None, sichtbar: Optional[Callable] = None, sichtbar_gewicht: float = 4.0,
                mit_tv: bool = True, produkte: Optional[dict] = None, ausgabe: bool = True,
-               max_runden: int = 8, mit_regeln: bool = True, angaben: Optional[dict] = None) -> Einrichtung:
+               max_runden: int = 8, mit_regeln: bool = True, angaben: Optional[dict] = None,
+               blockiert: Optional[Callable] = None) -> Einrichtung:
     """Richtet den Raum in `basis` ein (leer oder mit schon vorhandenen Möbeln, die stehen bleiben).
 
     sichtbar: optionale Funktion Rechteck -> Anteil 0..1, der im Foto zu sehen ist. Möbel werden dann
@@ -338,6 +341,8 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
               haben immer Vorrang.
     mit_regeln: die Einrichtungsregeln aus einrichtungsregeln.py anwenden (mehr Stücke je nach Raumgröße,
                 Deckenhöhe, Fenstern …). False = nur der Grundplan.
+    blockiert:  optionale Funktion (Rechteck, Höhe) -> Anteil 0..1, der laut Foto in einer Wand / einem Pfosten
+                stecken würde (foto3d.Vermessung.steckt_in_wand). Solche Plätze sind praktisch verboten.
     angaben:    weitere Angaben der Bewohner für die Einrichtungsregeln, z. B. {"gaeste": 4,
                 "arbeitet_zuhause": True} – siehe einrichtungsregeln.FAKTEN.
     """
@@ -386,6 +391,11 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                 if m.fest or m.gehoert_zu or m.ist_deckenobjekt:
                     continue
                 k += sichtbar_gewicht * (0.5 if m.ist_wandobjekt else 1.0) * max(0.0, 0.7 - sichtbar(m.rechteck))
+        if blockiert is not None:
+            for m in lay.moebel:
+                if m.fest or m.ist_deckenobjekt or m.ist_wandobjekt or m.typ in ("teppich", "tischleuchte"):
+                    continue
+                k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe)
         return k
 
     # ---- platzieren; wenn es nicht passt, das unwichtigste Stück weglassen und noch einmal
@@ -556,7 +566,8 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
     basis.raum.raumtyp = raumtyp
     if bewohner is not None:
         basis.bewohner = bewohner
-    e = einrichten(basis, stil, budget, gewichte, sichtbar=v.sichtbar, **optionen)
+    e = einrichten(basis, stil, budget, gewichte, sichtbar=v.sichtbar,
+                   blockiert=getattr(v, "steckt_in_wand", None), **optionen)
 
     r = zeichne_ins_foto(rgb, v, e.layout, e.aussehen, e.deko, nur=e.neu)
     pr, sz = r["projektion"], r["szene"]
