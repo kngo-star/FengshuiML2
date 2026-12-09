@@ -1,0 +1,77 @@
+"""
+Tests für die Foto-Pipeline ohne KI-Modelle:
+- Beistell-/Couchtische werden nur angebunden, wenn sie wirklich am Sofa bzw. Bett stehen
+  (Fehlerbild aus einem echten Foto: Beistelltisch am Bett als „Couchtisch“ erkannt → wanderte aufs Bett).
+- Diagnose-Dateien (Erkennungsbild, Erkennungen, Grundriss-Code) werden geschrieben und sind lauffähig.
+"""
+import json
+import os
+import tempfile
+
+from fengshui.foto3d import moebel_verknuepfen
+from fengshui.modell import Bewohner, Layout, Moebel, Oeffnung, Raum
+from fengshui.optimierer import korrigiere
+
+
+def _studio(*moebel):
+    raum = Raum("Studio", 4.1, 3.4, raumtyp="studio", oeffnungen=[
+        Oeffnung("tuer", "oben", 0.0, 0.9), Oeffnung("fenster", "unten", 0.0, 1.7, bruestung=0.0)])
+    return Layout(raum, list(moebel), Bewohner())
+
+
+def test_beistelltisch_am_bett_wird_nachttisch():
+    lay = _studio(Moebel("bett", 1.4, 2.0, 0.5, "Bett", x=0.71, y=1.35, rot=0),
+                  Moebel("sofa", 1.6, 0.85, 0.8, "Sofa", x=3.26, y=0.44, rot=0),
+                  Moebel("couchtisch", 0.45, 0.45, 0.55, "Couchtisch", x=1.66, y=0.6, rot=0, rund=True))
+    moebel_verknuepfen(lay)
+    tisch = lay.nach_name("Couchtisch")
+    assert tisch.typ == "nachttisch" and tisch.gehoert_zu == "Bett" and tisch.seite == "rechts"
+
+
+def test_couchtisch_vor_dem_sofa_bleibt_am_sofa():
+    lay = _studio(Moebel("sofa", 1.6, 0.85, 0.8, "Sofa", x=3.26, y=0.44, rot=0),
+                  Moebel("couchtisch", 0.6, 0.6, 0.45, "Couchtisch", x=3.26, y=1.6, rot=0))
+    moebel_verknuepfen(lay)
+    t = lay.nach_name("Couchtisch")
+    assert t.typ == "couchtisch" and t.gehoert_zu == "Sofa" and t.seite == "vorne"
+
+
+def test_weit_entfernte_tische_bleiben_frei():
+    lay = _studio(Moebel("bett", 1.4, 2.0, 0.5, "Bett", x=0.71, y=1.35, rot=0),
+                  Moebel("sofa", 1.6, 0.85, 0.8, "Sofa", x=3.26, y=0.44, rot=0),
+                  Moebel("couchtisch", 0.6, 0.6, 0.45, "Couchtisch", x=2.6, y=2.9, rot=0),
+                  Moebel("nachttisch", 0.45, 0.45, 0.55, "Nachttisch", x=3.8, y=3.1, rot=0))
+    moebel_verknuepfen(lay)
+    assert lay.nach_name("Couchtisch").gehoert_zu is None
+    assert lay.nach_name("Nachttisch").gehoert_zu is None
+
+
+def test_korrektur_schiebt_beistelltisch_nicht_aufs_bett():
+    lay = _studio(Moebel("bett", 1.4, 2.0, 0.5, "Bett", x=0.71, y=1.35, rot=0),
+                  Moebel("sofa", 1.6, 0.85, 0.8, "Sofa", x=3.26, y=0.44, rot=0),
+                  Moebel("couchtisch", 0.45, 0.45, 0.55, "Couchtisch", x=1.66, y=0.6, rot=0, rund=True))
+    moebel_verknuepfen(lay)
+    neu, e_neu, aenderungen, _ = korrigiere(lay, iterationen=400, neustarts=1, ausgabe=False, seed=3)
+    tisch, bett = neu.nach_name("Couchtisch"), neu.nach_name("Bett")
+    from fengshui.geometrie import ueberlappung
+    assert ueberlappung(tisch.rechteck, bett.rechteck) < 0.01
+    # früher: „Couchtisch: 1,7 m verschieben – weil: wandert mit Sofa“, obwohl das Sofa gar nicht umzog
+    assert not any(a.name == "Couchtisch" and "wandert mit Sofa" in a.gruende for a in aenderungen)
+
+
+def test_diagnose_dateien():
+    from fengshui.demo_zimmer import demo_vermessung, leeres_zimmer, demo_raum
+    from fengshui.foto_korrektur import _diagnose_speichern
+    rgb, v, _ = demo_vermessung("schlafzimmer")
+    _, _, _, erk, _ = leeres_zimmer(demo_raum("schlafzimmer"))
+    with tempfile.TemporaryDirectory() as ordner:
+        d = {k: os.path.join(ordner, f"t_{k}{e}") for k, e in
+             (("erkennung", ".jpg"), ("erkennungen", ".json"), ("grundriss_code", ".py"))}
+        _diagnose_speichern("egal.jpg", rgb, erk, v, d)
+        assert os.path.getsize(d["erkennung"]) > 1000
+        with open(d["erkennungen"], encoding="utf-8") as f:
+            assert len(json.load(f)["erkennungen"]) == len(erk)
+        ns = {}
+        with open(d["grundriss_code"], encoding="utf-8") as f:
+            exec(f.read(), ns)                   # der Grundriss-Code muss lauffähig sein
+        assert ns["layout"].raum.breite == v.layout.raum.breite
