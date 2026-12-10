@@ -309,23 +309,45 @@ def _h09(layout):
 
 
 @regel("H10", "Kein hohes Möbel vor dem Fenster",
-       "Schränke und andere hohe Möbel (ab 1,5 m) gehören nicht vor ein Fenster – es wird dunkel und das Fenster "
+       "Schränke nie, andere Möbel nur bis zur Brüstungshöhe (unbekannte Brüstung: bis 1,0 m) vor ein Fenster – es wird dunkel und das Fenster "
        "lässt sich nicht mehr öffnen. (Menschenverstand – das Buch sagt nur „Ausblick nicht verstellen“ (S03), aus Nutzer-Feedback ergänzt.)",
        "Menschenverstand (Nutzer-Feedback Runde 1), ergänzt Kap. 4/5", "hart", 6.0, herkunft="verstand")
 def _h10(layout):
+    """Vor einem Fenster (0,5 m tief) steht nichts, das höher als die Brüstung ist – und nie ein Schrank.
+    Vorher galt nur „ab 1,5 m Höhe“: ein 1,1-m-Regal oder ein 1,4-m-Schrank vor einer 0,9-m-Brüstung rutschte durch."""
     bef = []
     raum = layout.raum
     for f in raum.fenster:
         x1, y1, x2, y2 = g.tuer_schwenkbereich(f, raum)
         nx, ny = WAND_NORMALE[f.wand]
-        if nx > 0: x2 = x1 + 0.5
-        if nx < 0: x1 = x2 - 0.5
-        if ny > 0: y2 = y1 + 0.5
-        if ny < 0: y1 = y2 - 0.5
+        if nx > 0: x2 = x1 + FENSTER_ZONE_TIEFE
+        if nx < 0: x1 = x2 - FENSTER_ZONE_TIEFE
+        if ny > 0: y2 = y1 + FENSTER_ZONE_TIEFE
+        if ny < 0: y1 = y2 - FENSTER_ZONE_TIEFE
+        if f.typ == "balkontuer":
+            grenze = BALKONTUER_FREI_BIS          # Durchgang: regeln H03/H04; hier nur Hohes
+        elif f.bruestung > 0:
+            grenze = f.bruestung + BRUESTUNG_TOLERANZ
+        else:
+            grenze = FENSTER_FREI_BIS             # Brüstung unbekannt (0 = nicht angegeben)
         for m in _boden(layout):
-            if m.hoehe >= 1.5 and g.ueberlappung((x1, y1, x2, y2), m.rechteck) > 0.02:
-                bef.append(Befund(1.0, f"{m.name} ({m.hoehe:.1f} m hoch) steht vor dem Fenster ({f.wand})", m.name))
+            if g.ueberlappung((x1, y1, x2, y2), m.rechteck) <= 0.02:
+                continue
+            if m.typ in NIE_VOR_FENSTER:
+                bef.append(Befund(1.0, f"{m.name} steht vor dem Fenster ({f.wand}) – ein Schrank gehört nie vor ein "
+                                       "Fenster", m.name))
+            elif m.typ not in DARF_VOR_FENSTER and m.hoehe > grenze:
+                bef.append(Befund(1.0, f"{m.name} ({m.hoehe:.2f} m hoch) steht vor dem Fenster ({f.wand}), höher als "
+                                       f"{grenze:.2f} m", m.name))
     return bef
+
+
+FENSTER_ZONE_TIEFE = 0.5      # m vor dem Fenster
+BRUESTUNG_TOLERANZ = 0.05     # m – so viel darf ein Möbel über die Fensterbank ragen
+FENSTER_FREI_BIS = 1.0        # m – erlaubte Höhe vor Fenstern mit unbekannter Brüstung
+BALKONTUER_FREI_BIS = 1.5     # m – wie bisher (Durchgang prüfen H03/H04)
+NIE_VOR_FENSTER = {"schrank", "kuehlschrank"}
+DARF_VOR_FENSTER = {"pflanze", "kaktus"}  # Buch C03: Pflanzen gehören ans Licht
 
 
 @regel("H11", "Arbeitsplatz frei benutzbar",
