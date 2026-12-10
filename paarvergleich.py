@@ -167,10 +167,12 @@ def bericht(runde: str, a, details) -> str:
     lo, hi = wilson(a.treffer, a.entschieden)
     gleich, wdh = a.konsistent
     einig, n_einig = a.einigkeit
+    # vorab berechnet: verschachtelte gleiche Anführungszeichen in f-Strings gehen erst ab Python 3.12
+    vorwissen = ", ".join(f"{k} {sum(d['vorwissen'] == k for d in details)}" for k in ("nein", "etwas", "gut"))
     z = [f"# Paarvergleich {runde}", "",
          f"Erzeugt mit `paarvergleich.py auswerten {runde}` am {datetime.now():%d.%m.%Y %H:%M}.", "",
          f"- **{len(a.personen)} Personen**, {a.anzahl} Vergleiche "
-         f"(Vorwissen: {', '.join(f'{k} {sum(d['vorwissen'] == k for d in details)}' for k in ('nein', 'etwas', 'gut'))})",
+         f"(Vorwissen: {vorwissen})",
          "", "## Treffen die Buchregeln das Gefühl?", "",
          "| Kennzahl | Wert | Bedeutung |", "|---|---|---|",
          f"| Trefferquote der Regeln | **{a.trefferquote:.0%}** (95 %: {lo:.0%}–{hi:.0%}), "

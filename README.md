@@ -468,3 +468,31 @@ Dabei gefunden und behoben: C03 maß den Abstand Pflanze ↔ Fenster nur zur Fen
 Glastüren); S06 nahm als Mitte des Sitzkreises einen geschätzten Punkt statt des echten Couchtischs und kannte
 „alle Sitze schauen auf den TV“ nicht.
 
+
+
+## 🧩 Neue Regel-Engine (`fengshui/engine/`, Dez. 2026)
+
+Modular, datengetrieben, deterministisch – für alle Raumtypen (Schlaf-, Wohn-, Ess-, Kinder-, Gästezimmer, Büro,
+Küche, Bad, Studio), für leere und teilmöblierte Räume, Teilansichten und Grundrisse.
+
+| Datei | Inhalt |
+|---|---|
+| `config/rules.json` | **Regeldefinitionen als Daten**: `id`, `name`, `room_types`, `kind` (`hard`/`soft`), `weight`, `check`, `params`, `legacy` (→ Buchregel-IDs) |
+| `config/furniture.json` | Möbelkatalog: Maße, Platzierungsart, Nutzflächen |
+| `config/room_programs.json` | Raumprogramm je Raumtyp: Basis (P1) / Ergänzung (P2/P3), Größen nach Fläche, angehängte Stücke |
+| `config/defaults.json` | Planer-, Szenario-, Rückfrage- und Vision-Parameter |
+| `models.py` | `Room`, `Opening` (door/window/balcony_door), `Furniture` (existing/fixed), `ScanFlags` (`missing_door`, `partial_view`, `unknown_dimensions` …) |
+| `checks.py` / `evaluator.py` | Prüffunktionen (keine Zahlen im Code) / Auswertung je Regel: gilt? aktiv? erfüllt? |
+| `planner.py` | Prioritäts-Planer: Beam-Search, harte Constraints zuerst, Reparatur (kleinere Variante), Begründungen |
+| `uncertainty.py` | Rückfragen zum Antippen + **3 Szenarien** mit je einem regelkonformen Plan |
+| `vision.py` / `assistant.py` | Foto → Raumabschnitt, Maße, Tür/Fenster, Flags · Nutzer-Ablauf: 1 Foto → Fragen → Plan oder 3 Bild-Optionen |
+
+**Ausprobieren:** `python einrichtung_planen.py --demo` (Bilder in `ausgabe/engine/`) ·
+`python einrichtung_planen.py --foto zimmer.jpg --raumtyp schlafzimmer` · `--grundriss raum.json` (Format: `engine/io.py`)
+
+**Neue Regel:** Eintrag in `rules.json` + Prüffunktion mit `@check("name")` in `checks.py` + Testfall in
+`tests/test_engine_regeln.py` (`FAELLE`) – `test_jede_regel_hat_einen_testfall` erzwingt das.
+
+**Foto-Modelle:** Standard-Backend `moge2` (MoGe-2), Mehrbild `depth-anything/DA3NESTED-GIANT-LARGE`, Segmentierung
+OneFormer (ADE20K). Ohne diese Pakete funktioniert alles außer `measure_photo()`; das alte Depth Anything V2 bleibt als
+Backend `da2_metric`. Genauigkeit auf echten Fotos ist noch nicht gemessen – dafür Fotos mit nachgemessenen Maßen sammeln.

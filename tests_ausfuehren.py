@@ -16,14 +16,29 @@ if PROJEKT not in sys.path:
     sys.path.insert(0, PROJEKT)
 os.chdir(PROJEKT)                                   # Tests lesen Dateien wie produkte.json relativ zum Projekt
 
-from tests import (test_buchbeispiele, test_einrichten, test_einrichtungsregeln, test_foto_diagnose,  # noqa: E402
-                   test_regelplan, test_regeln, test_studie, test_szenarien)
+from tests import (test_alt_h10_fenster, test_buchbeispiele, test_einrichten, test_einrichtungsregeln,  # noqa: E402
+                   test_engine_konfig, test_engine_planer, test_engine_regeln, test_engine_unsicherheit,
+                   test_engine_vision, test_foto_diagnose, test_regelplan, test_regeln, test_studie, test_szenarien)
 
 
 def main():
-    tests = [(n, f) for modul in (test_regeln, test_einrichten, test_studie, test_einrichtungsregeln,
-                                 test_buchbeispiele, test_regelplan, test_foto_diagnose, test_szenarien)
-             for n, f in vars(modul).items() if n.startswith("test_") and callable(f)]
+    module = (test_regeln, test_einrichten, test_studie, test_einrichtungsregeln, test_buchbeispiele, test_regelplan,
+              test_foto_diagnose, test_szenarien, test_alt_h10_fenster, test_engine_konfig, test_engine_regeln,
+              test_engine_planer, test_engine_unsicherheit, test_engine_vision)
+    tests = []
+    for modul in module:
+        for n, f in vars(modul).items():
+            if not (n.startswith("test_") and callable(f)):
+                continue
+            marks = [m for m in getattr(f, "pytestmark", []) if m.name == "parametrize"]
+            if not marks:                                  # ohne pytest: parametrisierte Tests selbst auffächern
+                tests.append((n, f))
+                continue
+            names, values = marks[0].args[0], marks[0].args[1]
+            for v in values:
+                args = v if isinstance(v, tuple) and "," in names else (v,)
+                tests.append((f"{n}[{args[0] if not callable(args[0]) else '…'}]",
+                              (lambda f=f, args=args: f(*args))))
     ok, fehler = 0, []
     start = time.time()
     for name, f in tests:

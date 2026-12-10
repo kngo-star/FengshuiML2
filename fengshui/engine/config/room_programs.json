@@ -1,0 +1,138 @@
+{
+  "_doc": "Raumprogramm je Raumtyp. priority: 1 = Basis (muss), 2 = wichtige Ergänzung, 3 = Ergänzung. choices: von groß nach klein; der Planer startet beim ersten Eintrag mit min_area <= Raumfläche und weicht bei Platzmangel auf kleinere aus. when: Bedingungen (min_area, max_area, has_window, profile.<feld>). attach: hängt an einem anderen Slot (side: left|right|front|back|under|on|around; required: true = ohne dieses Stück ist der Platz des Hauptmöbels ungültig, z. B. Stuhl am Schreibtisch). reason: Begründung (Buchregel-IDs aus fengshui/buchregeln.py).",
+  "priority_weights": {"1": 100, "2": 10, "3": 1},
+  "programs": {
+    "schlafzimmer": {
+      "slots": [
+        {"slot": "bett", "priority": 1,
+         "choices": [{"item": "bett_160", "min_area": 14}, {"item": "bett_140", "min_area": 10}, {"item": "bett_120", "min_area": 7.5}, {"item": "bett_90", "min_area": 0}],
+         "choices_if": [{"when": {"profile.couple": true}, "choices": [{"item": "bett_180", "min_area": 16}, {"item": "bett_160", "min_area": 0}, {"item": "bett_140", "min_area": 0}]}],
+         "reason": "Bett ist das Ankermöbel – Kommandoposition (SZ-Regeln, K01/K03)"},
+        {"slot": "nachttisch_links", "priority": 2, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "left", "gap": 0.02}, "reason": "zwei gleiche Nachttische als ausgewogenes Paar (K17)"},
+        {"slot": "nachttisch_rechts", "priority": 2, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "right", "gap": 0.02}, "reason": "zwei gleiche Nachttische als ausgewogenes Paar (K17)"},
+        {"slot": "leuchte_links", "priority": 3, "choices": [{"item": "tischleuchte"}], "attach": {"to": "nachttisch_links", "side": "on"}, "reason": "mehrere niedrige Lichtquellen statt Deckenlicht (L-Regeln)"},
+        {"slot": "leuchte_rechts", "priority": 3, "choices": [{"item": "tischleuchte"}], "attach": {"to": "nachttisch_rechts", "side": "on"}, "reason": "mehrere niedrige Lichtquellen statt Deckenlicht (L-Regeln)"},
+        {"slot": "schrank", "priority": 1,
+         "choices": [{"item": "schrank_200", "min_area": 15}, {"item": "schrank_150", "min_area": 9}, {"item": "schrank_100", "min_area": 0}],
+         "reason": "Stauraum mit geschlossenen Türen hält das Schlafzimmer ruhig (OR-Regeln)"},
+        {"slot": "teppich", "priority": 3, "choices": [{"item": "teppich_160x230", "min_area": 11}, {"item": "teppich_140x200", "min_area": 0}], "attach": {"to": "bett", "side": "under", "shift": 0.45}, "reason": "weicher Boden ums Bett (Erde-Element)"},
+        {"slot": "kommode", "priority": 3, "when": {"min_area": 11}, "choices": [{"item": "kommode_100"}], "reason": "niedriger Stauraum, untere-Drittel-Regel (S02)"},
+        {"slot": "stehleuchte", "priority": 3, "when": {"min_area": 9}, "choices": [{"item": "stehleuchte"}], "reason": "drei von vier Ecken beleuchten (L03)"},
+        {"slot": "pflanze", "priority": 3, "when": {"profile.plants_ok_in_bedroom": true, "has_window": true}, "choices": [{"item": "pflanze"}], "reason": "Pflanzen nur, wenn sie dir guttun – dann am Fenster (C03)"}
+      ],
+      "accessories": [
+        {"label": "Verdunkelungsvorhänge", "when": {"has_window": true}, "reason": "zum Schlafen Vorhänge schließen (SZ-08)"},
+        {"label": "Bild mit ruhiger Landschaft (gegenüber dem Bett)", "reason": "ruhige Kunst im Schlafzimmer, nichts Schweres über dem Kopfteil (S01)"},
+        {"label": "Leuchtmittel 2700 K", "reason": "warmes, gleiches Licht (LI-02)"}
+      ]
+    },
+    "gaestezimmer": {
+      "slots": [
+        {"slot": "bett", "priority": 1, "choices": [{"item": "bett_140", "min_area": 10}, {"item": "bett_120", "min_area": 7.5}, {"item": "bett_90", "min_area": 0}], "reason": "Bett in der Kommandoposition (K01/K03)"},
+        {"slot": "nachttisch_links", "priority": 2, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "left", "gap": 0.02}, "reason": "Nachttisch-Paar (K17)"},
+        {"slot": "nachttisch_rechts", "priority": 3, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "right", "gap": 0.02}, "reason": "Nachttisch-Paar (K17)"},
+        {"slot": "leuchte_links", "priority": 3, "choices": [{"item": "tischleuchte"}], "attach": {"to": "nachttisch_links", "side": "on"}, "reason": "niedrige Lichtquelle (L-Regeln)"},
+        {"slot": "kommode", "priority": 2, "choices": [{"item": "kommode_100"}], "reason": "Ablage für Gäste"},
+        {"slot": "stehleuchte", "priority": 3, "when": {"min_area": 9}, "choices": [{"item": "stehleuchte"}], "reason": "Ecken beleuchten (L03)"}
+      ],
+      "accessories": [{"label": "Vorhänge", "when": {"has_window": true}, "reason": "SZ-08"}]
+    },
+    "kinderzimmer": {
+      "slots": [
+        {"slot": "bett", "priority": 1, "choices": [{"item": "bett_90"}], "reason": "Kinderbett in der Kommandoposition, Längsseite an der Wand gibt Schutz (K11)"},
+        {"slot": "nachttisch", "priority": 2, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "left", "gap": 0.02}, "reason": "Ablage + Nachtlicht"},
+        {"slot": "nachtlicht", "priority": 3, "choices": [{"item": "tischleuchte"}], "attach": {"to": "nachttisch", "side": "on"}, "reason": "sanftes Nachtlicht"},
+        {"slot": "schrank", "priority": 1, "choices": [{"item": "schrank_100"}], "reason": "geschlossener Stauraum (OR-Regeln)"},
+        {"slot": "schreibtisch", "priority": 2, "when": {"min_area": 8}, "choices": [{"item": "schreibtisch_100"}], "reason": "Lernplatz mit Tür im Blick (K03, BU-Regeln)"},
+        {"slot": "stuhl", "priority": 2, "choices": [{"item": "buerostuhl"}], "attach": {"to": "schreibtisch", "side": "back", "required": true}, "reason": "Stuhl zum Schreibtisch"},
+        {"slot": "regal", "priority": 3, "choices": [{"item": "regal_80"}], "reason": "Spielzeug geordnet und erreichbar"},
+        {"slot": "teppich", "priority": 3, "choices": [{"item": "teppich_140x200"}], "attach": {"to": "bett", "side": "under", "shift": 0.55}, "reason": "Spielfläche, weicher Boden"},
+        {"slot": "stehleuchte", "priority": 3, "when": {"min_area": 10}, "choices": [{"item": "stehleuchte"}], "reason": "Ecken beleuchten (L03)"},
+        {"slot": "pflanze", "priority": 3, "when": {"has_window": true, "min_area": 10}, "choices": [{"item": "pflanze"}], "reason": "Holz-Element am Licht (C03)"}
+      ],
+      "accessories": [{"label": "Verdunkelungsvorhänge", "when": {"has_window": true}, "reason": "SZ-08"}]
+    },
+    "wohnzimmer": {
+      "slots": [
+        {"slot": "sofa", "priority": 1, "choices": [{"item": "sofa_3", "min_area": 16}, {"item": "sofa_2", "min_area": 0}], "reason": "Sofa mit Rücken zur Wand und Tür im Blick (WZ-Regeln, K01/K03)"},
+        {"slot": "couchtisch", "priority": 1, "choices": [{"item": "couchtisch_rund"}], "attach": {"to": "sofa", "side": "front", "gap": 0.45}, "reason": "runder Couchtisch als Anker des Sitzkreises (W02, WZ-14)"},
+        {"slot": "teppich", "priority": 2, "choices": [{"item": "teppich_160x230", "min_area": 14}, {"item": "teppich_140x200", "min_area": 0}], "attach": {"to": "sofa", "side": "under", "shift": 0.75}, "reason": "Teppich verbindet die Sitzgruppe"},
+        {"slot": "sessel", "priority": 2, "choices": [{"item": "sessel"}], "reason": "Sessel schließen den Sitzkreis und schauen zum Sofa (S06)"},
+        {"slot": "tv", "priority": 2, "when": {"profile.has_tv": true}, "choices": [{"item": "tv_lowboard"}], "reason": "TV vom Sofa aus sichtbar, aber nicht Mittelpunkt (S05/S07)"},
+        {"slot": "sideboard", "priority": 2, "choices": [{"item": "sideboard_160", "min_area": 14}, {"item": "kommode_100", "min_area": 0}], "reason": "niedriger, geschlossener Stauraum (S02)"},
+        {"slot": "stehleuchte", "priority": 2, "choices": [{"item": "stehleuchte"}], "reason": "Ecken beleuchten (L03)"},
+        {"slot": "pflanze", "priority": 2, "choices": [{"item": "pflanze"}], "reason": "Holz-Element, nahe am Licht (C03)"},
+        {"slot": "sessel_2", "priority": 3, "when": {"min_area": 22}, "choices": [{"item": "sessel"}], "reason": "zweiter Sessel für den geschlossenen Kreis (S06)"},
+        {"slot": "pflanze_2", "priority": 3, "when": {"min_area": 18}, "choices": [{"item": "pflanze"}], "reason": "Pflanzen in Gruppen (C03)"}
+      ],
+      "accessories": [
+        {"label": "leichte Vorhänge", "when": {"has_window": true}, "reason": "Licht weich filtern"},
+        {"label": "Bild mit fröhlichem Motiv", "reason": "Kunst nach Funktion des Raums (KU-Regeln Styling)"}
+      ]
+    },
+    "esszimmer": {
+      "slots": [
+        {"slot": "esstisch", "priority": 1, "choices": [{"item": "esstisch_130", "min_area": 16}, {"item": "esstisch_110", "min_area": 9}, {"item": "esstisch_90", "min_area": 0}], "reason": "runder Esstisch frei in der Mitte (S04, E01)"},
+        {"slot": "stuhl_1", "priority": 1, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 0, "count": 4}, "reason": "gerade Zahl gleicher Stühle (E02)"},
+        {"slot": "stuhl_2", "priority": 1, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 1, "count": 4}, "reason": "gerade Zahl gleicher Stühle (E02)"},
+        {"slot": "stuhl_3", "priority": 1, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 2, "count": 4}, "reason": "gerade Zahl gleicher Stühle (E02)"},
+        {"slot": "stuhl_4", "priority": 1, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 3, "count": 4}, "reason": "gerade Zahl gleicher Stühle (E02)"},
+        {"slot": "sideboard", "priority": 2, "choices": [{"item": "sideboard_160", "min_area": 12}, {"item": "kommode_100", "min_area": 0}], "reason": "Ablage an der Wand, Tisch bleibt frei (E03)"},
+        {"slot": "pflanze", "priority": 2, "choices": [{"item": "pflanze"}], "reason": "Holz-Element am Licht (C03)"},
+        {"slot": "stehleuchte", "priority": 3, "choices": [{"item": "stehleuchte"}], "reason": "Ecken beleuchten (L03)"}
+      ],
+      "accessories": [{"label": "Pendelleuchte über dem Tisch", "reason": "Hängeleuchte nur über dem Tisch (L02)"}, {"label": "Obstschale", "reason": "Fülle auf dem Tisch"}]
+    },
+    "buero": {
+      "slots": [
+        {"slot": "schreibtisch", "priority": 1, "choices": [{"item": "schreibtisch_140", "min_area": 12}, {"item": "schreibtisch_120", "min_area": 8}, {"item": "schreibtisch_100", "min_area": 0}], "reason": "Schreibtisch in der Kommandoposition: Wand im Rücken, Tür im Blick (K01/K03, BU-Regeln)"},
+        {"slot": "stuhl", "priority": 1, "choices": [{"item": "buerostuhl"}], "attach": {"to": "schreibtisch", "side": "back", "required": true}, "reason": "Stuhl mit hoher Lehne (BU-Regeln)"},
+        {"slot": "regal", "priority": 2, "choices": [{"item": "regal_80"}], "reason": "Bücher in Reichweite (B01)"},
+        {"slot": "stehleuchte", "priority": 2, "choices": [{"item": "stehleuchte"}], "reason": "Ecken beleuchten (L03)"},
+        {"slot": "pflanze", "priority": 2, "choices": [{"item": "pflanze"}], "reason": "Holz-Element, nahe am Licht (C03)"},
+        {"slot": "kommode", "priority": 3, "when": {"min_area": 10}, "choices": [{"item": "kommode_100"}], "reason": "geschlossene Ablage (OR-Regeln)"},
+        {"slot": "sessel", "priority": 3, "when": {"min_area": 12}, "choices": [{"item": "sessel"}], "reason": "Lese-/Besucherplatz"}
+      ],
+      "accessories": [{"label": "Pinnwand neben (nicht vor) dem Schreibtisch", "reason": "Arbeitsplatz frei benutzbar"}]
+    },
+    "kueche": {
+      "slots": [
+        {"slot": "herd", "priority": 1, "choices": [{"item": "herd"}], "reason": "Herd in der Kommandoposition (KU1)"},
+        {"slot": "spuele", "priority": 1, "choices": [{"item": "spuele"}], "reason": "Spüle getrennt vom Herd (KU2), gern unter dem Fenster (KU3)"},
+        {"slot": "kuehlschrank", "priority": 1, "choices": [{"item": "kuehlschrank"}], "reason": "Kühlschrank (Wasser) nicht neben dem Herd (KU2)"},
+        {"slot": "arbeitsplatte_1", "priority": 2, "choices": [{"item": "arbeitsplatte_60"}], "attach": {"to": "herd", "side": "left", "gap": 0.0}, "reason": "Arbeitsfläche neben dem Herd – Abstellfläche und Puffer zwischen Feuer und Wasser (KU2)"},
+        {"slot": "arbeitsplatte_2", "priority": 2, "choices": [{"item": "arbeitsplatte_60"}], "attach": {"to": "herd", "side": "right", "gap": 0.0}, "reason": "Arbeitsfläche neben dem Herd – Abstellfläche und Puffer zwischen Feuer und Wasser (KU2)"},
+        {"slot": "esstisch", "priority": 3, "when": {"min_area": 9}, "choices": [{"item": "esstisch_90"}], "reason": "kleiner runder Tisch (E01)"},
+        {"slot": "stuhl_1", "priority": 3, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 0, "count": 2}, "reason": "gerade Stuhlzahl (E02)"},
+        {"slot": "stuhl_2", "priority": 3, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 1, "count": 2}, "reason": "gerade Stuhlzahl (E02)"},
+        {"slot": "pflanze", "priority": 3, "when": {"has_window": true}, "choices": [{"item": "pflanze"}], "reason": "Holz vermittelt zwischen Feuer und Wasser (KU2)"}
+      ],
+      "accessories": [{"label": "Obstschale", "reason": "Fülle in der Küche"}]
+    },
+    "bad": {
+      "slots": [
+        {"slot": "wc", "priority": 1, "choices": [{"item": "wc"}], "reason": "WC nicht in der Türlinie (BA1)"},
+        {"slot": "waschbecken", "priority": 1, "choices": [{"item": "waschbecken"}], "reason": "Waschbecken im rechten Winkel zur Tür (BA4)"},
+        {"slot": "wanne_dusche", "priority": 1, "choices": [{"item": "badewanne", "min_area": 6}, {"item": "dusche", "min_area": 0}], "reason": "Wanne als Blickfang, Füße nicht zur Tür (BA3)"},
+        {"slot": "regal", "priority": 3, "choices": [{"item": "regal_bad"}], "reason": "Handtücher geordnet"},
+        {"slot": "pflanze", "priority": 3, "when": {"has_window": true}, "choices": [{"item": "pflanze"}], "reason": "Pflanzen nur im Bad mit Fenster (BA-08, PF-06)"}
+      ],
+      "accessories": [{"label": "WC-Deckel geschlossen halten", "reason": "BA-07"}]
+    },
+    "studio": {
+      "slots": [
+        {"slot": "bett", "priority": 1, "choices": [{"item": "bett_140", "min_area": 18}, {"item": "bett_120", "min_area": 0}], "reason": "Bett hinten im ruhigen Bereich (ST1, K06)"},
+        {"slot": "nachttisch_links", "priority": 2, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "left", "gap": 0.02}, "reason": "Nachttisch (K17)"},
+        {"slot": "nachttisch_rechts", "priority": 3, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "right", "gap": 0.02}, "reason": "Nachttisch-Paar (K17)"},
+        {"slot": "sofa", "priority": 1, "choices": [{"item": "sofa_2"}], "reason": "Sitzbereich vorne, aktiver Teil (ST1)"},
+        {"slot": "couchtisch", "priority": 2, "choices": [{"item": "couchtisch_rund"}], "attach": {"to": "sofa", "side": "front", "gap": 0.45}, "reason": "Couchtisch als Anker (W02)"},
+        {"slot": "schrank", "priority": 1, "choices": [{"item": "schrank_150", "min_area": 20}, {"item": "schrank_100", "min_area": 0}], "reason": "geschlossener Stauraum (OR-Regeln)"},
+        {"slot": "schreibtisch", "priority": 3, "when": {"profile.works_from_home": true}, "choices": [{"item": "schreibtisch_100"}], "reason": "Arbeiten vorne, Schlafen hinten (C05)"},
+        {"slot": "stuhl", "priority": 3, "choices": [{"item": "buerostuhl"}], "attach": {"to": "schreibtisch", "side": "back", "required": true}, "reason": "Stuhl zum Schreibtisch"},
+        {"slot": "stehleuchte", "priority": 2, "choices": [{"item": "stehleuchte"}], "reason": "Ecken beleuchten (L03)"},
+        {"slot": "teppich", "priority": 3, "choices": [{"item": "teppich_140x200"}], "attach": {"to": "sofa", "side": "under", "shift": 0.75}, "reason": "Teppich trennt den Wohnbereich optisch"}
+      ],
+      "accessories": [{"label": "Vorhänge", "when": {"has_window": true}, "reason": "SZ-08"}]
+    }
+  }
+}
