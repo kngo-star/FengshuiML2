@@ -14,4 +14,8 @@ pillow-heif   # iPhone-Fotos (HEIC)
 opencv-python # Foto-Korrektur und Foto-Vermessung (cv2)
 requests      # Download des LaMa-Modells (foto_korrektur.py)
 # Optional: Tests auch mit `python -m pytest tests` (sonst einfach tests_ausfuehren.py starten)
-# pytest
+pytest        # Tests: python -m pytest tests  (oder tests_ausfuehren.py)
+# Optional, bessere Foto-Vermessung für die neue Engine (fengshui/engine/vision.py):
+# MoGe-2 (1 Foto, metrische Punktwolke + Brennweite, MIT):   pip install git+https://github.com/microsoft/MoGe.git
+# Depth Anything 3 (2 Fotos → eine 3D-Szene, Apache-2.0 für DA3-Metric):  pip install depth-anything-3
+# scipy  # beschleunigt die Laufweg-Prüfung (sonst reiner Python-Fallback)

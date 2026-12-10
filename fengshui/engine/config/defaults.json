@@ -1,0 +1,221 @@
+{
+  "_doc": "Globale Parameter des Planers und der Szenario-Logik (keine Magic Numbers im Code).",
+  "planner": {
+    "wall_step_m": 0.15,
+    "free_step_m": 0.3,
+    "beam_width": 6,
+    "walkway_checks_per_state": 8,
+    "local_search_passes": 2,
+    "chair_around_gap_m": 0.05,
+    "chair_desk_overlap_m": 0.15,
+    "score_tie_epsilon": 1e-06,
+    "max_repair_attempts": 6,
+    "wall_touch_m": 0.15,
+    "explain_min_diff": 0.05
+  },
+  "scenarios": {
+    "count": 3,
+    "door_width_m": 0.9,
+    "door_corner_gap_m": 0.15,
+    "window_width_m": 1.2,
+    "window_sill_m": 0.9,
+    "typical_sizes": {
+      "_doc": "Breite × Tiefe (m), falls die Maße unbekannt sind: klein / mittel / groß",
+      "schlafzimmer": [
+        [
+          2.8,
+          3.4
+        ],
+        [
+          3.4,
+          4.0
+        ],
+        [
+          4.0,
+          4.6
+        ]
+      ],
+      "gaestezimmer": [
+        [
+          2.6,
+          3.2
+        ],
+        [
+          3.0,
+          3.6
+        ],
+        [
+          3.4,
+          4.0
+        ]
+      ],
+      "kinderzimmer": [
+        [
+          2.6,
+          3.2
+        ],
+        [
+          3.0,
+          3.8
+        ],
+        [
+          3.6,
+          4.2
+        ]
+      ],
+      "wohnzimmer": [
+        [
+          3.6,
+          4.4
+        ],
+        [
+          4.2,
+          5.2
+        ],
+        [
+          5.0,
+          6.0
+        ]
+      ],
+      "esszimmer": [
+        [
+          3.0,
+          3.6
+        ],
+        [
+          3.6,
+          4.2
+        ],
+        [
+          4.0,
+          5.0
+        ]
+      ],
+      "buero": [
+        [
+          2.4,
+          3.0
+        ],
+        [
+          3.0,
+          3.6
+        ],
+        [
+          3.6,
+          4.2
+        ]
+      ],
+      "kueche": [
+        [
+          2.4,
+          3.0
+        ],
+        [
+          3.0,
+          3.6
+        ],
+        [
+          3.6,
+          4.4
+        ]
+      ],
+      "bad": [
+        [
+          1.8,
+          2.4
+        ],
+        [
+          2.2,
+          2.8
+        ],
+        [
+          2.8,
+          3.4
+        ]
+      ],
+      "studio": [
+        [
+          4.0,
+          5.0
+        ],
+        [
+          4.6,
+          5.6
+        ],
+        [
+          5.2,
+          6.4
+        ]
+      ]
+    }
+  },
+  "vision": {
+    "_doc": "Foto-Vermessung (vision.py). Backends: depth = moge2 | depth_pro | da2_metric, seg = oneformer.",
+    "depth_backend": "moge2",
+    "seg_backend": "oneformer",
+    "models": {
+      "moge2": "Ruicheng/moge-2-vitl-normal",
+      "depth_pro": "apple/DepthPro-hf",
+      "da2_metric": "depth-anything/Depth-Anything-V2-Metric-Indoor-Base-hf",
+      "oneformer": "shi-labs/oneformer_ade20k_swin_large",
+      "da3_multiview": "depth-anything/DA3NESTED-GIANT-LARGE"
+    },
+    "default_hfov_deg": 70.0,
+    "ade20k_labels": {
+      "wall": [
+        0
+      ],
+      "floor": [
+        3,
+        28
+      ],
+      "ceiling": [
+        5
+      ],
+      "window": [
+        8
+      ],
+      "door": [
+        14
+      ]
+    },
+    "max_points": 60000,
+    "ransac_iterations": 300,
+    "floor_inlier_m": 0.03,
+    "bin_m": 0.05,
+    "manhattan_step_deg": 1.0,
+    "min_wall_share": 0.04,
+    "min_wall_extent_m": 0.6,
+    "opening_wall_tol_m": 0.3,
+    "min_opening_points": 40,
+    "wall_height_band_m": [
+      0.3,
+      2.0
+    ]
+  },
+  "questions": {
+    "_doc": "Rückfragen: höchstens max_questions, alle zum Antippen; 'weiß nicht' ist immer erlaubt (→ 3 Optionen).",
+    "max_questions": 3,
+    "unknown": "weiß nicht",
+    "behind_m": {
+      "direkt an der Wand (unter 0,5 m)": 0.3,
+      "ca. 1 m": 1.0,
+      "ca. 2 m": 2.0
+    },
+    "width_m": {
+      "ca. 2,5 m": 2.5,
+      "ca. 3 m": 3.0,
+      "ca. 3,5 m": 3.5,
+      "ca. 4 m": 4.0,
+      "ca. 5 m": 5.0
+    },
+    "two_photo_camera_wall_offset_m": 0.4
+  },
+  "occupant": {
+    "_doc": "Wo ist die Person relativ zum Möbel? (für Blickwinkel-Regeln)",
+    "bed_head_share": 0.25,
+    "seat_back_gap_m": 0.35,
+    "stand_front_gap_m": 0.3,
+    "seat_front_shift_m": 0.1
+  }
+}

@@ -97,9 +97,12 @@ def test_kleines_zimmer_behaelt_bild_und_leuchten():
 
 
 def test_grosse_raeume_werden_voller():
+    # Qualitätsaussage (Score) braucht die volle Suchtiefe des Annealings: mit 1200 Iterationen schwankt der Score
+    # je nach Seed um ±15 Punkte (gemessen Dez. 2026 nach der strengeren Fensterregel H10) – das wäre Zufall, nicht Regel.
+    VOLL = dict(SCHNELL, iterationen=3000)
     for rt in ("wohnzimmer", "buero", "schlafzimmer"):
-        ohne = einrichten(Layout(raum(4.6, 5.2, rt), [], Bewohner()), seed=2, mit_regeln=False, **SCHNELL)
-        mit = einrichten(Layout(raum(4.6, 5.2, rt), [], Bewohner()), seed=2, **SCHNELL)
+        ohne = einrichten(Layout(raum(4.6, 5.2, rt), [], Bewohner()), seed=2, mit_regeln=False, **VOLL)
+        mit = einrichten(Layout(raum(4.6, 5.2, rt), [], Bewohner()), seed=2, **VOLL)
         assert mit.ergebnis.machbar and len(mit.layout.moebel) > len(ohne.layout.moebel), rt
         assert mit.ergebnis.score >= ohne.ergebnis.score - 10, (rt, mit.ergebnis.score, ohne.ergebnis.score)
         assert mit.regeln
