@@ -27,7 +27,7 @@ AUSGANG = os.path.join(HIER, "ausgabe", "app")
 TEILEN = False                                   # True = öffentlicher Link für Freunde/Lehrperson (72 h)
 
 from fengshui.einrichten import (RAUMTYPEN, richte_foto_ein, tuer_frage_text, tuer_unsicher,  # noqa: E402
-                                 zeichne_tuer_frage, zimmer_einrichten)
+                                 zimmer_einrichten)
 from fengshui.ml import Personalisierung  # noqa: E402
 from fengshui.modell import Bewohner  # noqa: E402
 
@@ -61,6 +61,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 # ====================================================================== 🛋 Leeres Zimmer einrichten
 def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", tuer_lage="nah", demo=False,
                   fortschritt=gr.Progress()):
+    unsicher = False
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
     bewohner = Bewohner(paar=bool(paar), pflanzen_sind_freunde=bool(pflanzen))
@@ -78,11 +79,11 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
             fortschritt(0.05, desc="Vermesse das Zimmer (beim ersten Mal werden die KI-Modelle geladen) …")
             v = _vermessung(foto, raumtyp, breite)
             tuer = tuer or "frage"
+            unsicher = False
             if tuer == "frage":
-                if tuer_unsicher(v):          # Foto zeigt keine Tür sicher → erst fragen, dann einrichten
-                    bild = zeichne_tuer_frage(v, os.path.join(ordner, "wo_ist_die_tuer.png"))
-                    return (foto, None, bild, tuer_frage_text(v), "", [],
-                            gr.update(value="frage", elem_classes=["frage"]))
+                # Erst schätzen, dann fragen: Ist die Tür im Foto unsicher, wird trotzdem sofort mit der besten
+                # Schätzung eingerichtet – die Frage erscheint zusätzlich, damit man das Ergebnis verfeinern kann.
+                unsicher = tuer_unsicher(v)
                 tuer = "auto"
             fortschritt(0.3, desc="Wähle und stelle die Möbel nach der Regelbasis …")
             r = zimmer_einrichten(foto, raumtyp, stil, budget, ausgabe_ordner=ordner, bewohner=bewohner,
@@ -106,6 +107,11 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
         kopf += "\n\n**Warum so?**\n" + "\n".join(f"- {h}" for h in warum)
     downloads = [d["einkaufsliste.html"], d["uebersicht.png"], d["eingerichtet.jpg"], d["grundriss.png"],
                  d["einkaufsliste.json"]]
+    if not demo and unsicher:
+        kopf = ("> ⚠ **Die Tür ist nur geschätzt** – der Vorschlag unten nutzt diese Vermutung.\n\n"
+                + tuer_frage_text(v) + "\n\n---\n" + kopf)
+        return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads,
+                gr.update(value="frage", elem_classes=["frage"]))
     return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads,
             gr.update(elem_classes=[]))
 
