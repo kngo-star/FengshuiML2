@@ -39,6 +39,7 @@ class RuleDefinition:
     source: str = ""
     legacy: tuple[str, ...] = ()
     when: dict[str, Any] = field(default_factory=dict, hash=False, compare=False)
+    book: tuple[str, ...] = ()
 
     @property
     def is_hard(self) -> bool:
@@ -65,8 +66,20 @@ def conditions_met(when: Optional[dict], room: Room, profile: Profile) -> bool:
         elif key.startswith("profile."):
             if profile.get(key.split(".", 1)[1]) != val:
                 return False
+        elif key.startswith("profile_not."):
+            if profile.get(key.split(".", 1)[1]) == val:
+                return False
+        elif key.startswith("profile_min."):
+            v = profile.get(key.split(".", 1)[1])
+            if v is None or v < val:
+                return False
+        elif key.startswith("profile_max."):
+            v = profile.get(key.split(".", 1)[1])
+            if v is None or v > val:
+                return False
         else:
-            raise ConfigError(f"Unbekannte Bedingung '{key}' (erlaubt: min_area, max_area, has_window, profile.<feld>)")
+            raise ConfigError(f"Unbekannte Bedingung '{key}' (erlaubt: min_area, max_area, has_window, "
+                              "profile.<feld>, profile_not.<feld>, profile_min.<feld>, profile_max.<feld>)")
     return True
 
 
@@ -153,7 +166,8 @@ def parse_rules(data: dict) -> list[RuleDefinition]:
         rules.append(RuleDefinition(
             id=raw["id"], name=raw["name"], kind=kind, room_types=tuple(raw["room_types"]),
             weight=float(raw["weight"]), check=raw["check"], params=dict(raw.get("params", {})),
-            source=raw.get("source", ""), legacy=tuple(raw.get("legacy", [])), when=dict(raw.get("when", {}))))
+            source=raw.get("source", ""), legacy=tuple(raw.get("legacy", [])), when=dict(raw.get("when", {})),
+            book=tuple(raw.get("book", []))))
     return rules
 
 
@@ -170,6 +184,9 @@ def _validate_programs(programs: dict, catalog: Catalog) -> None:
             for lst in lists:
                 for c in lst:
                     catalog.item(c["item"])
+            for c in s.get("count_if", []):
+                if "when" not in c or not isinstance(c.get("count"), int) or c["count"] < 1:
+                    raise ConfigError(f"{where}: count_if braucht 'when' und eine positive ganze Zahl 'count'")
             att = s.get("attach")
             if att and att.get("to") not in slots:
                 raise ConfigError(f"{where}: attach.to='{att.get('to')}' ist kein Slot dieses Raums")
@@ -202,9 +219,13 @@ def book_references(rule: RuleDefinition) -> list[str]:
         from ..buchregeln import BUCHREGELN
     except Exception:                      # Engine läuft auch ohne die alte Regelbasis
         return []
-    refs = []
+    refs = list(rule.book)
+    known = {b.id for b in BUCHREGELN}
+    for r in refs:
+        if r not in known:
+            raise ConfigError(f"rules.json, {rule.id}: Buchregel '{r}' gibt es nicht in fengshui/buchregeln.py")
     wanted = {f"grundriss:{x}" for x in rule.legacy}
     for b in BUCHREGELN:
-        if wanted & set(b.pruefung):
+        if wanted & set(b.pruefung) and b.id not in refs:
             refs.append(b.id)
     return refs

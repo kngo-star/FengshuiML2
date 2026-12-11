@@ -192,14 +192,64 @@ class Furniture:
         return f
 
 
+STORAGE_NEEDS = ("wenig", "normal", "viel")
+
+
 @dataclass
 class Profile:
-    """Angaben der Bewohner, die Regeln oder das Raumprogramm beeinflussen."""
+    """Angaben der Bewohner, die Regeln oder das Raumprogramm beeinflussen.
+
+    `None` heißt „nicht gefragt / unbekannt“ – dafür stellt preferences.py gezielte Rückfragen und nimmt bis zur
+    Antwort einen sicheren Standard an (1 Person, keine Pflanzen im Schlafzimmer, normaler Stauraum).
+    `couple` und `plants_ok_in_bedroom` bleiben für den alten Code erhalten und werden synchron gehalten.
+    """
     couple: bool = False
-    works_from_home: bool = False
+    works_from_home: Optional[bool] = None    # Arbeitsplatz gebraucht? (None = nicht gefragt → kein Schreibtisch)
     has_tv: bool = True
     plants_ok_in_bedroom: bool = False
     guests: int = 0
+    occupants: Optional[int] = None        # wie viele Personen nutzen den Raum (Wohn-/Esszimmer: Sitzplätze)
+    sleepers: Optional[int] = None         # wie viele Personen schlafen im Bett (1 oder 2)
+    wants_plants: Optional[bool] = None    # Pflanzen gewünscht? (Schlafzimmer: nur wenn sie Ruhe geben, SZ-12)
+    storage_need: Optional[str] = None     # "wenig" | "normal" | "viel"
+
+    def __post_init__(self):
+        if self.sleepers is None and self.couple:
+            self.sleepers = 2
+        if self.sleepers is not None:
+            if not 1 <= int(self.sleepers) <= 2:
+                raise ValueError("sleepers: 1 oder 2 Personen pro Bett (mehr Personen = mehrere Betten/Räume)")
+            self.sleepers = int(self.sleepers)
+            self.couple = self.sleepers >= 2
+        if self.occupants is not None and int(self.occupants) < 1:
+            raise ValueError("occupants muss mindestens 1 sein")
+        if self.wants_plants is not None:
+            self.plants_ok_in_bedroom = bool(self.wants_plants)
+        if self.storage_need is not None and self.storage_need not in STORAGE_NEEDS:
+            raise ValueError(f"storage_need muss eines von {STORAGE_NEEDS} sein")
+
+    # ---- abgeleitete Werte (mit sicherem Standard, wenn unbekannt) – nutzbar in Bedingungen als profile.<name>
+    @property
+    def sleepers_n(self) -> int:
+        return self.sleepers or 1
+
+    @property
+    def occupants_n(self) -> int:
+        return max(self.occupants or 1, self.sleepers_n)
+
+    @property
+    def storage(self) -> str:
+        return self.storage_need or "normal"
+
+    @property
+    def plants_wanted(self) -> bool:
+        """Pflanzen außerhalb des Schlafzimmers: Standard ja (Buch: Lebens-Chi), nur ein klares Nein schaltet ab."""
+        return self.wants_plants is not False
+
+    def unknown(self) -> list[str]:
+        """Felder, nach denen noch nicht gefragt wurde."""
+        return [k for k in ("sleepers", "occupants", "wants_plants", "storage_need", "works_from_home")
+                if getattr(self, k) is None]
 
     def get(self, key: str, default=None):
         return getattr(self, key, default)

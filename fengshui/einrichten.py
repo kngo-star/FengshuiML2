@@ -474,6 +474,7 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
         hinweise.append("Aus Platzgründen weggelassen: " + ", ".join(weggelassen) + ".")
     if erg.machbar:
         hinweise += begruende(lay, gewichte, zusatz)        # warum steht das Bett genau hier?
+        hinweise += platz_hinweise(lay)                     # Bett zu groß? Raum zu voll? → Platzlösungen
 
     # ---- Einrichtungsregeln, Phase 'nachher': hängt vom fertigen Grundriss ab (z. B. Sofa steht frei →
     #      Konsole dahinter). Wird nur übernommen, wenn alles machbar bleibt und der Score nicht sinkt.
@@ -959,3 +960,21 @@ def uebersicht(foto, bild, e: Einrichtung, datei: Optional[str] = None, v=None, 
         plt.show()
     else:
         plt.close(fig)
+
+
+def platz_hinweise(lay: Layout, max_tipps: int = 2) -> list[str]:
+    """Platz-Analyse der Regel-Engine für das fertige Zimmer: nur wenn es eng wird oder das Bett den Raum
+    dominiert (Buch SZ-47, SZ-22, OR-04). Wand-, Decken- und flache Objekte zählen nicht als Bodenfläche."""
+    try:
+        from .engine.adapter import from_legacy_layout
+        from .engine.rules import load_config
+        from .engine.space import analyse_space
+        nicht_boden = set(FLACH) | set(WANDOBJEKTE) | set(DECKENOBJEKTE)
+        boden = replace(lay, moebel=[m for m in lay.moebel if m.typ not in nicht_boden])
+        cfg = load_config()
+        rep = analyse_space(from_legacy_layout(boden, existing_from_fixed=True), cfg)
+    except Exception:                       # Engine-Hinweis ist ein Zusatz – darf das Einrichten nie stoppen
+        return []
+    if rep.level not in ("eng", "überfüllt") and (rep.bed_share or 0) <= cfg.defaults["space"]["bed_warn_share"]:
+        return []
+    return [rep.text().split("\n")[0]] + [f"Platz schaffen: {a.line()}" for a in rep.advice[:max_tipps]]

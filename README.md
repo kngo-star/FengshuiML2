@@ -16,7 +16,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 85 = 77 aus dem Buch + 8 Menschenverstand (H08–H15) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`tests_ausfuehren.py`) | 108 |
+| Tests (`python -m pytest tests`) | 296 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -481,10 +481,11 @@ Küche, Bad, Studio), für leere und teilmöblierte Räume, Teilansichten und Gr
 | `config/furniture.json` | Möbelkatalog: Maße, Platzierungsart, Nutzflächen |
 | `config/room_programs.json` | Raumprogramm je Raumtyp: Basis (P1) / Ergänzung (P2/P3), Größen nach Fläche, angehängte Stücke |
 | `config/defaults.json` | Planer-, Szenario-, Rückfrage- und Vision-Parameter |
-| `models.py` | `Room`, `Opening` (door/window/balcony_door), `Furniture` (existing/fixed), `ScanFlags` (`missing_door`, `partial_view`, `unknown_dimensions` …) |
+| `models.py` | `Room`, `Opening` (door/window/balcony_door), `Furniture` (existing/fixed), `Profile` (Personen, Pflanzen, Stauraum, Arbeitsplatz), `ScanFlags` (`missing_door`, `partial_view`, `unknown_dimensions` …) |
 | `checks.py` / `evaluator.py` | Prüffunktionen (keine Zahlen im Code) / Auswertung je Regel: gilt? aktiv? erfüllt? |
 | `planner.py` | Prioritäts-Planer: Beam-Search, harte Constraints zuerst, Reparatur (kleinere Variante), Begründungen |
-| `uncertainty.py` | Rückfragen zum Antippen + **3 Szenarien** mit je einem regelkonformen Plan |
+| `uncertainty.py` / `preferences.py` | Rückfragen zum Antippen (Raum + Bewohner) + **3 Szenarien** mit je einem regelkonformen Plan |
+| `space.py` | Platz-Analyse: Belegung, Bettanteil, Platzlösungen mit Buchregel |
 | `vision.py` / `assistant.py` | Foto → Raumabschnitt, Maße, Tür/Fenster, Flags · Nutzer-Ablauf: 1 Foto → Fragen → Plan oder 3 Bild-Optionen |
 
 **Ausprobieren:** `python einrichtung_planen.py --demo` (Bilder in `ausgabe/engine/`) ·
@@ -492,6 +493,29 @@ Küche, Bad, Studio), für leere und teilmöblierte Räume, Teilansichten und Gr
 
 **Neue Regel:** Eintrag in `rules.json` + Prüffunktion mit `@check("name")` in `checks.py` + Testfall in
 `tests/test_engine_regeln.py` (`FAELLE`) – `test_jede_regel_hat_einen_testfall` erzwingt das.
+
+### Wenig Platz, große Betten, Personen & Pflanzen (Dez. 2026)
+
+| Regel | Art | Was sie prüft | Buch |
+|---|---|---|---|
+| `H-OCCUPANCY` | hart | Möbel belegen höchstens 50 % der Bodenfläche (Schlafräume 55 %, Bad/Küche 60 %) – Teppiche zählen nicht | OR-04, WZ-21, SZ-47, BA-14 |
+| `H-BED-SLEEPERS` | hart | Liegefläche ≥ 90 cm (1 Person) bzw. ≥ 140 cm (2 Personen) | SZ-25, SZ-53 |
+| `S-BED-PROPORTION` | weich | Bett nimmt ideal ≤ 25 % der Fläche ein, Strafe bis 45 % | SZ-47, SZ-22 |
+| `S-SPACE-IN-FRONT` | weich | vor Fußende/Sofa mindestens 60, angenehm 90 cm frei | SZ-22, GL-15 |
+| `S-TALL-TO-BACK` | weich | hohe Schränke/Regale weg vom Eingang (≥ 35 % der Raumdiagonale) | SZ-47, EI-17 |
+| `S-ENOUGH-SEATS` | weich | Sitzplätze ≥ Personen (nur wenn die Personenzahl bekannt ist) | WZ-03 |
+
+- **Fehlt ein Basis-Möbel (Priorität 1)**, verkleinert der Planer zuerst das größte Stück – auch das fehlende selbst
+  (Paar-Bett 160 → 140, Schrank → Schiebetüren). Reicht das nicht, lockert er **benannte** Regeln in fester
+  Reihenfolge (`defaults.json → planner.anchor_fallback`: Durchgang 50 cm, Eingang 80 cm, …) und schreibt jede
+  Lockerung als „Notlösung“ in den Plan. Ohne Zufall: gleiche Eingabe → gleiches Ergebnis.
+- **Platz-Analyse** (`engine/space.py`): Belegung in %, Bettanteil, und konkrete Lösungen mit Ersparnis in m², z. B.
+  „Bett 180 (Bestand) → Bett 120×200 reicht für 1 Person (spart 1,26 m²)“. Texte und Schwellen: `defaults.json → space`.
+  Erscheint auch in der App unter „Warum so?“, wenn es eng wird oder das Bett den Raum dominiert.
+- **Rückfragen zu den Bewohnern** (`engine/preferences.py`): Wie viele schlafen im Bett? Wie viele wohnen/essen hier?
+  Pflanzen gewünscht? Wie viel Stauraum? Arbeitsplatz? – blockieren nie; bis zur Antwort gilt ein sicherer Standard,
+  der im Bericht steht. `Profile(sleepers=2, occupants=4, wants_plants=True, storage_need="viel", works_from_home=True)`.
+- **Tür unklar / Teilansicht:** Die Türfrage bietet „Grundriss / Skizze von oben hochladen“ an; bis dahin 3 Optionen.
 
 **Foto-Modelle:** Standard-Backend `moge2` (MoGe-2), Mehrbild `depth-anything/DA3NESTED-GIANT-LARGE`, Segmentierung
 OneFormer (ADE20K). Ohne diese Pakete funktioniert alles außer `measure_photo()`; das alte Depth Anything V2 bleibt als
