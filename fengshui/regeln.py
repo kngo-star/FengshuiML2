@@ -821,7 +821,8 @@ def _c03(layout):
             bef.append(Befund(min(1.0, (d_f - 1.0) / 2), f"{p.name} steht {d_f:.1f} m vom Fenster (zu wenig Licht)", p.name))
         if raum.raumtyp in ("schlafzimmer", "gaestezimmer", "studio"):
             if not layout.bewohner.pflanzen_sind_freunde:
-                bef.append(Befund(0.3, f"{p.name}: im Schlafzimmer eigentlich keine Pflanzen (Yang-Energie)", p.name))
+                wo = "im Schlafbereich" if raum.raumtyp == "studio" else "im Schlafzimmer"
+                bef.append(Befund(0.3, f"{p.name}: {wo} eigentlich keine Pflanzen (Yang-Energie)", p.name))
             for b in layout.finde("bett"):
                 d = g.abstand_rechtecke(p.rechteck, b.rechteck)
                 if d < 1.5:

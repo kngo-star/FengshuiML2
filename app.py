@@ -59,7 +59,8 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
-def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", tuer_lage="nah", demo=False,
+def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", tuer_lage="nah", tiefe=0,
+                  demo=False,
                   fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
@@ -77,7 +78,7 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
                                 ausgabe=False)
         else:
             fortschritt(0.05, desc="Vermesse das Zimmer (beim ersten Mal werden die KI-Modelle geladen) …")
-            v = _vermessung(foto, raumtyp, breite)
+            v = _vermessung(foto, raumtyp, breite, tiefe)
             tuer = tuer or "frage"
             unsicher = False
             if tuer == "frage":
@@ -119,16 +120,17 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
 _VERMESSUNGEN: dict = {}     # Foto → Vermessung: Nach der Tür-Frage nicht alles neu rechnen (spart ~1 Minute)
 
 
-def _vermessung(foto: str, raumtyp: str, breite):
+def _vermessung(foto: str, raumtyp: str, breite, tiefe=None):
     """Vermessung aus dem Zwischenspeicher – jede Einrichtung bekommt eine eigene Kopie (Tür setzen ändert sie)."""
     import copy
     from fengshui.foto3d import zimmer_aus_foto
-    schluessel = (foto, os.path.getmtime(foto), raumtyp, breite or None)
+    schluessel = (foto, os.path.getmtime(foto), raumtyp, breite or None, tiefe or None)
     if schluessel not in _VERMESSUNGEN:
         if len(_VERMESSUNGEN) >= 3:
             _VERMESSUNGEN.pop(next(iter(_VERMESSUNGEN)))
         _VERMESSUNGEN[schluessel], _, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True,
-                                                         bekannte_breite=breite or None)
+                                                         bekannte_breite=breite or None,
+                                                         bekannte_tiefe=tiefe or None)
     return copy.deepcopy(_VERMESSUNGEN[schluessel])
 
 
@@ -138,7 +140,7 @@ def demo_ui(raumtyp, stil, budget, paar, pflanzen, fortschritt=gr.Progress()):
 
 
 # ====================================================================== 🪄 Zimmer verbessern
-def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_hinten=False, fortschritt=gr.Progress()):
+def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer="frage", tuer_lage="nah", fortschritt=gr.Progress()):
     if not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen.")
     from fengshui.foto_korrektur import foto_korrigieren
@@ -147,13 +149,21 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_hinten=False, forts
         fortschritt(0.05, desc="Erkenne Möbel und vermesse das Zimmer (beim ersten Mal: Modelle laden) …")
         r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=bool(paar)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None,
-                             bekannte_tiefe=tiefe or None, foto_von_tuer=bool(tuer_hinten), zeigen=False)
+                             bekannte_tiefe=tiefe or None, foto_von_tuer=True, tuer=tuer or "frage",
+                             tuer_lage=tuer_lage or "nah", zeigen=False)
     except Exception as fehler:
         raise _fehler(fehler) from fehler
     vorher, nachher = r["vorher"].score, r["nachher"].score
-    kopf = (f"### {RAUM_NAMEN.get(r['raumtyp'], r['raumtyp'])} – Score **{vorher:.0f}** → **{nachher:.0f}**/100\n"
-            + ("\n".join(f"- {z}" for z in r["legende"]) if r["legende"]
-               else "Keine Änderung nötig – dein Zimmer passt schon gut."))
+    if r["legende"]:
+        was = "\n".join(f"- {z}" for z in r["legende"])
+    elif vorher < 70:
+        was = "Keine bessere Anordnung gefunden – schau dir die Hinweise in der Analyse unten an."
+    else:
+        was = "Keine Änderung nötig – dein Zimmer passt schon gut."
+    kopf = f"### {RAUM_NAMEN.get(r['raumtyp'], r['raumtyp'])} – Score **{vorher:.0f}** → **{nachher:.0f}**/100\n" + was
+    if (tuer or "frage") == "frage" and tuer_unsicher(r["vermessung"]):
+        kopf = ("> ⚠ **Die Tür ist nur geschätzt** – gib oben an, wo sie ist, und klick nochmal.\n\n"
+                + tuer_frage_text(r["vermessung"]) + "\n\n---\n" + kopf)
     d = r["dateien"]
     return (r["korrigiert"], r["erklaerung"], d["vorher_nachher"], kopf, r["analyse"].text(),
             [d[k] for k in ("korrigiert", "aenderungen", "vorher_nachher", "erkennung", "erkennungen",
@@ -196,8 +206,12 @@ def seite() -> gr.Blocks:
                     with gr.Accordion("Mehr Einstellungen", open=False):
                         paar = gr.Checkbox(label="Zwei Personen im Bett (breiteres Bett)")
                         pflanzen = gr.Checkbox(label="Pflanzen im Schlafzimmer geben mir Ruhe")
-                        breite = gr.Number(label="Raumbreite in m, falls bekannt (0 = unbekannt) – macht die Maße genauer",
+                        breite = gr.Number(label="Raumbreite in m (von links nach rechts im Foto), 0 = unbekannt",
                                            value=0, minimum=0, maximum=12)
+                        tiefe = gr.Number(label="Raumtiefe in m (von dir bis zur hinteren Wand), 0 = unbekannt",
+                                          value=0, minimum=0, maximum=12)
+                        gr.Markdown("<small>Breite **und** Tiefe zusammen machen die Maße viel genauer – besonders "
+                                    "bei Fotos aus WhatsApp & Co. (dort fehlen die Kameradaten).</small>")
                     los = gr.Button("✨ Zimmer einrichten", variant="primary", elem_id="knopf-los")
                     demo = gr.Button("Kein Foto? Demo-Zimmer ausprobieren")
                     gr.Markdown("**Tipp fürs Foto:** aus einer Ecke diagonal fotografieren, Weitwinkel 0,5×, "
@@ -213,7 +227,7 @@ def seite() -> gr.Blocks:
             dateien = gr.File(label="Herunterladen (die HTML-Datei kann man auch verschicken)",
                               file_count="multiple")
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, tuer]
-            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer, tuer_lage], aus)
+            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer, tuer_lage, tiefe], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):
@@ -230,7 +244,9 @@ def seite() -> gr.Blocks:
                                        value=0, minimum=0, maximum=12)
                     gr.Markdown("<small>Breite **und** Tiefe angeben macht die Vermessung viel genauer – "
                                 "besonders bei Fotos aus WhatsApp & Co. (dort fehlen die Kameradaten).</small>")
-                    tuer2 = gr.Checkbox(label="Die Zimmertür ist nicht im Bild – sie ist hinter mir")
+                    tuer2 = gr.Dropdown(TUER_AUSWAHL, value="frage", label="Wo ist die Zimmertür? (aus Sicht des "
+                                        "Fotos – wichtig für Bett, Sofa und Schreibtisch)")
+                    tuer_lage2 = gr.Radio(TUER_LAGE_AUSWAHL, value="nah", label="Wo an dieser Wand?")
                     los2 = gr.Button("🔍 Analysieren und verbessern", variant="primary")
                 with gr.Column(scale=2):
                     kopf2 = gr.Markdown("Hier erscheint das Ergebnis.")
@@ -242,7 +258,7 @@ def seite() -> gr.Blocks:
             vergleich = gr.Image(label="Vorher / Nachher mit Begründungen", interactive=False)
             analyse = gr.Textbox(label="Ausführliche Analyse (laut Buch)", lines=18, interactive=False)
             dateien2 = gr.File(label="Herunterladen", file_count="multiple")
-            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer2],
+            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer2, tuer_lage2],
                        [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2])
 
         gr.Markdown("<small>Feng Shui ist ein Gestaltungs-Regelwerk, keine wissenschaftlich belegte Wirkung. "
