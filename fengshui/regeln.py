@@ -169,11 +169,22 @@ def _h02(layout):
 def _h03(layout):
     bef = []
     for t in layout.raum.tueren:
-        zone = g.tuer_schwenkbereich(t, layout.raum)
-        for m in _boden(layout):
-            f = g.ueberlappung(zone, m.rechteck)
-            if f > 0.01:
-                bef.append(Befund(1.0, f"{m.name} steht im Aufschlag der {t.typ} ({t.wand})", m.name))
+        zonen = [g.tuer_schwenkbereich(t, layout.raum)]
+        if t.typ == "balkontuer" and t.breite > g.MAX_FLUEGEL + 0.3:
+            # Breite Glasfront: festes Feld + EIN Flügel. Welche Seite aufgeht, sieht man im Foto nicht –
+            # es reicht, wenn eine Seite frei aufgehen kann.
+            x1, y1, x2, y2 = zonen[0]
+            fl = g.MAX_FLUEGEL
+            if t.wand in ("unten", "oben"):
+                zonen = [(x1, y1, x1 + fl, y2), (x2 - fl, y1, x2, y2)]
+            else:
+                zonen = [(x1, y1, x2, y1 + fl), (x1, y2 - fl, x2, y2)]
+        kandidaten = []
+        for zone in zonen:
+            im_weg = [m for m in _boden(layout) if g.ueberlappung(zone, m.rechteck) > 0.01]
+            kandidaten.append(im_weg)
+        for m in min(kandidaten, key=len):
+            bef.append(Befund(1.0, f"{m.name} steht im Aufschlag der {t.typ} ({t.wand})", m.name))
     return bef
 
 
@@ -1431,7 +1442,7 @@ def _c08(layout):
             return [Befund(0.3, "Raum ohne Fenster – gut lüften, Licht an die Wände")]
         s = 1.0 if raum.raumtyp in _FENSTER_PFLICHT else 0.5
         return [Befund(s, f"{raum.raumtyp.capitalize()} ohne Fenster – Chi kann nicht zirkulieren")]
-    tueren = raum.tueren
+    tueren = raum.zimmertueren                     # die Balkontür IST das Fenster – nicht mit sich selbst vergleichen
     if tueren and all(f.wand == t.wand for f in fenster for t in tueren):
         return [Befund(0.4, "Tür und Fenster liegen auf derselben Wand – der hintere Raum bekommt wenig Chi")]
     return []

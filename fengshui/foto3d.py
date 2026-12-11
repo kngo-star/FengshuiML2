@@ -751,7 +751,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         quelle[name] = idx
 
     # ---------- 5. Tür hinter der Kamera?
-    if foto_von_tuer and not raum.tueren:
+    if foto_von_tuer and not raum.zimmertueren:          # eine erkannte Balkontür ist nicht die Zimmertür
         rueck = (-blick[0], -blick[1])
         wand = max(WAND_NORMALE, key=lambda w: -(WAND_NORMALE[w][0] * rueck[0] + WAND_NORMALE[w][1] * rueck[1]))
         pos = kam_pos[0] if wand in ("unten", "oben") else kam_pos[1]
@@ -759,8 +759,8 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         von = float(np.clip(pos - 0.45, 0.05, L - 0.95))
         raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), 0.9))
         hinweise.append(f"Tür hinter der Kamera angenommen (Wand '{wand}').")
-    if not raum.tueren:
-        hinweise.append("Keine Tür gefunden – bitte Tür eintragen oder `foto_von_tuer=True` setzen, "
+    if not raum.zimmertueren:
+        hinweise.append("Keine Zimmertür gefunden – bitte Tür eintragen oder `foto_von_tuer=True` setzen, "
                         "sonst fehlen die Regeln zur Kommandoposition.")
     if not raum.fenster:
         hinweise.append("Kein Fenster erkannt – falls vorhanden, bitte nachtragen.")
