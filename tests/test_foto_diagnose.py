@@ -105,3 +105,34 @@ def test_bildwinkel_aus_raummassen():
                                          raumtyp="wohnzimmer")
     assert abs(winkel - 82) <= 3
     assert abs(v.layout.raum.breite - wahr.breite) < 0.25 and abs(v.layout.raum.tiefe - wahr.tiefe) < 0.25
+
+
+def test_foto_korrigieren_mit_tuer_angabe():
+    """„Zimmer verbessern“ nimmt die Tür-Angabe wie „Leeres Zimmer einrichten“ (hier: links im Bild)."""
+    import tempfile
+    from PIL import Image
+    from fengshui.demo_zimmer import demo_vermessung
+    from fengshui.einrichten import tuer_orte_waende
+    from fengshui.foto_korrektur import foto_korrigieren
+    from fengshui.modell import Moebel
+    rgb, v, _ = demo_vermessung("schlafzimmer")
+    v.layout.moebel.append(Moebel("bett", 1.6, 2.0, 0.5, "Bett", x=1.5, y=1.5, rot=0))
+    with tempfile.TemporaryDirectory() as ordner:
+        pfad = os.path.join(ordner, "demo.jpg")
+        Image.fromarray(rgb).save(pfad)
+        wand = tuer_orte_waende(v)["links"]
+        r = foto_korrigieren(pfad, "schlafzimmer", ausgabe_ordner=ordner, vermessung=(v, []),
+                             tuer="links", tuer_lage="mitte", zeigen=False)
+    tueren = r["vermessung"].layout.raum.tueren
+    assert len(tueren) == 1 and tueren[0].wand == wand
+
+
+def test_doppelte_foto_hinweise_nur_einmal():
+    from fengshui.analyse import analysiere
+    from fengshui.bewertung import bewerte
+    from tests.test_regeln import bett, layout, raum
+    lay = layout(raum(), bett())
+    e = bewerte(lay)
+    h = [("✗", "F05", "Pflanze direkt am Bett"), ("✗", "F05", "Pflanze direkt am Bett")]
+    a = analysiere(lay, e, lay, e, [], h)
+    assert len(a.foto_hinweise) == 1
