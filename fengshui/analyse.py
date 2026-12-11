@@ -254,7 +254,9 @@ def analysiere(ist: Layout, e_ist: Ergebnis, neu: Optional[Layout] = None, e_neu
     for stufe, regel, text in (foto_hinweise or []):
         if regel in ("F99", "F00"):
             continue
-        a.foto_hinweise.append((stufe, text, FOTO_ERKLAERUNG.get(regel, "")))
+        eintrag = (stufe, text, FOTO_ERKLAERUNG.get(regel, ""))
+        if eintrag not in a.foto_hinweise:          # z. B. zwei Pflanzen → derselbe Hinweis nur einmal
+            a.foto_hinweise.append(eintrag)
 
     # ---------- 6. Checkliste: übrige Buch-Tipps für diesen Raum (wichtigste zuerst, raumspezifische vor allgemeinen)
     tipps = [r for r in raumregeln if r.art == "tipp" and r.id not in gedeckte_buchregeln and r.prio <= 2]
