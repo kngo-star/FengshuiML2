@@ -38,6 +38,15 @@ RAUM_AUSWAHL = [(RAUM_NAMEN[r], r) for r in RAUMTYPEN]
 STIL_AUSWAHL = [("Natur – Eiche, Beige", "natur"), ("Hell – Birke, Hellgrau", "hell"),
                 ("Dunkel – Nussbaum, Anthrazit", "dunkel")]
 BUDGET_AUSWAHL = [("günstig", "guenstig"), ("mittel", "mittel"), ("gehoben", "gehoben")]
+PERSONEN_AUSWAHL = [("1 Person", "1"), ("2 Personen", "2")]
+PFLANZEN_AUSWAHL = [("ja, gern (als Gruppe ans Fenster)", "ja"), ("nein", "nein")]
+
+
+def _ja(wert) -> bool:
+    """Radio-Antwort („2“/„ja“) oder alter Checkbox-Wert (True/False) → bool."""
+    return wert is True or str(wert).lower() in ("2", "ja", "true")
+
+
 TUER_LAGE_AUSWAHL = [("nah bei mir", "nah"), ("Mitte", "mitte"), ("weites Ende", "fern")]
 TUER_AUSWAHL = [("noch nicht angegeben – bei Unsicherheit nachfragen", "frage"),
                 ("schätzen lassen (aus dem Foto, sonst hinter mir)", "auto"), ("hinter mir – ich stand in der Tür", "hinten"),
@@ -65,7 +74,7 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
     unsicher = False
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
-    bewohner = Bewohner(paar=bool(paar), pflanzen_sind_freunde=bool(pflanzen))
+    bewohner = Bewohner(paar=_ja(paar), pflanzen_sind_freunde=_ja(pflanzen))
     gewichte = Personalisierung().gewichte
     ordner = _ordner()
     try:
@@ -147,7 +156,7 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer="frage", tuer_lage=
     ordner = _ordner()
     try:
         fortschritt(0.05, desc="Erkenne Möbel und vermesse das Zimmer (beim ersten Mal: Modelle laden) …")
-        r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=bool(paar)),
+        r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=_ja(paar)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None,
                              bekannte_tiefe=tiefe or None, foto_von_tuer=True, tuer=tuer or "frage",
                              tuer_lage=tuer_lage or "nah", zeigen=False)
@@ -200,12 +209,13 @@ def seite() -> gr.Blocks:
                     raum = gr.Dropdown(RAUM_AUSWAHL, value="schlafzimmer", label="Was soll es werden?")
                     stil = gr.Radio(STIL_AUSWAHL, value="natur", label="Stil")
                     budget = gr.Radio(BUDGET_AUSWAHL, value="mittel", label="Budget")
+                    paar = gr.Radio(PERSONEN_AUSWAHL, value="1", label="Wie viele Personen schlafen im Bett?")
+                    pflanzen = gr.Radio(PFLANZEN_AUSWAHL, value="nein", label="Pflanzen im Schlafzimmer? (Buch: nur "
+                                        "wenn sie dir Ruhe geben)")
                     tuer = gr.Dropdown(TUER_AUSWAHL, value="frage", label="Wo ist die Zimmertür? (aus Sicht des "
                                        "Fotos – damit das Bett nicht vor der Tür steht)", elem_id="tuer")
                     tuer_lage = gr.Radio(TUER_LAGE_AUSWAHL, value="nah", label="Wo an dieser Wand?")
                     with gr.Accordion("Mehr Einstellungen", open=False):
-                        paar = gr.Checkbox(label="Zwei Personen im Bett (breiteres Bett)")
-                        pflanzen = gr.Checkbox(label="Pflanzen im Schlafzimmer geben mir Ruhe")
                         breite = gr.Number(label="Raumbreite in m (von links nach rechts im Foto), 0 = unbekannt",
                                            value=0, minimum=0, maximum=12)
                         tiefe = gr.Number(label="Raumtiefe in m (von dir bis zur hinteren Wand), 0 = unbekannt",
@@ -237,7 +247,7 @@ def seite() -> gr.Blocks:
                                      sources=["upload", "clipboard"])
                     raum2 = gr.Dropdown([("automatisch erkennen", "auto")] + RAUM_AUSWAHL, value="auto",
                                         label="Raumtyp")
-                    paar2 = gr.Checkbox(label="Zwei Personen im Bett")
+                    paar2 = gr.Radio(PERSONEN_AUSWAHL, value="1", label="Wie viele Personen schlafen im Bett?")
                     breite2 = gr.Number(label="Raumbreite in m (von links nach rechts im Foto), 0 = unbekannt",
                                         value=0, minimum=0, maximum=12)
                     tiefe2 = gr.Number(label="Raumtiefe in m (von dir bis zur hinteren Wand), 0 = unbekannt",
