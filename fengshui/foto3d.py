@@ -744,9 +744,14 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         mo.x, mo.y = round(mo.x, 2), round(mo.y, 2)
         if e.typ in ("couchtisch", "esstisch", "nachttisch", "schreibtisch") and _ist_rund(m):
             mo.rund = True
-        if randobjekte_fest and _am_bildrand(m):
-            mo.fest = True
-            hinweise.append(f"{name} ist vom Bildrand abgeschnitten – Maße unsicher, wird nicht verschoben.")
+        if _am_bildrand(m):
+            mo.angeschnitten = True
+            if randobjekte_fest:
+                mo.fest = True
+                hinweise.append(f"{name} ist vom Bildrand abgeschnitten – Maße unsicher, wird nicht verschoben.")
+            else:
+                hinweise.append(f"{name} ist vom Bildrand abgeschnitten – Maße geschätzt; wird im Grundriss umgestellt, "
+                                f"im Foto nur als Umriss gezeigt.")
         moebel.append(mo)
         quelle[name] = idx
 
@@ -863,7 +868,8 @@ def bildwinkel_aus_massen(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kam
 def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-11s-seg.pt",
                     conf: float = 0.2, kamera_in_ecke: bool = True, foto_von_tuer: bool = False,
                     fov_grad: Optional[float] = None, bekannte_breite: Optional[float] = None,
-                    bekannte_tiefe: Optional[float] = None) -> tuple[Vermessung, list[Erkennung], np.ndarray]:
+                    bekannte_tiefe: Optional[float] = None,
+                    randobjekte_fest: bool = True) -> tuple[Vermessung, list[Erkennung], np.ndarray]:
     """Foto → YOLO-Erkennung + Tiefenschätzung → Vermessung.
 
     bekannte_breite / bekannte_tiefe (optional): Wenn du EINE Länge kennst (z. B. die Raumbreite),
@@ -889,17 +895,18 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
         # beide Maße bekannt: Bildwinkel so wählen, dass das Verhältnis Breite : Tiefe stimmt
         winkel, kam, v = bildwinkel_aus_massen(rgb.shape[:2], tiefe, kam, erk, bekannte_breite, bekannte_tiefe,
                                                raumtyp=raumtyp, kamera_in_ecke=kamera_in_ecke,
-                                               foto_von_tuer=foto_von_tuer)
+                                               foto_von_tuer=foto_von_tuer, randobjekte_fest=randobjekte_fest)
         winkel_hinweis = f"Bildwinkel aus deinen Raummaßen geschätzt: {winkel:.0f}° (Foto ohne Kameradaten)."
     else:
-        v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer)
+        v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
+                     randobjekte_fest=randobjekte_fest)
     bekannt = [(bekannte_breite, v.layout.raum.breite), (bekannte_tiefe, v.layout.raum.tiefe)]
     faktoren = [b / g for b, g in bekannt if b and g > 0]
     if faktoren:
         f = float(np.mean(faktoren)) * v.skalierung
         tiefe = tiefe * f
         v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
-                     tuer_kalibrierung=False)
+                     tuer_kalibrierung=False, randobjekte_fest=randobjekte_fest)
         v.skalierung = f
         v.hinweise.insert(0, f"Maßstab an deiner bekannten Länge ausgerichtet (Faktor {f:.2f}).")
     if winkel_hinweis:

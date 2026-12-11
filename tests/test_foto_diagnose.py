@@ -175,3 +175,71 @@ def test_breite_balkontuer_sperrt_nur_einen_fluegel():
     assert h03.pruefe(lay) == []                                   # rechtes Ende (am Bett vorbei) ist frei
     lay.moebel.append(Moebel("pflanze", 0.5, 0.5, 1.2, "Pflanze", x=3.6, y=3.1, rot=0, rund=True))
     assert len(h03.pruefe(lay)) == 1                               # jetzt ist an jedem Ende etwas im Weg
+
+
+# ---------------------------------------------------------------- am Bildrand angeschnittene Möbel
+def _foto_mit_angeschnittenem_bett(randobjekte_fest):
+    from fengshui.demo_zimmer import demo_raum, leeres_zimmer
+    from fengshui.foto import Erkennung
+    from fengshui.foto3d import vermesse
+    rgb, tiefe, kam, erk, _ = leeres_zimmer(demo_raum("schlafzimmer"))
+    H, W = rgb.shape[:2]
+    x1, y1, x2, y2 = 0, int(H * 0.6), int(W * 0.45), H - 1          # berührt linken und unteren Rand
+    bett = Erkennung("bett", "bed", 0.8, (x1, y1, x2, y2), poly=[[x1, y1], [x2, y1], [x2, y2], [x1, y2]])
+    v = vermesse(rgb.shape[:2], tiefe, kam, erk + [bett], "schlafzimmer", kamera_in_ecke=True,
+                 randobjekte_fest=randobjekte_fest)
+    return rgb, v
+
+
+def test_angeschnittenes_bett_darf_beim_verbessern_umziehen():
+    """Echtes Fehlerbild: Bett, Schreibtisch und Stuhl ragten aus dem Foto → alle „fest“ → der Optimierer
+    durfte nur Sofa und Pflanze schieben, der Score blieb praktisch gleich."""
+    _, v = _foto_mit_angeschnittenem_bett(randobjekte_fest=True)
+    bett = v.layout.nach_name("Bett")
+    assert bett.angeschnitten and bett.fest                      # alter Weg (z. B. reine Analyse) bleibt
+    _, v = _foto_mit_angeschnittenem_bett(randobjekte_fest=False)
+    bett = v.layout.nach_name("Bett")
+    assert bett.angeschnitten and not bett.fest
+    assert any("im Foto nur als Umriss" in h for h in v.hinweise)
+
+
+def test_angeschnittenes_bett_im_foto_nur_als_umriss():
+    """Ein halbes Bett auszuschneiden und woanders einzusetzen sähe kaputt aus – es wird nur angedeutet."""
+    from fengshui.foto_korrektur import korrigiere_foto
+    from fengshui.optimierer import Aenderung
+    rgb, v = _foto_mit_angeschnittenem_bett(randobjekte_fest=False)
+    neu = v.layout.kopie()
+    b_alt, b_neu = v.layout.nach_name("Bett"), neu.nach_name("Bett")
+    b_neu.y -= 0.5                                                # kleine Verschiebung ohne Drehung
+    a = Aenderung("Bett", "bett", (b_alt.x, b_alt.y), (b_neu.x, b_neu.y), b_alt.rot, b_neu.rot)
+    from fengshui import foto_korrektur
+    retusche = []
+    original = foto_korrektur.luecke_fuellen
+    foto_korrektur.luecke_fuellen = lambda *args, **kw: retusche.append(1) or original(*args, **kw)
+    try:
+        korr, erkl, legende = korrigiere_foto(rgb, v, neu, [a], fuellen="opencv")
+    finally:
+        foto_korrektur.luecke_fuellen = original
+    assert "nur als Umriss" in legende[0]
+    assert not retusche              # weder ausgeschnitten noch alte Stelle wegretuschiert – das Bett bleibt im Foto
+
+
+def test_studio_mit_angeschnittenem_bett_wird_deutlich_besser():
+    """Nachbau von Aminas Studio (4,1 × 3,4 m, Glasfront oben, Tür unten links): Bett und Schreibtisch
+    sind im Foto angeschnitten. Dürfen sie umziehen, steigt der Score deutlich."""
+    def lay():
+        raum = Raum("Studio", 4.1, 3.4, raumtyp="studio", oeffnungen=[
+            Oeffnung("balkontuer", "oben", 1.6, 2.3, bruestung=0.0, hoehe=2.2), Oeffnung("tuer", "unten", 0.0, 0.9)])
+        return Layout(raum, [
+            Moebel("bett", 1.6, 2.0, 0.5, "Bett", x=2.45, y=1.3, rot=0, angeschnitten=True),
+            Moebel("sofa", 1.9, 0.85, 0.8, "Sofa", x=2.55, y=2.6, rot=180),
+            Moebel("schreibtisch", 0.7, 0.6, 0.75, "Schreibtisch", x=0.9, y=2.85, rot=180, angeschnitten=True),
+            Moebel("couchtisch", 0.6, 0.6, 0.45, "Couchtisch", x=3.8, y=2.1),
+            Moebel("pflanze", 0.6, 0.6, 1.2, "Pflanze", x=3.75, y=2.95, rund=True)], Bewohner())
+    gesperrt = lay()
+    for m in gesperrt.moebel:
+        m.fest = m.angeschnitten
+    _, e_gesperrt, _, e0 = korrigiere(gesperrt, iterationen=1500, neustarts=3, ausgabe=False, seed=5)
+    neu, e_frei, aend, _ = korrigiere(lay(), iterationen=1500, neustarts=3, ausgabe=False, seed=5)
+    assert e_frei.score > e_gesperrt.score + 10
+    assert any(a.name in ("Bett", "Schreibtisch") for a in aend)

@@ -183,6 +183,12 @@ def korrigiere_foto(rgb: np.ndarray, v: Vermessung, neu: Layout, aenderungen: li
         if idx is None or m_alt.ist_wandobjekt or m_alt.ist_deckenobjekt:
             nur_umriss.append((nr, a))
             continue
+        if m_alt.angeschnitten:
+            # Nur ein Teil ist im Foto: Ausschneiden + Einsetzen sähe kaputt aus, und ein halbes Bett
+            # wegzuretuschieren auch. Darum: alte Stelle bleibt, neue Stelle als Umriss (Rest im Grundriss).
+            nur_umriss.append((nr, a))
+            legende[-1] += " (im Foto nur als Umriss – siehe Grundriss)"
+            continue
         u0, v0, z0 = v.raum_zu_pixel(m_alt.x, m_alt.y, 0.0)
         u1, v1, z1 = v.raum_zu_pixel(m_neu.x, m_neu.y, 0.0)
         if a.gedreht or not (z0 > 0.2 and z1 > 0.2):
@@ -388,7 +394,8 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
         v, erk = vermessung
     else:
         v, erk, _ = zimmer_aus_foto(pfad, raumtyp, kamera_in_ecke=kamera_in_ecke, foto_von_tuer=foto_von_tuer,
-                                    bekannte_breite=bekannte_breite, bekannte_tiefe=bekannte_tiefe)
+                                    bekannte_breite=bekannte_breite, bekannte_tiefe=bekannte_tiefe,
+                                    randobjekte_fest=False)   # auch ein angeschnittenes Bett darf umziehen
     if tuer and tuer not in ("auto", "frage"):
         from .einrichten import tuer_setzen     # „hinten“ / „links“ / „rechts“ / „gegenueber“ – wie beim Einrichten
         tuer_setzen(v, tuer, tuer_lage or "nah")
