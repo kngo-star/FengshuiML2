@@ -137,11 +137,16 @@ class Raum:
         return [o for o in self.oeffnungen if o.ist_fenster]
 
     @property
+    def zimmertueren(self) -> list[Oeffnung]:
+        """Nur echte Zimmertüren – eine Balkon-/Terrassentür ist laut Buch Fenster + Durchgang, kein Eingang."""
+        return [o for o in self.oeffnungen if o.typ == "tuer"]
+
+    @property
     def haupttuer(self) -> Optional[Oeffnung]:
         for o in self.oeffnungen:
             if o.typ == "tuer" and o.haupttuer:
                 return o
-        t = self.tueren
+        t = self.zimmertueren or self.tueren          # Balkontür nur, wenn es gar keine Zimmertür gibt
         return t[0] if t else None
 
     def wandlaenge(self, wand: str) -> float:
