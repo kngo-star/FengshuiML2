@@ -189,6 +189,7 @@ class Moebel:
     gehoert_zu: Optional[str] = None   # Name des Elternmöbels (z.B. Nachttisch -> Bett)
     seite: Optional[str] = None        # bei gehoert_zu: "links" | "rechts" | "vorne" | "hinten"
     abstand: float = 0.02              # bei gehoert_zu: Lücke zum Elternmöbel (Couchtisch z.B. 0.45)
+    angeschnitten: bool = False        # im Foto vom Bildrand abgeschnitten – Maße geschätzt, im Foto nicht verschiebbar
 
     def __post_init__(self):
         if not self.name:
