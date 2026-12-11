@@ -20,7 +20,18 @@ def rule_table(ev: Evaluation, with_book: bool = True) -> str:
     return "\n".join(rows)
 
 
-def plan_text(res: PlanResult, title: Optional[str] = None) -> str:
+def rule_summary(ev: Evaluation) -> str:
+    """Kurz: wie viele Regeln gelten hier, wie viele greifen (haben etwas zu prüfen), wie viele sind erfüllt."""
+    app = [r for r in ev.results if r.applicable]
+    act = [r for r in app if r.active]
+    ok = [r for r in act if r.ok]
+    hard = [r for r in act if r.rule.is_hard]
+    return (f"{len(ev.results)} Regeln definiert · {len(app)} gelten für diesen Raum · {len(act)} greifen "
+            f"({len(hard)} hart, {len(act) - len(hard)} weich) · {len(ok)} erfüllt · "
+            f"{len(act) - len(ok)} mit Kompromiss/Verletzung")
+
+
+def plan_text(res: PlanResult, title: Optional[str] = None, cfg: Optional[Config] = None) -> str:
     L = []
     r = res.layout.room
     L.append(f"### {title or r.room_type.capitalize()} – {r.width:.2f} × {r.depth:.2f} m ({r.area:.1f} m²)")
@@ -51,6 +62,9 @@ def plan_text(res: PlanResult, title: Optional[str] = None) -> str:
         L.append("")
         L.append("Ergänzend (ohne festen Platz im Grundriss): " +
                  "; ".join(f"{a['label']} ({a.get('reason', '')})" for a in res.accessories))
+    from .space import analyse_space
+    L.append("")
+    L.append(analyse_space(res, cfg).text())
     return "\n".join(L)
 
 
@@ -58,7 +72,7 @@ def full_report(outcome: Outcome, cfg: Optional[Config] = None) -> str:
     cfg = cfg or load_config()
     L = ["## (A) Rückfragen / 3 Optionen"]
     if not outcome.needs_input:
-        L.append("Keine Rückfragen nötig – Grundriss, Tür und Maße sind bekannt.")
+        L.append("Keine Rückfragen zum Raum nötig – Grundriss, Tür und Maße sind bekannt.")
     elif not outcome.scenarios:
         L.append("Alles Wichtige ist bekannt. Optional:")
         for q in outcome.questions:
@@ -70,12 +84,19 @@ def full_report(outcome: Outcome, cfg: Optional[Config] = None) -> str:
         L.append("Solange keine Antwort da ist, drei realistische Szenarien mit je einem regelkonformen Vorschlag:")
         for s in outcome.scenarios:
             L.append(f"- **{s.title}** – " + "; ".join(s.assumptions))
+    if outcome.preference_questions:
+        L.append("")
+        L.append("Zu euch (damit das Zimmer passt – bis zur Antwort gilt: " + ", ".join(outcome.assumed) + "):")
+        for q in outcome.preference_questions:
+            L.append(f"- {q.text}  [{' | '.join(q.options)}]\n   _Warum:_ {q.why}")
     L.append("")
     L.append("## (B) Einrichtungsvorschlag & Begründungen")
     plans = [(None, outcome.plan)] if outcome.plan else [(s.title, s.plan) for s in outcome.scenarios]
     for title, p in plans:
-        L.append(plan_text(p, title))
+        L.append(plan_text(p, title, cfg))
         L.append("")
     L.append("## (C) Aktive Regeln")
+    L.append(rule_summary(plans[0][1].evaluation))
+    L.append("")
     L.append(rule_table(plans[0][1].evaluation))
     return "\n".join(L)

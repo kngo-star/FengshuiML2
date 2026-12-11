@@ -18,6 +18,8 @@ Ablauf
 """
 from __future__ import annotations
 
+import math
+
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Optional
@@ -80,6 +82,7 @@ class PlanResult:
     notes: list[str]
     accessories: list[dict]
     assumptions: list[str] = field(default_factory=list)
+    relaxations: list[str] = field(default_factory=list)   # Notlösungen, die gelten mussten (siehe defaults.json)
 
     @property
     def feasible(self) -> bool:
@@ -107,7 +110,8 @@ class _State:
 
 
 # ====================================================================== Programm
-def resolve_program(room: Room, profile: Profile, cfg: Config) -> tuple[list[Slot], list[dict]]:
+def resolve_program(room: Room, profile: Profile, cfg: Config,
+                    extra_items: Optional[dict[str, list[str]]] = None) -> tuple[list[Slot], list[dict]]:
     if room.room_type not in cfg.programs:
         raise ValueError(f"Kein Raumprogramm für '{room.room_type}'. Vorhanden: {', '.join(sorted(cfg.programs))}")
     prog = cfg.programs[room.room_type]
@@ -122,8 +126,14 @@ def resolve_program(room: Room, profile: Profile, cfg: Config) -> tuple[list[Slo
                 choices = alt["choices"]
                 break
         start = next((i for i, c in enumerate(choices) if c.get("min_area", 0) <= room.area), len(choices) - 1)
-        s = Slot(raw["slot"], raw["priority"], [c["item"] for c in choices[start:]], raw.get("reason", ""),
-                 raw.get("attach"))
+        attach = dict(raw["attach"]) if raw.get("attach") else None
+        for alt in raw.get("count_if", []):          # z. B. 6 statt 4 Stühle ab 5 Personen
+            if attach is not None and conditions_met(alt["when"], room, profile):
+                attach["count"] = alt["count"]
+                break
+        items = [c["item"] for c in choices[start:]]
+        items += [i for i in (extra_items or {}).get(raw["slot"], []) if i not in items]   # Notlösung
+        s = Slot(raw["slot"], raw["priority"], items, raw.get("reason", ""), attach)
         slots[s.slot] = s
         order.append(s)
     roots = []
@@ -147,8 +157,9 @@ def _walk(slot: Slot):
 
 # ====================================================================== Planer
 class Planner:
-    def __init__(self, cfg: Optional[Config] = None):
+    def __init__(self, cfg: Optional[Config] = None, extra_items: Optional[dict[str, list[str]]] = None):
         self.cfg = cfg or load_config()
+        self.extra_items = extra_items or {}
         self.p = self.cfg.defaults["planner"]
         self._rule_params = {r.check: r.params for r in self.cfg.rules}
 
@@ -236,11 +247,18 @@ class Planner:
             c.x, c.y, c.rotation = parent.x, parent.y, parent.rotation
         elif side == "around":
             n, k = att.get("count", 4), att.get("index", 0)
-            dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)] if n >= 4 else [(-1, 0), (1, 0)]
-            dx, dy = dirs[k % len(dirs)]
             r = max(parent.width, parent.depth) / 2 + c.depth / 2 + self.p["chair_around_gap_m"]
-            c.x, c.y = parent.x + dx * r, parent.y + dy * r
-            c.rotation = VEC_ROT[(-dx, -dy)]
+            if n in (2, 4):
+                dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)] if n == 4 else [(-1, 0), (1, 0)]
+                dx, dy = dirs[k % len(dirs)]
+                c.x, c.y = parent.x + dx * r, parent.y + dy * r
+                c.rotation = VEC_ROT[(-dx, -dy)]
+            else:                                   # gleichmäßig im Kreis (runder Tisch, z. B. 6 Stühle)
+                a = 2 * math.pi * (k % n) / n - math.pi / 2
+                dx, dy = math.cos(a), math.sin(a)
+                c.x, c.y = parent.x + dx * r, parent.y + dy * r
+                ax = (round(dx), 0) if abs(dx) >= abs(dy) else (0, round(dy))   # Stuhl schaut zum Tisch
+                c.rotation = VEC_ROT[(-ax[0], -ax[1])]
         else:
             raise ValueError(f"Unbekannte attach.side '{side}'")
         return c
@@ -368,7 +386,7 @@ class Planner:
         for f in existing:
             f.existing = True
             f.fixed = True
-        roots, accessories = resolve_program(room, profile, self.cfg)
+        roots, accessories = resolve_program(room, profile, self.cfg, self.extra_items)
         notes = self._match_existing(roots, existing)
         assumptions = []
         if room.main_door is None:
@@ -400,7 +418,43 @@ class Planner:
         notes += self._existing_notes(lay, ev)
         not_placed = list(state.missing.values()) + self._missing_children(lay, roots, state)
         not_placed.sort(key=lambda m: (m.priority, m.slot))
-        return PlanResult(lay, ev, placements, not_placed, notes, accessories, assumptions)
+        result = PlanResult(lay, ev, placements, not_placed, notes, accessories, assumptions)
+        if not self.extra_items and self._missing_anchor(result, roots):
+            relaxed = self._plan_relaxed(room, existing, profile, explain, roots)
+            if relaxed is not None:
+                return relaxed
+        return result
+
+    # ---------------------------------------------------------------- Notlösung bei Platzmangel
+    def _missing_anchor(self, res: PlanResult, roots: list[Slot]) -> Optional[str]:
+        """Fehlt ein Basis-Möbel (Priorität 1: Bett, Schrank, Dusche …)? Ohne es wäre der Vorschlag unbrauchbar."""
+        for n in res.not_placed:
+            if n.priority == 1 and any(r.slot == n.slot for r in roots):
+                return n.slot
+        return None
+
+    def _plan_relaxed(self, room, existing, profile, explain, roots) -> Optional[PlanResult]:
+        """Stufenweise, in fester Reihenfolge (defaults.json → planner.anchor_fallback), genau benannte Regeln
+        lockern, bis alle Basis-Möbel passen. Jede Lockerung wird im Ergebnis offen ausgewiesen."""
+        steps = self.p.get("anchor_fallback", [])
+        overrides: dict[str, dict] = {}
+        extra: dict[str, list[str]] = {}
+        labels: list[str] = []
+        for step in steps:
+            if step.get("when") and not conditions_met(step["when"], room, profile or Profile()):
+                continue
+            if step.get("rule"):
+                overrides.setdefault(step["rule"], {}).update(step.get("params", {}))
+            for slot, items in step.get("slot_items", {}).items():
+                extra.setdefault(slot, []).extend(items)
+            labels.append(step["label"])
+            cfg2 = relaxed_config(self.cfg, overrides)
+            res = Planner(cfg2, extra_items=extra or {"_": []}).plan(room, existing, profile, explain)
+            if not Planner(cfg2, {"_": []})._missing_anchor(res, roots):
+                res.relaxations = list(labels)
+                res.assumptions.append("Notlösung wegen Platzmangel: " + "; ".join(labels) + ".")
+                return res
+        return None
 
     def _order(self, roots: list[Slot], promoted: tuple = ()) -> list[Slot]:
         """Priorität 1 → 3, Ankermöbel zuerst, große vor kleinen. `promoted`: Reparatur – diese Slots direkt
@@ -501,7 +555,9 @@ class Planner:
 
     def _downgrade(self, roots: list[Slot], missing_slot: str, notes: list) -> bool:
         """Platz schaffen nach Priorität: das größte Stück mit einer kleineren Alternative eine Stufe kleiner."""
-        cands = [s for r in roots for s in _walk(r) if s.variant < len(s.items) - 1 and s.slot != missing_slot
+        # Das fehlende Stück selbst zählt mit: ein Paar-Bett 160 darf auf 140 schrumpfen, statt ganz zu fehlen
+        # (Buch SZ-47: „das Bett nicht beengen“ – lieber kleiner als gar nicht bzw. eingequetscht).
+        cands = [s for r in roots for s in _walk(r) if s.variant < len(s.items) - 1
                  and not s.existing and self.cfg.catalog.is_floor(self.cfg.catalog.item(s.item)["type"])]
         if not cands:
             return False
@@ -512,8 +568,12 @@ class Planner:
         old = self.cfg.catalog.item(s.item)["label"]
         s.variant += 1
         new = self.cfg.catalog.item(s.item)["label"]
-        notes.append((f"Platz für „{missing_slot.replace('_', ' ')}“ geschaffen: {old} → {new} (kleinere Variante, "
-                      "weil ein Basis-Möbel sonst nicht passt).", new))
+        if s.slot == missing_slot:
+            notes.append((f"{old} passt hier nicht regelkonform → {new} (kleinere bzw. platzsparende Variante; "
+                          "lieber passend als gar nicht).", new))
+        else:
+            notes.append((f"Platz für „{missing_slot.replace('_', ' ')}“ geschaffen: {old} → {new} (kleinere bzw. "
+                          "platzsparende Variante, weil ein Basis-Möbel sonst nicht passt).", new))
         return True
 
     def _missing_children(self, lay: Layout, roots: list[Slot], state: _State) -> list[NotPlaced]:
@@ -633,6 +693,14 @@ class Planner:
         if best is None or self._new_hard(best[1], baseline, True):
             return "kein regelkonformer Platz gefunden."
         return describe_position(best[2], best[1]) + "."
+
+
+def relaxed_config(cfg: Config, overrides: dict[str, dict]) -> Config:
+    """Kopie der Konfiguration mit überschriebenen Regel-Parametern (Original bleibt unverändert)."""
+    import dataclasses
+    rules = [dataclasses.replace(r, params={**r.params, **overrides[r.id]}) if r.id in overrides else r
+             for r in cfg.rules]
+    return Config(rules, cfg.catalog, cfg.programs, cfg.priority_weights, cfg.defaults)
 
 
 # ====================================================================== Texte

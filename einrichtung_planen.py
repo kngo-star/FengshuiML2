@@ -60,7 +60,7 @@ def main(argv=None):
     ap.add_argument("--antworten", default=None, help="JSON mit Antworten (sonst wird in der Konsole gefragt)")
     ap.add_argument("--paar", action="store_true")
     a = ap.parse_args(argv)
-    profile = Profile(couple=a.paar)
+    profile = Profile(sleepers=2) if a.paar else Profile()
     if a.grundriss:
         room, existing, profile = load_room(a.grundriss)
         ausgeben(os.path.splitext(os.path.basename(a.grundriss))[0], plan_with_uncertainty(room, room.flags, existing, profile))
@@ -68,7 +68,7 @@ def main(argv=None):
         room, flags, notes = analyse_photos(a.foto, a.raumtyp)
         for n in notes:
             print("ℹ", n)
-        answers = json.loads(a.antworten) if a.antworten else ask_console(room, flags)
+        answers = json.loads(a.antworten) if a.antworten else ask_console(room, flags, profile=profile)
         if answers.get("photo") == "Foto hinzufügen" and len(a.foto) == 1:
             pfad = input("Pfad zum zweiten Foto (aus der gegenüberliegenden Ecke): ").strip()
             if pfad:
