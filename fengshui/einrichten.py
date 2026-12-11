@@ -40,6 +40,10 @@ from .optimierer import begruende, kinder_platzieren, optimiere
 BETTGROESSEN = ["bett-90", "bett-120", "bett-140", "bett-160", "bett-180"]
 MAX_BETT_KLEINER = 2      # höchstens zwei Größen schmaler (160 → 120), dann lieber Stücke weglassen
 WAND_STRAFE = 200.0       # Möbel steckt laut Foto in einer Wand/einem Pfosten: praktisch verboten
+KAMERA_FREI = 0.7         # m – um den Fotostandort bleibt alles frei (dort stand man; ein Möbel verdeckt sonst das Bild)
+KAMERA_SICHT_NAH = 1.6    # m – so nah vor der Kamera kein hohes Möbel im Blickfeld …
+KAMERA_SICHT_WINKEL = 35  # Grad – … innerhalb dieses halben Öffnungswinkels
+KAMERA_HOCH = 1.0         # m – ab dieser Höhe verdeckt ein Möbel den Blick
 
 RAUMTYPEN = ("schlafzimmer", "gaestezimmer", "kinderzimmer", "wohnzimmer", "esszimmer", "buero", "studio")
 ELEMENTE = ("holz", "feuer", "erde", "metall", "wasser")
@@ -587,7 +591,7 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
     if bewohner is not None:
         basis.bewohner = bewohner
     e = einrichten(basis, stil, budget, gewichte, sichtbar=v.sichtbar,
-                   blockiert=getattr(v, "blockiert", None), **optionen)
+                   blockiert=mit_kamera_frei(v, getattr(v, "blockiert", None)), **optionen)
 
     r = zeichne_ins_foto(rgb, v, e.layout, e.aussehen, e.deko, nur=e.neu)
     pr, sz = r["projektion"], r["szene"]
@@ -661,18 +665,62 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
             "raumtyp": raum.raumtyp}
 
 
+def kamera_sperre(v) -> Callable:
+    """(Rechteck, Höhe) → 1, wenn ein Möbel dort das Foto verdecken würde: direkt am Fotostandort (dort stand die
+    Person – oft in der Tür) oder als hohes Stück kurz vor der Kamera im Blickfeld. Sonst 0."""
+    import math
+    kx, ky = v.kamera_pos
+    bx, by = v.kamera_blick
+    n = math.hypot(bx, by) or 1.0
+    bx, by = bx / n, by / n
+    cos_w = math.cos(math.radians(KAMERA_SICHT_WINKEL))
+
+    def sperre(rechteck, hoehe: float = 1.0, hoehen=None) -> float:
+        if hoehen:                                     # Wandbild über Kopfhöhe verdeckt nichts
+            return 0.0
+        x1, y1, x2, y2 = rechteck
+        dx, dy = max(x1 - kx, 0.0, kx - x2), max(y1 - ky, 0.0, ky - y2)
+        if math.hypot(dx, dy) < KAMERA_FREI:
+            return 1.0
+        if hoehe < KAMERA_HOCH:
+            return 0.0
+        pts = [(x1, y1), (x1, y2), (x2, y1), (x2, y2), ((x1 + x2) / 2, (y1 + y2) / 2),
+               (min(max(kx, x1), x2), min(max(ky, y1), y2))]           # Ecken, Mitte, nächster Punkt
+        for px, py in pts:
+            d = math.hypot(px - kx, py - ky)
+            if 0 < d < KAMERA_SICHT_NAH and ((px - kx) * bx + (py - ky) * by) / d > cos_w:
+                return 1.0
+        return 0.0
+    return sperre
+
+
+def mit_kamera_frei(v, blockiert: Optional[Callable]) -> Optional[Callable]:
+    """Foto-Hindernisse und Kamera-Sperrzone zusammen (das Strengere gilt)."""
+    if getattr(v, "kamera_pos", None) is None or getattr(v, "kamera_blick", None) is None:
+        return blockiert
+    sperre = kamera_sperre(v)
+
+    def beides(rechteck, hoehe: float = 1.0, hoehen=None) -> float:
+        a = blockiert(rechteck, hoehe, hoehen=hoehen) if blockiert is not None else 0.0
+        return max(a, sperre(rechteck, hoehe, hoehen=hoehen))
+    return beides
+
+
 def zimmer_einrichten(pfad: str, raumtyp: str = "schlafzimmer", stil: str = "natur", budget: str = "mittel",
                       ausgabe_ordner: str = "ausgabe", bewohner: Optional[Bewohner] = None,
                       gewichte: Optional[dict] = None, kamera_in_ecke: bool = True, foto_von_tuer: bool = True,
                       bekannte_breite: Optional[float] = None, zeigen: bool = False, vermessung=None,
-                      tuer: str = "auto", tuer_lage: str = "nah", **optionen) -> dict:
+                      tuer: str = "auto", tuer_lage: str = "nah", tuer_abstand: float = 0.0,
+                      **optionen) -> dict:
     """Foto eines leeren Zimmers rein → eingerichtetes Foto + Grundriss + Einkaufsliste raus.
 
     foto_von_tuer=True: Wird im Foto keine Tür gefunden, nimmt das Programm an, dass du in der Tür standest.
     vermessung: schon vorhandenes Ergebnis von foto3d.zimmer_aus_foto (spart die Rechenzeit ein zweites Mal).
     tuer: Wo ist die Zimmertür? "auto" (aus dem Foto, sonst hinter der Kamera) | "hinten" (hinter der Kamera) |
           "links" / "rechts" (Wand links/rechts vom Blick) | "gegenueber" (Wand, auf die die Kamera schaut) |
-          "frage" (in der Konsole nachfragen, wenn das Foto keine Tür sicher zeigt).
+          "frage" (in der Konsole nachfragen, wenn das Foto keine Tür sicher zeigt) |
+          "in_tuer" (ich stand beim Foto in der Tür).
+    tuer_abstand: Meter von der Ecke bis zur Tür (siehe tuer_setzen), 0 = unbekannt → grob nach tuer_lage.
     """
     from .foto3d import kamera_aus_foto, zimmer_aus_foto
 
@@ -680,9 +728,9 @@ def zimmer_einrichten(pfad: str, raumtyp: str = "schlafzimmer", stil: str = "nat
     if v is None:
         v, _, _ = zimmer_aus_foto(pfad, raumtyp, kamera_in_ecke=kamera_in_ecke, bekannte_breite=bekannte_breite)
     if tuer == "frage":
-        tuer, tuer_lage = frage_tuer_konsole(v) if tuer_unsicher(v) else ("auto", tuer_lage)
+        tuer, tuer_lage, tuer_abstand = frage_tuer_konsole(v) if tuer_unsicher(v) else ("auto", tuer_lage, 0.0)
     if tuer and tuer != "auto":
-        tuer_setzen(v, tuer, tuer_lage)
+        tuer_setzen(v, tuer, tuer_lage, tuer_abstand)
     elif foto_von_tuer:
         tuer_hinter_kamera(v)
     _, rgb = kamera_aus_foto(pfad)
@@ -708,7 +756,7 @@ def tuer_hinter_kamera(v) -> bool:
 
 
 TUER_ORTE = {"hinten": "hinter der Kamera", "links": "links im Bild", "rechts": "rechts im Bild",
-             "gegenueber": "gegenüber der Kamera"}
+             "gegenueber": "gegenüber der Kamera", "in_tuer": "genau dort, wo du beim Foto standest"}
 
 
 def _wand_in_richtung(v, richtung: tuple[float, float]) -> str:
@@ -721,19 +769,57 @@ def _wand_in_richtung(v, richtung: tuple[float, float]) -> str:
 TUER_LAGEN = {"nah": "nah bei mir", "mitte": "in der Mitte der Wand", "fern": "am weiten Ende"}
 
 
-def tuer_setzen(v, wo: str, lage: str = "nah") -> str:
+def tuer_ecke(v, wand: str, wo: str) -> float:
+    """Ab welchem Wandende wird der Tür-Abstand gemessen? (0 oder Wandlänge)
+    links/rechts: ab der Ecke, die näher bei dir (der Kamera) liegt.
+    hinten/gegenueber: ab der Ecke, die im Foto LINKS liegt (hinter dir: links, wenn du ins Foto schaust)."""
+    L = v.layout.raum.wandlaenge(wand)
+    if wo in ("links", "rechts"):
+        kamera_entlang = v.kamera_pos[0] if wand in ("unten", "oben") else v.kamera_pos[1]
+        return 0.0 if kamera_entlang < L / 2 else L
+    bx, by = v.kamera_blick
+    lx, ly = -by, bx                                   # „links“ im Foto als Richtung im Grundriss
+    entlang_links = lx if wand in ("unten", "oben") else ly
+    return L if entlang_links > 0 else 0.0
+
+
+def tuer_setzen(v, wo: str, lage: str = "nah", abstand: float = 0.0) -> str:
     """Zimmertür dorthin setzen, wo die Person sie angegeben hat (ersetzt eine aus dem Foto geschätzte Tür).
 
-    wo:   Wand aus Sicht des Fotos – "hinten", "links", "rechts", "gegenueber".
-    lage: Wo an dieser Wand? "nah" (Ende nahe der Kamera; bei „hinten“: genau hinter dir), "mitte", "fern".
+    wo:      Wand aus Sicht des Fotos – "hinten", "links", "rechts", "gegenueber" – oder "in_tuer"
+             (ich stand beim Foto in der Tür: Tür genau hinter dem Fotostandort).
+    lage:    Wo an dieser Wand? "nah" (Ende nahe der Kamera; bei „hinten“: genau hinter dir), "mitte", "fern".
+    abstand: Meter von der Ecke (siehe tuer_ecke) bis zur Türkante. > 0 = genau, dann ohne Sicherheitszuschlag.
     """
     from .modell import Oeffnung
     if wo not in TUER_ORTE:
         raise ValueError(f"Unbekannter Tür-Ort „{wo}“ – erlaubt: auto, {', '.join(TUER_ORTE)}")
     if lage not in TUER_LAGEN:
         raise ValueError(f"Unbekannte Lage „{lage}“ – erlaubt: {', '.join(TUER_LAGEN)}")
-    wand = tuer_orte_waende(v)[wo]
+    abstand = float(abstand or 0.0)
+    if abstand < 0:
+        raise ValueError("Tür-Abstand muss ≥ 0 m sein")
     raum = v.layout.raum
+    if wo == "in_tuer":
+        wand = tuer_orte_waende(v)["hinten"]
+        L = raum.wandlaenge(wand)
+        pos = v.kamera_pos[0] if wand in ("unten", "oben") else v.kamera_pos[1]
+        von = min(max(pos - TUER_BREITE / 2, 0.0), max(0.0, L - TUER_BREITE))
+        raum.oeffnungen = [o for o in raum.oeffnungen if o.typ != "tuer"]
+        raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), TUER_BREITE))
+        v.hinweise.append(f"Zimmertür laut deiner Angabe dort, wo du beim Foto standest (Wand „{wand}“).")
+        return wand
+    wand = tuer_orte_waende(v)[wo]
+    if abstand > 0:
+        L = raum.wandlaenge(wand)
+        ecke = tuer_ecke(v, wand, wo)
+        von = abstand if ecke == 0.0 else L - abstand - TUER_BREITE
+        von = min(max(von, 0.0), max(0.0, L - TUER_BREITE))
+        raum.oeffnungen = [o for o in raum.oeffnungen if o.typ != "tuer"]
+        raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), TUER_BREITE))
+        v.hinweise.append(f"Zimmertür laut deiner Angabe {TUER_ORTE[wo]}, {abstand:.2f} m von der Ecke "
+                          f"(Wand „{wand}“).")
+        return wand
     gesehen = next((o for o in raum.oeffnungen if o.typ == "tuer" and o.wand == wand), None)
     raum.oeffnungen = [o for o in raum.oeffnungen if o.typ != "tuer"]      # Balkontüren bleiben
     L = raum.wandlaenge(wand)
@@ -801,7 +887,7 @@ def tuer_unsicher(v) -> bool:
     raum = v.layout.raum
     if not any(o.typ == "tuer" for o in raum.oeffnungen):
         return True
-    tueren = [e for e in getattr(v, "erkennungen", []) if e.typ == "tuer"]
+    tueren = [e for e in getattr(v, "erkennungen", []) if e.typ == "tuer" and not getattr(e, "klappe", False)]
     if not tueren:
         return True
     e = max(tueren, key=lambda t: t.conf)
@@ -819,9 +905,14 @@ def tuer_frage_text(v) -> str:
     else:
         ort = next((o for o, w in tuer_orte_waende(v).items() if w == t.wand), t.wand)
         vermutung = f"Im Foto sieht es nach einer Tür **{TUER_ORTE.get(ort, ort)}** aus – aber nicht sicher."
-    return ("### 📍 Wo ist die Zimmertür?\n" + vermutung + " Die Tür bestimmt, wo das Bett hin darf. "
-            "Bitte bei **„Wo ist die Zimmertür?“** auswählen und nochmal auf **Zimmer einrichten** klicken. "
-            "(„schätzen lassen“ nimmt die Vermutung.)")
+    klappen = [o for o in raum.oeffnungen if o.typ == "schranktuer"]
+    if klappen:
+        vermutung += (" Die kleine Tür (" + ", ".join(f"ca. {o.hoehe:.1f} m hoch" for o in klappen) +
+                      ") habe ich als **Abstellraum-/Kniestock-Klappe** gewertet, nicht als Zimmertür.")
+    return ("### 📍 Wo ist die Zimmertür?\n" + vermutung + " Die Tür bestimmt, wo das Bett hin darf.\n\n"
+            "Bitte bei **„Wo ist die Zimmertür?“** auswählen – standest du beim Foto in der Tür, nimm "
+            "**„ich stand beim Foto in der Tür“**. Noch genauer: bei **„Abstand der Tür zur Ecke“** die Meter "
+            "eintragen. Dann nochmal auf **Zimmer einrichten** klicken. („schätzen lassen“ nimmt die Vermutung.)")
 
 
 def tuer_orte_waende(v) -> dict[str, str]:
@@ -864,17 +955,25 @@ def zeichne_tuer_frage(v, datei: str) -> str:
     return datei
 
 
-def frage_tuer_konsole(v) -> tuple[str, str]:
-    """Fragt in der Konsole nach der Tür (für zimmer_einrichten.py). Enter = schätzen lassen."""
+def frage_tuer_konsole(v, ask: Callable[[str], str] = input) -> tuple[str, str, float]:
+    """Fragt in der Konsole nach der Tür (für zimmer_einrichten.py). Enter = schätzen lassen.
+    Rückgabe: (wo, lage, abstand in m; 0 = unbekannt)."""
     print(tuer_frage_text(v).replace("### ", "").replace("**", ""))
-    wahl = {"1": "hinten", "2": "links", "3": "rechts", "4": "gegenueber", "": "auto"}
-    antwort = input("  1 = hinter mir, 2 = links im Bild, 3 = rechts im Bild, 4 = gegenüber, Enter = schätzen: ")
+    wahl = {"0": "in_tuer", "1": "hinten", "2": "links", "3": "rechts", "4": "gegenueber", "": "auto"}
+    antwort = ask("  0 = ich stand beim Foto in der Tür, 1 = hinter mir (andere Stelle), 2 = links im Bild, "
+                  "3 = rechts im Bild, 4 = gegenüber, Enter = schätzen: ")
     wo = wahl.get(antwort.strip(), "auto")
-    if wo == "auto":
-        return "auto", "nah"
+    if wo in ("auto", "in_tuer"):
+        return wo, "nah", 0.0
     lagen = {"1": "nah", "2": "mitte", "3": "fern", "": "nah"}
-    antwort = input("  Wo an dieser Wand?  1 = nah bei mir, 2 = Mitte, 3 = weites Ende  [1]: ")
-    return wo, lagen.get(antwort.strip(), "nah")
+    lage = lagen.get(ask("  Wo an dieser Wand?  1 = nah bei mir, 2 = Mitte, 3 = weites Ende  [1]: ").strip(), "nah")
+    ecke = "näher bei dir" if wo in ("links", "rechts") else "links im Foto"
+    try:
+        abstand = float(ask(f"  Genauer: Abstand Ecke ({ecke}) bis Tür in m, Enter = weiß nicht: ").strip()
+                        .replace(",", ".") or 0)
+    except ValueError:
+        abstand = 0.0
+    return wo, lage, max(0.0, abstand)
 
 
 # ====================================================================== Grafiken
