@@ -11,7 +11,13 @@
     "score_tie_epsilon": 1e-06,
     "max_repair_attempts": 6,
     "wall_touch_m": 0.15,
-    "explain_min_diff": 0.05
+    "explain_min_diff": 0.05,
+    "anchor_fallback": [
+      {"label": "Durchgänge 50 statt 60 cm (enger Raum)", "rule": "H-WALKWAY", "params": {"min_width_m": 0.5}, "book": ["BA-14", "SZ-47"]},
+      {"label": "Eingangsbereich 80 statt 110 cm tief", "rule": "H-ENTRANCE", "params": {"depth_m": 0.8}, "book": ["EI-17"]},
+      {"label": "Bett 120 cm statt mindestens 140 cm für zwei Personen (Raum zu klein)", "rule": "H-BED-SLEEPERS", "params": {"min_mattress_m": {"1": 0.9, "2": 1.2}}, "slot_items": {"bett": ["bett_120"]}, "when": {"profile_min.sleepers_n": 2}, "book": ["SZ-25", "SZ-47"]},
+      {"label": "Raumbelegung bis 60 %", "rule": "H-OCCUPANCY", "params": {"max_share": 0.6, "by_room": {}}, "book": ["OR-04"]}
+    ]
   },
   "scenarios": {
     "count": 3,
@@ -209,7 +215,42 @@
       "ca. 4 m": 4.0,
       "ca. 5 m": 5.0
     },
-    "two_photo_camera_wall_offset_m": 0.4
+    "two_photo_camera_wall_offset_m": 0.4,
+    "floorplan_option": "Grundriss / Skizze von oben hochladen"
+  },
+  "preferences": {
+    "_doc": "Rückfragen zu den Bewohnern (blockieren nie: bis zur Antwort gilt 'default'). field = Feld in models.Profile; rooms = für welche Raumtypen relevant ('*' = alle); options: angetippter Text → Wert.",
+    "max_questions": 4,
+    "questions": [
+      {"id": "sleepers", "field": "sleepers", "rooms": ["schlafzimmer", "gaestezimmer", "studio"], "text": "Wie viele Personen schlafen in diesem Bett?", "why": "Bestimmt die Bettbreite (Paare: mindestens 140 cm, von beiden Seiten zugänglich – SZ-25) und wie viel Platz übrig bleibt.", "options": {"1 Person": 1, "2 Personen": 2}, "default": 1, "default_text": "1 Person im Bett"},
+      {"id": "occupants", "field": "occupants", "rooms": ["wohnzimmer", "esszimmer", "studio", "kueche"], "text": "Wie viele Personen wohnen hier bzw. essen/sitzen regelmäßig zusammen?", "why": "Genug Sitzplätze für alle (WZ-03), Tischgröße passend zum Bedarf (EZ-13).", "options": {"1": 1, "2": 2, "3–4": 4, "5–6": 6}, "default": null, "default_text": "Sitzplätze nach Raumgröße"},
+      {"id": "plants", "field": "wants_plants", "rooms": ["*"], "text": "Möchtest du Pflanzen im Raum?", "text_by_room": {"schlafzimmer": "Pflanzen im Schlafzimmer: Geben sie dir Ruhe (dann als Gruppe ans Fenster)?"}, "why": "Pflanzen bringen Lebens-Chi; im Schlafzimmer laut Buch nur, wenn sie dir Ruhe geben, und dann weit weg vom Bett (SZ-12, PF-03).", "options": {"ja, gern": true, "nein": false}, "default": null, "default_text": "Pflanzen nur außerhalb des Schlafzimmers"},
+      {"id": "storage", "field": "storage_need", "rooms": ["schlafzimmer", "kinderzimmer", "gaestezimmer", "studio"], "text": "Wie viel Stauraum brauchst du hier?", "why": "Großer Schrank oder platzsparende Lösung (Schiebetüren, Bett mit Schubladen) – OR-06, SZ-41.", "options": {"wenig": "wenig", "normal": "normal", "viel": "viel"}, "default": "normal", "default_text": "normaler Stauraum"},
+      {"id": "workspace", "field": "works_from_home", "rooms": ["schlafzimmer", "studio"], "text": "Brauchst du hier einen Arbeitsplatz?", "why": "Arbeiten im Schlafzimmer nur minimal und getrennt vom Bett (SZ-43, GR-07) – kostet Platz.", "options": {"ja": true, "nein": false}, "default": false, "default_text": "kein Arbeitsplatz"}
+    ]
+  },
+  "space": {
+    "_doc": "Platz-Analyse (space.py): Stufen der Bodenbelegung, Warnschwellen und platzsparende Alternativen je Möbeltyp mit Buchregel.",
+    "levels": [[0.3, "großzügig"], [0.45, "ausgewogen"], [0.55, "eng"], [10, "überfüllt"]],
+    "bed_warn_share": 0.3,
+    "bed_target_share": 0.32,
+    "ignore_types": ["teppich", "tischleuchte"],
+    "alternatives": {
+      "bett": {"solution": "kleineres Bett (Liegefläche passend zur Personenzahl) oder Bett mit Schubladen, das die Kommode ersetzt", "book": ["SZ-47", "SZ-16"]},
+      "schrank": {"solution": "Schrank mit Schiebetüren (braucht ca. 35 statt 60 cm davor) oder ein Einbauschrank in der hintersten Ecke statt mehrerer kleiner", "book": ["OR-06", "SZ-41", "SZ-47"]},
+      "kommode": {"solution": "Bett mit Schubladen statt Kommode – Stauraum im unteren Drittel, aber nicht vollstopfen", "book": ["SZ-16", "EI5-03"]},
+      "nachttisch": {"solution": "schmale Wandkonsole oder Wandleuchte statt Nachttisch – links und rechts gleich, damit das Paar ausgewogen bleibt", "book": ["SZ-26", "SZ-45"]},
+      "stehleuchte": {"solution": "Wandleuchte statt Stehleuchte – Ecken trotzdem beleuchten", "book": ["LI-06"]},
+      "sessel": {"solution": "Hocker oder Pouf statt Sessel (lässt sich wegschieben)", "book": ["WZ-12", "WZ-21"]},
+      "sofa": {"solution": "2-Sitzer statt 3-Sitzer – weniger, dafür passende Stücke und großzügige Wege", "book": ["WZ-21"]},
+      "esstisch": {"solution": "kleinerer runder Tisch, für Gäste ausziehbar", "book": ["EZ-20", "EZ-13"]},
+      "schreibtisch": {"solution": "Wandklapptisch oder schmaler Sekretär, möglichst weit weg vom Bett", "book": ["SZ-43", "GR-07"]},
+      "pflanze": {"solution": "Pflanzen als Gruppe auf die Fensterbank oder als Hängepflanze am Fenster", "book": ["PF-04", "GB-06"]},
+      "default": {"solution": "weglassen oder eine schmalere Variante wählen", "book": ["OR-04"]}
+    },
+    "declutter": {"solution": "weniger, kompaktere Stücke: zuerst die Ergänzungen mit Priorität 3 weglassen", "book": ["OR-04", "WZ-21"]},
+    "front_of_bed": {"solution": "vor dem Fußende Platz lassen: Schrank/Kommode an eine andere Wand, Bett an die längere Wand", "book": ["SZ-22", "SZ-47"]},
+    "tall_near_door": {"solution": "hohe Stücke (Schrank, Regal) in die hinterste Ecke, damit der Raum beim Hereinkommen offen wirkt", "book": ["SZ-47", "EI-17"]}
   },
   "occupant": {
     "_doc": "Wo ist die Person relativ zum Möbel? (für Blickwinkel-Regeln)",
