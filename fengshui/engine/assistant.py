@@ -97,8 +97,11 @@ def run(room: Room, flags: ScanFlags, answers: Optional[dict] = None, profile: O
     return plan_with_uncertainty(room, flags, existing, profile, cfg, answers=answers or {})
 
 
-def ask_console(room: Room, flags: ScanFlags, ask: Callable[[str], str] = input, cfg: Optional[Config] = None) -> dict:
-    """Fragen in der Konsole stellen (Zahl oder Text eingeben, Enter = weiß nicht)."""
+def ask_console(room: Room, flags: ScanFlags, ask: Callable[[str], str] = input, cfg: Optional[Config] = None,
+                profile: Optional[Profile] = None) -> dict:
+    """Fragen in der Konsole stellen (Zahl oder Text eingeben, Enter = weiß nicht): erst zum Raum (Tür,
+    Grundriss, Maße), dann zu den Bewohnern (Personen, Pflanzen, Stauraum, Arbeitsplatz)."""
+    from .preferences import preference_questions
     cfg = cfg or load_config()
     unk = cfg.defaults["questions"]["unknown"]
     answers: dict = {}
@@ -119,6 +122,8 @@ def ask_console(room: Room, flags: ScanFlags, ask: Callable[[str], str] = input,
             fq = door_position_question(answers, cfg)
             if fq:
                 answers["door_pos"] = one(fq)
+    for q in preference_questions(room.room_type, profile, cfg):
+        answers[q.id] = one(q)
     return {k: v for k, v in answers.items() if v != unk}
 
 

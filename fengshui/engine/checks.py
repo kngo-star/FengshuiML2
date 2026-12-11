@@ -202,8 +202,9 @@ def front_clearance(layout, p, cfg):
     res, active = [], False
     for f in _floor(layout, cfg):
         info = cfg.catalog.type_info(f.type)
+        item = cfg.catalog.items.get(f.item_id, {}) if f.item_id else {}
         for key, direction, what in (("front_clearance", f.front, "vor"), ("back_clearance", f.back, "hinter")):
-            depth = info.get(key)
+            depth = item.get(key, info.get(key))          # Stück-Wert (z. B. Schiebetüren) vor Typ-Wert
             if not depth:
                 continue
             active = True
@@ -224,6 +225,60 @@ def against_wall(layout, p, cfg):
         gap = g.gap_to_wall(f, layout.room, f.back)
         if gap > p["max_gap_m"]:
             res.append(Violation(1.0, f"{f.name} steht {gap:.2f} m vor der Wand statt daran", f.name))
+    return res
+
+
+# ---------------------------------------------------------------------- Platz / Raumauslastung
+def _occupancy_items(layout: Layout, cfg, ignore_types) -> list[Furniture]:
+    return [f for f in _floor(layout, cfg) if f.type not in ignore_types]
+
+
+def occupancy_share(layout: Layout, cfg, ignore_types=()) -> float:
+    """Anteil der Bodenfläche, den Möbel belegen (0..1). Teppiche/Tischleuchten zählen nicht."""
+    area = layout.room.area
+    used = sum(g.area(f.rect) for f in _occupancy_items(layout, cfg, ignore_types))
+    return used / area if area > 0 else 1.0
+
+
+def max_occupancy(room_type: str, p: dict) -> float:
+    return p.get("by_room", {}).get(room_type, p["max_share"])
+
+
+@check("floor_occupancy")
+def floor_occupancy(layout, p, cfg):
+    """Buch OR-04 / WZ-21: Auch zu viele Möbel sind Unordnung – Platzgefühl und Wege vor Vollständigkeit.
+    Harte Obergrenze: Möbel dürfen höchstens `max_share` der Bodenfläche belegen."""
+    items = _occupancy_items(layout, cfg, p.get("ignore_types", ()))
+    if not items:
+        return None
+    share = occupancy_share(layout, cfg, p.get("ignore_types", ()))
+    limit = max_occupancy(layout.room.room_type, p)
+    if share > limit + 1e-9:
+        biggest = max(items, key=lambda f: g.area(f.rect))
+        return [Violation(1.0, f"Möbel belegen {share:.0%} der Bodenfläche (Grenze {limit:.0%}) – Raum wäre "
+                               "überfüllt", biggest.name)]
+    return []
+
+
+def _mattress_width(f: Furniture, cfg, frame_m: float) -> float:
+    item = cfg.catalog.items.get(f.item_id, {}) if f.item_id else {}
+    return item.get("mattress_width", f.width - frame_m)
+
+
+@check("bed_fits_sleepers")
+def bed_fits_sleepers(layout, p, cfg):
+    """Buch SZ-25/SZ-53: Paare schlafen zusammen in einem Bett, von beiden Seiten zugänglich – das Bett muss
+    für die Zahl der Schläfer breit genug sein (Mindestbreiten in params, keine Maße im Code)."""
+    beds = _subjects(layout, ("bett",))
+    if not beds:
+        return None
+    need = p["min_mattress_m"].get(str(layout.profile.sleepers_n), p["min_mattress_m"]["1"])
+    res = []
+    for b in beds:
+        mw = _mattress_width(b, cfg, p["frame_m"])
+        if mw + 1e-9 < need:
+            res.append(Violation(1.0, f"{b.name} ist {mw * 100:.0f} cm breit – für {layout.profile.sleepers_n} "
+                                      f"Person(en) mindestens {need * 100:.0f} cm", b.name))
     return res
 
 
@@ -592,12 +647,105 @@ def plant_near_window(layout, p, cfg):
     return res
 
 
+# ---------------------------------------------------------------------- Platzgefühl (weich)
+@check("bed_proportion")
+def bed_proportion(layout, p, cfg):
+    """Buch SZ-47/SZ-22: Im kleinen Schlafzimmer das Bett nicht beengen – es soll den Raum nicht ausfüllen.
+    Strafe steigt linear vom idealen Anteil bis zum Höchstanteil der Bodenfläche."""
+    beds = _subjects(layout, ("bett",))
+    if not beds:
+        return None
+    res = []
+    for b in beds:
+        share = g.area(b.rect) / layout.room.area
+        pen = _clamp((share - p["ideal_share"]) / (p["max_share"] - p["ideal_share"]))
+        if pen > REPORT_EPS:
+            res.append(Violation(pen, f"{b.name} nimmt {share:.0%} der Bodenfläche ein (ideal ≤ "
+                                      f"{p['ideal_share']:.0%})", b.name))
+    return res
+
+
+def _free_ahead(layout: Layout, cfg, f: Furniture, limit: float, step: float, tol: float) -> float:
+    """Wie weit ist es vor der Vorderseite von `f` frei (bis Wand oder nächstes Bodenmöbel)?"""
+    ignore = {f.name} | _children(layout, f)
+    d = 0.0
+    while d < limit:
+        d2 = min(limit, d + step)
+        zone = g.strip(f, f.front, d2)
+        if _blocked_share(layout, cfg, zone, ignore) > tol:
+            return d
+        d = d2
+    return limit
+
+
+@check("space_in_front")
+def space_in_front(layout, p, cfg):
+    """Buch SZ-22 / GL-15 (Vogel): vor Bett bzw. Sofa ausreichend offener Raum – nicht vor eine Wand starren."""
+    subj = _subjects(layout, p["types"])
+    if not subj:
+        return None
+    res = []
+    for f in subj:
+        free = _free_ahead(layout, cfg, f, p["comfort_m"], p["step_m"], p["blocked_tolerance"])
+        pen = _clamp((p["comfort_m"] - free) / (p["comfort_m"] - p["min_m"])) if free < p["comfort_m"] else 0.0
+        if pen > REPORT_EPS:
+            res.append(Violation(pen, f"Vor {f.name} sind nur {free:.2f} m frei (angenehm ab {p['comfort_m']:.2f} m)",
+                                 f.name))
+    return res
+
+
+@check("tall_away_from_entrance")
+def tall_away_from_entrance(layout, p, cfg):
+    """Buch SZ-47 / EI-17: große, hohe Stücke in die hinteren Ecken – nicht direkt am Eingang (der Raum wirkt
+    sonst schon beim Hereinkommen eng)."""
+    door = layout.room.main_door
+    tall = [f for f in _floor(layout, cfg) if f.type in p["types"] and f.height >= p["min_height_m"] and not f.parent]
+    if door is None or not tall:
+        return None
+    dc = g.opening_center(door, layout.room)
+    diag = math.hypot(layout.room.width, layout.room.depth)
+    res = []
+    for f in tall:
+        d = math.dist((f.x, f.y), dc) / diag
+        pen = _clamp((p["min_share_of_diag"] - d) / p["min_share_of_diag"])
+        if pen > REPORT_EPS:
+            res.append(Violation(pen, f"{f.name} (hoch) steht nah am Eingang ({d:.0%} der Raumdiagonale)", f.name))
+    return res
+
+
+def seat_count(layout: Layout, cfg) -> int:
+    n = 0
+    for f in layout.furniture:
+        item = cfg.catalog.items.get(f.item_id, {}) if f.item_id else {}
+        info = cfg.catalog.type_info(f.type)
+        if "seats" in item:
+            n += item["seats"]
+        elif "seats" in info:
+            n += info["seats"]
+        elif info.get("seat_width_m"):                     # Bestand ohne Katalog-ID: aus der Breite schätzen
+            n += int(f.width // info["seat_width_m"])
+    return n
+
+
+@check("enough_seats")
+def enough_seats(layout, p, cfg):
+    """Buch WZ-03: genug Sitzplätze für alle Bewohner. Nur aktiv, wenn die Personenzahl bekannt ist."""
+    if layout.profile.occupants is None:
+        return None
+    need = layout.profile.occupants_n
+    have = seat_count(layout, cfg)
+    if have >= need:
+        return []
+    return [Violation(_clamp((need - have) / need), f"{have} Sitzplätze für {need} Personen")]
+
+
 # ====================================================================== Wen betrifft eine Regel?
 _FIXED_SUBJECTS = {
     "bed_feet_to_door": ("bett",), "bed_not_on_door_wall": ("bett",), "bed_both_sides": ("bett",),
     "desk_window_side": ("schreibtisch",), "seating_circle": ("sessel",), "tv_visible": ("tv", "sofa"),
     "dining_center": ("esstisch",), "work_triangle": ("herd", "spuele", "kuehlschrank"), "plant_near_window": ("pflanze",),
     "kitchen_run": ("herd", "spuele", "kuehlschrank", "arbeitsplatte"),
+    "bed_proportion": ("bett",), "bed_fits_sleepers": ("bett",), "enough_seats": ("sofa", "sessel", "stuhl"),
 }
 
 
