@@ -442,7 +442,7 @@ class Vermessung:
         """Punkt im Grundriss (x, y) in Höhe h -> 3D-Kamerakoordinaten."""
         g = self.geometrie
         r = np.array([x + g["links"], y + g["unten"]])
-        a, b = r @ g["rot"].T
+        a, b = r @ np.linalg.inv(g["rot"])      # = Transponierte, solange nicht gestreckt wurde
         return a * g["e1"] + b * g["e2"] + (h - g["d"]) * g["n"]
 
     def raum_zu_pixel(self, x: float, y: float, h: float = 0.0) -> tuple[float, float, float]:
@@ -517,7 +517,8 @@ def moebel_verknuepfen(lay: Layout) -> None:
 def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennungen: list[Erkennung],
              raumtyp: str = "schlafzimmer", kamera_in_ecke: bool = True, foto_von_tuer: bool = False,
              tuer_kalibrierung: bool = True, masken: Optional[list[np.ndarray]] = None,
-             raumhoehe: Optional[float] = None, randobjekte_fest: bool = True) -> Vermessung:
+             raumhoehe: Optional[float] = None, randobjekte_fest: bool = True,
+             boden_skala: Optional[tuple[float, float]] = None) -> Vermessung:
     """Kernfunktion: Tiefenkarte + Erkennungen → Raum und Möbel in Metern."""
     H, W = rgb_form
     hinweise: list[str] = []
@@ -584,6 +585,11 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
     theta = wandausrichtung(wxy)
     c, s_ = math.cos(theta), math.sin(theta)
     rot = np.array([[c, -s_], [s_, c]])
+    richtung = rot                            # reine Drehung – für die Blickrichtung
+    if boden_skala is not None:
+        # Bekannte Raummaße: nur den Grundriss (waagrecht) je Raumachse strecken. Höhen bleiben, wie sie sind –
+        # sonst würde die Plausibilitätsprüfung der Kamerahöhe die Angaben der Person wieder rückgängig machen.
+        rot = rot @ np.diag([float(boden_skala[0]), float(boden_skala[1])])
     wr = wxy @ rot
     br = xy[boden_sel] @ rot
 
@@ -613,7 +619,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         return np.stack([r[:, 0] - grenzen["links"], r[:, 1] - grenzen["unten"]], -1)
 
     kam_pos = raumkoord(np.zeros((1, 2)))[0]
-    blick = (np.array([[0.0, 1.0]]) @ rot)[0]
+    blick = (np.array([[0.0, 1.0]]) @ richtung)[0]
 
     if raumhoehe is None:
         decke = hoehe[frei & (vv < H * 0.15)]
@@ -850,10 +856,10 @@ def bildwinkel_aus_massen(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kam
             v = vermesse(rgb_form, tiefe, k, erkennungen, **vermesse_kw)
         except Exception:
             return float("inf"), k, None
-        r = v.layout.raum
-        if r.breite <= 0 or r.tiefe <= 0:
+        quer, laengs = foto_masse(v)
+        if quer <= 0 or laengs <= 0:
             return float("inf"), k, v
-        return abs(math.log(r.breite / r.tiefe) - ziel), k, v
+        return abs(math.log(quer / laengs) - ziel), k, v
 
     kandidaten = {fov: fehler(fov) for fov in range(45, 125, 5)}
     bester = min(kandidaten, key=lambda w: kandidaten[w][0])
@@ -863,6 +869,18 @@ def bildwinkel_aus_massen(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kam
     bester = min(kandidaten, key=lambda w: kandidaten[w][0])
     _, k, v = kandidaten[bester]
     return float(bester), k, v
+
+
+def blickt_entlang_x(v: "Vermessung") -> bool:
+    """Schaut die Kamera eher entlang der x-Achse des Grundrisses? Dann ist die „Breite im Foto“ (links → rechts)
+    die y-Ausdehnung des Raums (raum.tiefe) – die Raumachsen richten sich nach den Wänden, nicht nach der Kamera."""
+    return abs(v.kamera_blick[0]) > abs(v.kamera_blick[1])
+
+
+def foto_masse(v: "Vermessung") -> tuple[float, float]:
+    """(Breite im Foto = quer zur Blickrichtung, Tiefe im Foto = entlang der Blickrichtung) in Metern."""
+    r = v.layout.raum
+    return (r.tiefe, r.breite) if blickt_entlang_x(v) else (r.breite, r.tiefe)
 
 
 def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-11s-seg.pt",
@@ -900,18 +918,35 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
     else:
         v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
                      randobjekte_fest=randobjekte_fest)
-    bekannt = [(bekannte_breite, v.layout.raum.breite), (bekannte_tiefe, v.layout.raum.tiefe)]
-    faktoren = [b / g for b, g in bekannt if b and g > 0]
-    if faktoren:
-        f = float(np.mean(faktoren)) * v.skalierung
-        tiefe = tiefe * f
+    skala = boden_skala_aus_massen(v, bekannte_breite, bekannte_tiefe)
+    if skala is not None:
+        # gleiche Vermessung, nur der Grundriss wird auf die bekannten Maße gestreckt (Höhen bleiben)
         v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
-                     tuer_kalibrierung=False, randobjekte_fest=randobjekte_fest)
-        v.skalierung = f
-        v.hinweise.insert(0, f"Maßstab an deiner bekannten Länge ausgerichtet (Faktor {f:.2f}).")
+                     randobjekte_fest=randobjekte_fest, boden_skala=skala)
+        f = float(np.sqrt(skala[0] * skala[1]))
+        v.skalierung *= f
+        if abs(skala[0] - skala[1]) < 0.01:
+            v.hinweise.insert(0, f"Maßstab an deiner bekannten Länge ausgerichtet (Faktor {f:.2f}).")
+        else:
+            v.hinweise.insert(0, f"Grundriss an deine Raummaße angepasst (Faktoren {skala[0]:.2f} / {skala[1]:.2f}).")
     if winkel_hinweis:
         v.hinweise.insert(0, winkel_hinweis)
     return v, erk, tiefe
+
+
+def boden_skala_aus_massen(v: "Vermessung", bekannte_breite: Optional[float],
+                           bekannte_tiefe: Optional[float]) -> Optional[tuple[float, float]]:
+    """Streckfaktoren (x-Achse, y-Achse des Grundrisses), damit der vermessene Raum die bekannten Maße hat.
+    bekannte_breite = links → rechts im Foto, bekannte_tiefe = von der Kamera zur hinteren Wand.
+    Nur ein Maß bekannt: gleicher Faktor für beide Achsen."""
+    quer, laengs = foto_masse(v)
+    f_quer = bekannte_breite / quer if bekannte_breite and quer > 0 else None
+    f_laengs = bekannte_tiefe / laengs if bekannte_tiefe and laengs > 0 else None
+    if f_quer is None and f_laengs is None:
+        return None
+    f_quer = f_quer or f_laengs
+    f_laengs = f_laengs or f_quer
+    return (f_laengs, f_quer) if blickt_entlang_x(v) else (f_quer, f_laengs)
 
 
 # ====================================================================== Ausgabe

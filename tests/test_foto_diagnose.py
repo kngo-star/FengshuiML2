@@ -243,3 +243,38 @@ def test_studio_mit_angeschnittenem_bett_wird_deutlich_besser():
     neu, e_frei, aend, _ = korrigiere(lay(), iterationen=1500, neustarts=3, ausgabe=False, seed=5)
     assert e_frei.score > e_gesperrt.score + 10
     assert any(a.name in ("Bett", "Schreibtisch") for a in aend)
+
+
+# ---------------------------------------------------------------- bekannte Raummaße (Fehlerbild 11. Dezember)
+def test_bekannte_masse_werden_nicht_von_kamerahoehe_ueberschrieben():
+    """Echtes Fehlerbild: 4,1 × 3,4 m eingegeben, vermessen wurden 2,03 × 1,60 m. Das Einrechnen der Maße hat die
+    Tiefenkarte gestreckt – die zweite Vermessung fand die Kamerahöhe dann „unplausibel“ und normierte zurück."""
+    from fengshui.demo_zimmer import demo_raum, leeres_zimmer
+    from fengshui.foto3d import boden_skala_aus_massen, foto_masse, vermesse
+    rgb, tiefe, kam, erk, _ = leeres_zimmer(demo_raum("schlafzimmer"))
+    tiefe = tiefe * 0.5                                    # Tiefenmodell schätzt alles halb so weit
+    v = vermesse(rgb.shape[:2], tiefe, kam, erk, "schlafzimmer")
+    quer, laengs = foto_masse(v)
+    ziel_quer, ziel_laengs = quer * 1.6, laengs * 1.3       # die Person kennt die echten (größeren) Maße
+    skala = boden_skala_aus_massen(v, ziel_quer, ziel_laengs)
+    v2 = vermesse(rgb.shape[:2], tiefe, kam, erk, "schlafzimmer", boden_skala=skala)
+    q2, l2 = foto_masse(v2)
+    assert abs(q2 - ziel_quer) < 0.1 and abs(l2 - ziel_laengs) < 0.1, (q2, l2, ziel_quer, ziel_laengs)
+    assert abs(v2.kamerahoehe - v.kamerahoehe) < 0.05     # Höhen bleiben plausibel
+    # Rückprojektion ins Foto bleibt stimmig: der Kamerastandort landet wieder genau bei der Kamera
+    import numpy as np
+    assert np.linalg.norm(v2.raum_zu_kamera(*v2.kamera_pos, v2.kamerahoehe)) < 0.02
+
+
+def test_foto_breite_richtet_sich_nach_der_blickrichtung():
+    """Die Raumachsen folgen den Wänden. Blickt die Kamera entlang x, ist „Breite im Foto“ die y-Ausdehnung."""
+    from types import SimpleNamespace
+    from fengshui.foto3d import boden_skala_aus_massen, foto_masse
+    raum = SimpleNamespace(breite=2.03, tiefe=1.6)
+    v = SimpleNamespace(layout=SimpleNamespace(raum=raum), kamera_blick=(0.95, 0.3))   # schaut nach „rechts“
+    assert foto_masse(v) == (1.6, 2.03)
+    sx, sy = boden_skala_aus_massen(v, 4.1, 3.4)          # 4,1 m quer im Foto, 3,4 m in die Tiefe
+    assert abs(2.03 * sx - 3.4) < 1e-9 and abs(1.6 * sy - 4.1) < 1e-9
+    v.kamera_blick = (0.2, 0.98)                          # schaut nach „oben“
+    sx, sy = boden_skala_aus_massen(v, 4.1, 3.4)
+    assert abs(2.03 * sx - 4.1) < 1e-9 and abs(1.6 * sy - 3.4) < 1e-9
