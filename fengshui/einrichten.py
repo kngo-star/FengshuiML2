@@ -559,7 +559,7 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
             pos.ort = _ort(erste, lay) if len(pos.moebel) == 1 else ", ".join(pos.moebel)
         positionen.append(pos)
 
-    if not lay.raum.tueren:
+    if not lay.raum.zimmertueren:
         hinweise.append("Im Foto wurde keine Tür gefunden. Ohne Tür fehlen die Regeln zur Kommandoposition – "
                         "am besten so fotografieren, dass die Tür im Bild ist, oder aus der Tür heraus.")
     return Einrichtung(lay, erg, positionen, aussehen, deko, elemente, hinweise, weggelassen,
@@ -694,7 +694,7 @@ def tuer_hinter_kamera(v) -> bool:
     """Keine Tür im Foto? Dann stand die Person vermutlich in der Tür: Tür in die Wand hinter der Kamera setzen."""
     from .modell import WAND_NORMALE, Oeffnung
     raum = v.layout.raum
-    if raum.tueren:
+    if raum.zimmertueren:                          # eine Balkontür zählt nicht als Zimmertür
         return False
     rueck = (-v.kamera_blick[0], -v.kamera_blick[1])
     wand = max(WAND_NORMALE, key=lambda w: -(WAND_NORMALE[w][0] * rueck[0] + WAND_NORMALE[w][1] * rueck[1]))
