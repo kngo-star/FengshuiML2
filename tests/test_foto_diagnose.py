@@ -136,3 +136,42 @@ def test_doppelte_foto_hinweise_nur_einmal():
     h = [("✗", "F05", "Pflanze direkt am Bett"), ("✗", "F05", "Pflanze direkt am Bett")]
     a = analysiere(lay, e, lay, e, [], h)
     assert len(a.foto_hinweise) == 1
+
+
+def _studio_mit_glasfront():
+    """Studio wie auf dem echten Foto: breite Glasfront (Balkontür bis zum Boden) an der hinteren Wand,
+    Sofa und Bett davor, Zimmertür hinter der Kamera."""
+    raum = Raum("Studio", 4.1, 3.4, raumtyp="studio", oeffnungen=[
+        Oeffnung("balkontuer", "oben", 1.6, 2.3, bruestung=0.0, hoehe=2.2)])
+    return Layout(raum, [
+        Moebel("sofa", 1.6, 0.85, 0.8, "Sofa", x=0.85, y=2.9, rot=180),
+        Moebel("bett", 1.4, 2.0, 0.5, "Bett", x=3.38, y=1.35, rot=180),
+    ], Bewohner())
+
+
+def test_balkontuer_ist_keine_zimmertuer():
+    lay = _studio_mit_glasfront()
+    assert lay.raum.tueren and not lay.raum.zimmertueren          # Durchgang ja, Zimmertür nein
+    lay.raum.oeffnungen.append(Oeffnung("tuer", "unten", 0.1, 0.9))
+    assert lay.raum.haupttuer.typ == "tuer"                        # Kommandoposition misst zur Zimmertür
+
+
+def test_tuer_hinter_kamera_trotz_erkannter_balkontuer():
+    from types import SimpleNamespace
+    from fengshui.einrichten import tuer_hinter_kamera
+    lay = _studio_mit_glasfront()
+    v = SimpleNamespace(layout=lay, kamera_blick=(0.0, 1.0), kamera_pos=(0.5, 0.2), hinweise=[])
+    assert tuer_hinter_kamera(v)                                   # früher: False, weil die Balkontür „zählte“
+    assert [t.wand for t in lay.raum.zimmertueren] == ["unten"]
+
+
+def test_breite_balkontuer_sperrt_nur_einen_fluegel():
+    """Nur ein Flügel schwenkt auf. Steht an einem Ende nichts, ist der Aufschlag frei (vorher: ganze Glasfront
+    0,9 m tief gesperrt → Sofa, Bett, Tisch „im Aufschlag“ → keine gültige Lösung, Score blieb gleich)."""
+    from fengshui.regeln import REGELN
+    h03 = next(r for r in REGELN if r.id == "H03")
+    lay = _studio_mit_glasfront()
+    lay.moebel.append(Moebel("couchtisch", 0.6, 0.6, 0.45, "Couchtisch", x=1.9, y=3.0, rot=0))
+    assert h03.pruefe(lay) == []                                   # rechtes Ende (am Bett vorbei) ist frei
+    lay.moebel.append(Moebel("pflanze", 0.5, 0.5, 1.2, "Pflanze", x=3.6, y=3.1, rot=0, rund=True))
+    assert len(h03.pruefe(lay)) == 1                               # jetzt ist an jedem Ende etwas im Weg
