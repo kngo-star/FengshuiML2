@@ -233,7 +233,7 @@ def analysiere(ist: Layout, e_ist: Ergebnis, neu: Optional[Layout] = None, e_neu
 
     # ---------- 4. Nicht prüfbar
     raumregeln = [r for r in regeln_fuer_raum(rt) if not (set(r.raeume) & NUR_WOHNUNG) or "alle" in r.raeume]
-    if not raum.tueren:
+    if not raum.zimmertueren:
         tuer_regeln = [r for r in raumregeln if "tuer" in r.objekte and r.art == "grundriss"]
         a.nicht_pruefbar.append(
             f"Keine Tür im Foto: {len(tuer_regeln)} Buchregeln zur Tür konnten nicht geprüft werden (z. B. "
