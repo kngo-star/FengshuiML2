@@ -320,7 +320,9 @@ def vorher_nachher(rgb: np.ndarray, erkl: np.ndarray, korrigiert: np.ndarray, le
         ax.set_title(t, fontsize=12.5, fontweight="bold")
         ax.axis("off")
 
-    zeilen = ["UMSTELLEN:"] + (list(legende) if legende else ["Nichts muss umgestellt werden."]) + [""]
+    nichts = ("Keine bessere Anordnung gefunden – bitte die Hinweise unten prüfen."
+              if score_vorher < 70 else "Nichts muss umgestellt werden.")
+    zeilen = ["UMSTELLEN:"] + (list(legende) if legende else [nichts]) + [""]
     zeilen += ["WAS NICHT GUT IST – UND WARUM (laut Buch):"] + (analyse_zeilen or ["Keine Probleme gefunden."])
     if nicht_pruefbar:
         zeilen += ["", "NICHT PRÜFBAR:"] + [f"? {n.split(':')[0]}" for n in nicht_pruefbar]
@@ -366,7 +368,7 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
                      bewohner=None, gewichte: Optional[dict] = None, kamera_in_ecke: bool = True,
                      foto_von_tuer: bool = False, bekannte_breite: Optional[float] = None,
                      preis_pro_meter: float = 1.0, zeigen: bool = True, profil: Optional[dict] = None,
-                     bekannte_tiefe: Optional[float] = None,
+                     bekannte_tiefe: Optional[float] = None, tuer: str = "auto", tuer_lage: str = "nah",
                      vermessung: Optional[tuple] = None):
     """Foto rein → analysiertes, korrigiertes Foto raus.
 
@@ -387,6 +389,9 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
     else:
         v, erk, _ = zimmer_aus_foto(pfad, raumtyp, kamera_in_ecke=kamera_in_ecke, foto_von_tuer=foto_von_tuer,
                                     bekannte_breite=bekannte_breite, bekannte_tiefe=bekannte_tiefe)
+    if tuer and tuer not in ("auto", "frage"):
+        from .einrichten import tuer_setzen     # „hinten“ / „links“ / „rechts“ / „gegenueber“ – wie beim Einrichten
+        tuer_setzen(v, tuer, tuer_lage or "nah")
     if not any(not m.ist_wandobjekt and not m.ist_deckenobjekt for m in v.layout.moebel):
         raise ValueError("Keine Möbel erkannt – ist das ein Zimmerfoto? Bett, Sofa, Schreibtisch o. Ä. "
                          "sollten gut sichtbar sein.")
