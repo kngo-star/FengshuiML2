@@ -5,7 +5,7 @@ ohne Test bleibt.
 """
 import pytest
 
-from fengshui.engine import Opening
+from fengshui.engine import Layout, Opening, Profile
 from tests.engine_helfer import CFG, FENSTER, TUER, M, bett, layout, raum, schrank, strafe
 
 R = raum()
@@ -14,6 +14,7 @@ KU = raum("kueche", 3.5, 4.0)
 ESS = raum("esszimmer", 3.6, 4.0, [TUER, Opening("window", "top", 1.2, 1.2, sill_height=0.9)])
 BAD = raum("bad", 2.4, 2.8, [Opening("door", "bottom", 0.1, 0.8, is_main=True)])
 BUE = raum("buero", 3.5, 4.0)
+KLEIN = raum("schlafzimmer", 2.4, 2.8)          # 6,7 m²: Grenze Bodenbelegung 55 % = 3,7 m²
 
 # Regel-ID → (verletzendes Layout, erfüllendes Layout)
 FAELLE = {
@@ -65,6 +66,24 @@ FAELLE = {
     "S-CORNER-LIGHT": (layout(R, *[M("stehleuchte", 0.3, 0.3, 1.6, x, y, 0, f"L{i}") for i, (x, y) in enumerate([(1.75, 0.2), (0.2, 2.0), (3.3, 2.0)])]),
                        layout(R, *[M("stehleuchte", 0.3, 0.3, 1.6, x, y, 0, f"L{i}") for i, (x, y) in enumerate([(3.3, 0.2), (0.2, 3.8), (3.3, 3.8)])])),
     "S-PLANT-WINDOW": (layout(R, M("pflanze", 0.45, 0.45, 1.2, 3.2, 0.3)), layout(R, M("pflanze", 0.45, 0.45, 1.2, 2.7, 3.75))),
+
+    # ---- Platz / kleine Räume (Buch OR-04, WZ-21, SZ-47, SZ-22, SZ-25, WZ-03)
+    # 140er-Bett (3,15 m²) + Schrank (0,6 m²) = 56 % von 6,7 m² → überfüllt; 120er-Bett + Schrank = 50 % → ok
+    "H-OCCUPANCY": (layout(KLEIN, bett(1.65, 1.05, 0), schrank(0.5, 2.5, 180)),
+                    layout(KLEIN, bett(1.75, 1.05, 0, w=1.3), schrank(0.5, 2.5, 180))),
+    # Paar im 120er-Bett (Liegefläche 1,2 m) vs. 140er
+    "H-BED-SLEEPERS": (layout(R, bett(1.75, 2.95, 180, w=1.3), couple=True), layout(R, bett(1.75, 2.95, 180), couple=True)),
+    # 140er-Bett im 6,7-m²-Raum = 47 % der Fläche vs. 22 % im 14-m²-Raum
+    "S-BED-PROPORTION": (layout(KLEIN, bett(1.65, 1.05, 0)), layout(R, bett(1.75, 2.95, 180))),
+    # Fußende bei y = 1,9: Kommode 30 cm davor vs. 1,9 m frei bis zur Wand
+    "S-SPACE-IN-FRONT": (layout(R, bett(1.75, 2.95, 180), M("kommode", 1.0, 0.45, 0.8, 1.75, 1.375, 0)),
+                         layout(R, bett(1.75, 2.95, 180))),
+    # Schrank 1,4 m neben der Tür (26 % der Diagonale) vs. hinterste Ecke
+    "S-TALL-TO-BACK": (layout(R, schrank(2.0, 0.3, 0)), layout(R, schrank(3.2, 3.4, 270))),
+    # 5 Personen: Sofa 2,1 m (3 Plätze) vs. Sofa + 2 Sessel
+    "S-ENOUGH-SEATS": (Layout(WZ, [M("sofa", 2.1, 0.95, 0.82, 2.1, 4.52, 180)], Profile(occupants=5)),
+                       Layout(WZ, [M("sofa", 2.1, 0.95, 0.82, 2.1, 4.52, 180), M("sessel", 0.8, 0.8, 0.85, 0.4, 3.0, 90, "S1"),
+                                   M("sessel", 0.8, 0.8, 0.85, 3.8, 3.0, 270, "S2")], Profile(occupants=5))),
 }
 
 

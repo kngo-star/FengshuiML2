@@ -45,10 +45,22 @@ class Outcome:
     questions: list[Question] = field(default_factory=list)
     scenarios: list[Scenario] = field(default_factory=list)
     plan: Optional[PlanResult] = None          # nur wenn nichts unsicher war
+    preference_questions: list[Question] = field(default_factory=list)   # Personen, Pflanzen … (blockieren nie)
+    assumed: list[str] = field(default_factory=list)                     # Annahmen, solange Antworten fehlen
+    profile: Optional[Profile] = None
 
     @property
     def needs_input(self) -> bool:
         return bool(self.questions)
+
+    @property
+    def wants_floorplan(self) -> bool:
+        """Grundriss/Vogelperspektive würde die Unsicherheit beseitigen (Tür unklar oder nur Teilansicht)."""
+        return any(q.id in ("door", "photo") for q in self.questions)
+
+    @property
+    def plans(self) -> list[tuple[Optional[str], PlanResult]]:
+        return [(None, self.plan)] if self.plan else [(s.title, s.plan) for s in self.scenarios]
 
 
 # ====================================================================== Rückfragen
@@ -68,9 +80,11 @@ def questions_for(room: Optional[Room], flags: ScanFlags, cfg: Optional[Config] 
     unk = q["unknown"]
     qs: list[Question] = []
     if flags.missing_door:
-        qs.append(Question("door", "Wo ist die Zimmertür – von deinem Foto aus gesehen?",
-                           "Ohne Tür lassen sich Kommandoposition, Eingang und Laufwege nicht prüfen.",
-                           list(DOOR_WALL) + [unk]))
+        qs.append(Question("door", "Wo ist die Zimmertür – von deinem Foto aus gesehen? Am genauesten: ein "
+                                   "Grundriss bzw. eine Skizze von oben (Vogelperspektive) mit Tür und Fenstern.",
+                           "Ohne Tür lassen sich Kommandoposition, Eingang und Laufwege nicht prüfen – die Tür "
+                           "bestimmt, wo das Bett hin darf.",
+                           list(DOOR_WALL) + [q["floorplan_option"], unk]))
     if flags.unknown_dimensions and not flags.depth_known:
         qs.append(Question("behind", "Wie viel Platz war hinter dir bis zur Wand, als du fotografiert hast?",
                            "Die Wand hinter der Kamera ist nicht im Bild – damit kenne ich die Raumtiefe.",
@@ -319,6 +333,10 @@ def plan_with_uncertainty(room: Room, flags: Optional[ScanFlags] = None, existin
     """Ist nichts Wesentliches unsicher → ein Plan. Sonst → Rückfragen + 3 Szenarien mit je einem regelkonformen
     Plan. `answers`: bereits angetippte Antworten (werden zuerst übernommen)."""
     cfg = cfg or load_config()
+    from .preferences import apply_preferences, assumed_defaults, preference_questions
+    profile = apply_preferences(profile, answers or {}, cfg)
+    pref_qs = preference_questions(room.room_type, profile, cfg)
+    assumed = assumed_defaults(room.room_type, profile, cfg)
     flags = flags or room.flags
     if room.main_door is None and not flags.missing_door:
         flags = ScanFlags(**{**flags.__dict__, "missing_door": True})
@@ -327,7 +345,8 @@ def plan_with_uncertainty(room: Room, flags: Optional[ScanFlags] = None, existin
     planner = Planner(cfg)
     qs = [q for q in questions_for(room, flags, cfg) if not answers or q.id not in answers]
     if not (flags.missing_door or flags.unknown_dimensions or flags.unknown_windows):
-        out = Outcome(plan=planner.plan(room, existing, profile))
+        out = Outcome(plan=planner.plan(room, existing, profile), preference_questions=pref_qs, assumed=assumed,
+                      profile=profile)
         out.questions = [q for q in qs if q.kind == "photo"]       # höchstens noch: optionales 2. Foto
         if flags.partial_view:
             out.plan.assumptions.append("Teilansicht: Der Raum ist nicht ganz im Bild – Tür, Maße und Fenster "
@@ -339,7 +358,7 @@ def plan_with_uncertainty(room: Room, flags: Optional[ScanFlags] = None, existin
         s.plan = planner.plan(s.room, kept, profile)
         if len(kept) < len(existing or []):
             s.assumptions.append("Vorhandene Möbel außerhalb dieses Szenario-Raums wurden ignoriert.")
-    return Outcome(questions=qs, scenarios=scen)
+    return Outcome(questions=qs, scenarios=scen, preference_questions=pref_qs, assumed=assumed, profile=profile)
 
 
 def _fits(f: Furniture, room: Room) -> bool:
