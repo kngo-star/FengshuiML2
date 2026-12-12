@@ -100,7 +100,8 @@ def test_bildwinkel_aus_raummassen():
     rgb, tiefe, kam, erk, wahr = leeres_zimmer(demo_raum("wohnzimmer"))
     falsch = kamera_mit_bildwinkel(kam, 60)
     v_falsch = vermesse(rgb.shape[:2], tiefe, falsch, erk, "wohnzimmer")
-    assert abs(v_falsch.layout.raum.breite - wahr.breite) > 0.5          # sichtbar verzerrt
+    r_falsch = v_falsch.layout.raum                                       # sichtbar verzerrt (Breite : Tiefe)
+    assert max(abs(r_falsch.breite - wahr.breite), abs(r_falsch.tiefe - wahr.tiefe)) > 0.5
     winkel, _, v = bildwinkel_aus_massen(rgb.shape[:2], tiefe, falsch, erk, wahr.breite, wahr.tiefe,
                                          raumtyp="wohnzimmer")
     assert abs(winkel - 82) <= 3
@@ -278,3 +279,64 @@ def test_foto_breite_richtet_sich_nach_der_blickrichtung():
     v.kamera_blick = (0.2, 0.98)                          # schaut nach „oben“
     sx, sy = boden_skala_aus_massen(v, 4.1, 3.4)
     assert abs(2.03 * sx - 4.1) < 1e-9 and abs(1.6 * sy - 3.4) < 1e-9
+
+
+def test_massstab_stimmen_und_heizkoerper():
+    """Maßstab aus mehreren Bezugsgrößen: gewichteter Median, Kamerahöhe gleitend, Heizkörper bleibt frei."""
+    from fengshui.foto3d import gewichteter_median, kamerahoehe_ziel
+    assert gewichteter_median([]) == 1.0
+    assert abs(gewichteter_median([("a", 0.7, 1.0)]) - 0.7) < 1e-9
+    zwei = gewichteter_median([("Kamera", 0.51, 1.0), ("Tisch", 0.85, 1.0)])     # Widerspruch → Mittel
+    assert 0.6 < zwei < 0.7
+    drei = gewichteter_median([("Kamera", 0.73, 1.0), ("Tür", 1.56, 2.0), ("Fläche", 0.77, 1.0)])
+    assert 0.7 < drei < 0.8                                                       # Ausreißer fliegt raus
+    assert kamerahoehe_ziel(1.45) == 1.45                       # üblicher Bereich: Messung gilt
+    assert abs(kamerahoehe_ziel(1.91) - 1.4) < 1e-9             # weit daneben: Standardhöhe
+    assert 1.4 < kamerahoehe_ziel(1.65) < 1.6                   # knapp daneben: gleitend
+    assert abs(kamerahoehe_ziel(1.6) - kamerahoehe_ziel(1.6001)) < 0.01
+
+
+def test_heizkoerper_ist_hindernis():
+    from fengshui.demo_zimmer import demo_vermessung
+    _, v, _ = demo_vermessung()
+    r = v.layout.raum
+    v.heizkoerper = [(1.0, r.tiefe - 0.4, 2.0, r.tiefe)]
+    v._hindernis = None
+    assert v.hindernis_anteil((1.2, r.tiefe - 0.35, 1.8, r.tiefe - 0.05)) > 0.9    # Kommode vor dem Heizkörper
+    assert v.hindernis_anteil((1.2, 0.5, 1.8, 1.0)) < 0.1                           # mitten im Raum frei
+
+
+def test_deckenhoehe_flach_ja_dachschraege_nein():
+    """Flache Decke gibt eine Stimme, eine Dachschräge (nur ein schmaler Streifen gleicher Höhe) nicht."""
+    import numpy as np
+    from fengshui.foto3d import deckenhoehe_messen
+    rng = np.random.default_rng(0)
+    H, n = 100, 4000
+    vv = rng.integers(0, 30, n)                                   # alles im oberen Bildteil
+    xy = rng.uniform([-2, 1], [2, 5], (n, 2))                     # 4 × 4 m Deckenfläche
+    frei = np.ones(n, bool)
+    flach = np.full(n, 3.3) + rng.normal(0, 0.02, n)              # Decke roh 3,3 m (Maßstab ~0,76)
+    assert abs(deckenhoehe_messen(flach, frei, vv, H, xy, 2.0) - 3.3) < 0.05
+    schraege = 1.0 + 0.6 * (xy[:, 1] - 1)                          # steigt mit dem Abstand: Dachschräge
+    assert deckenhoehe_messen(schraege, frei, vv, H, xy, 1.9) is None
+
+
+def test_moebel_oberkante_auch_wenn_unten_abgeschnitten():
+    """Ein unten angeschnittenes Bett zählt trotzdem (Oberkante sichtbar), eine angeschnittene Tür nicht."""
+    import numpy as np
+    from fengshui.foto import Erkennung
+    from fengshui.foto3d import massstab_stimmen
+    H, W = 100, 100
+    vv, uu = np.mgrid[0:H, 0:W]
+    vv, uu = vv.ravel(), uu.ravel()
+    m = np.zeros((H, W), bool)
+    m[60:100, 10:50] = True
+    hoehe = np.where(m[vv, uu], (100 - vv) / 40 * 0.8, 0.0)       # Bett-Oberkante roh 0,8 m
+    bett = Erkennung("bett", "bed", 0.6, (10, 60, 50, 100))
+    tuer = Erkennung("tuer", "door", 0.6, (10, 60, 50, 100))
+    st = massstab_stimmen(hoehe, 0.0, [bett], [m], vv, uu, H)
+    assert [q for q, _, _ in st] == ["Betthöhe"] and abs(st[0][1] - 0.5 / 0.8) < 0.05
+    assert massstab_stimmen(hoehe, 0.0, [tuer], [m], vv, uu, H) == []
+    kueche = Erkennung("herd", "stove", 0.6, (10, 60, 50, 99))
+    st = massstab_stimmen(hoehe, 0.0, [kueche], [m], vv, uu, H)
+    assert st and st[0][0] == "Arbeitsplatte"
