@@ -206,6 +206,8 @@ def test_leeres_foto_wird_eingerichtet_mit_einkaufsliste():
         for pfad in r["dateien"].values():
             assert os.path.getsize(pfad) > 500, pfad
         seite = open(r["dateien"]["einkaufsliste.html"], encoding="utf-8").read()
+        ansicht = open(r["dateien"]["3d.html"], encoding="utf-8").read()     # 3D-Ansicht leer ↔ eingerichtet
+    assert '"heute_text": "Leer"' in ansicht and '"typ": "sofa"' in ansicht
     e = r["einrichtung"]
     assert e.ergebnis.machbar
     geaendert = np.abs(r["bild"].astype(int) - r["foto"].astype(int)).sum(-1) > 30
