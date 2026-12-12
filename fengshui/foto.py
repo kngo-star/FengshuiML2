@@ -98,7 +98,8 @@ COCO_KLASSEN = {
 }
 
 # Klassen, die oft verwechselt werden (Kamin -> TV, Tischlampe -> Hängelampe …), brauchen mehr Sicherheit
-MIN_CONF = {"messer": 0.35, "muell": 0.3, "kamin": 0.35, "tv": 0.35, "pendelleuchte": 0.35, "ventilator": 0.4, "aquarium": 0.4, "uhr": 0.35,
+# Deckenleuchten: runde Wasserzeichen von Stockfotos (123RF) werden als "ceiling lamp" mit 0.45–0.52 erkannt
+MIN_CONF = {"messer": 0.35, "muell": 0.3, "kamin": 0.35, "tv": 0.35, "pendelleuchte": 0.6, "ventilator": 0.4, "aquarium": 0.4, "uhr": 0.35,
             "kaktus": 0.4, "handy": 0.35, "tuer": 0.3, "fenster": 0.25}
 
 # Raumhohe Türrahmen (oft am Bildrand angeschnitten) erkennt YOLOE nur mit geringer Sicherheit (~0.2).
