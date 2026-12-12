@@ -132,6 +132,7 @@ class Erkennung:
     conf: float
     box: tuple[float, float, float, float]   # x1, y1, x2, y2 in Pixeln (y nach unten)
     poly: Optional[list] = None               # Umriss [[x, y], …] in Pixeln (nur Segmentierungsmodelle wie YOLOE)
+    klappe: bool = False                      # „Tür“, die sich als niedrige Abstellraum-Klappe herausgestellt hat
 
     def norm(self, w: int, h: int) -> tuple[float, float, float, float]:
         x1, y1, x2, y2 = self.box

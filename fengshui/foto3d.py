@@ -45,6 +45,7 @@ BODENMOEBEL = {"bett", "nachttisch", "schreibtisch", "sofa", "sessel", "couchtis
                "kommode", "regal", "pflanze", "kaktus", "tv", "aquarium", "stuhl"}
 NICHT_ALS_MOEBEL = {"stuhl"}       # Stühle gehören zum Tisch, nicht in die Möbelliste
 STANDARD_TUER_HOEHE = 2.0
+KLAPPE_MAX_HOEHE = 1.5            # m – niedrigere „Türen“ sind Kniestock-/Abstellraum-Klappen, keine Zimmertür
 KANTE_RELATIV = 0.04              # Tiefensprung je Rasterschritt, ab dem ein Pixel als Kante gilt
 HINDERNIS_WANDABSTAND = 0.25      # m – Wandpunkte weiter innen als das gehören zu einem Hindernis
 HINDERNIS_MIN_PUNKTE = 3          # so viele Punkte je 10-cm-Zelle (Rauschen der Tiefenschätzung ignorieren)
@@ -817,16 +818,21 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             entlang = pts[:, 0] if wand in ("unten", "oben") else pts[:, 1]
             von, bis = np.percentile(entlang, [1, 99])
             br_ = float(np.clip(bis - von, 0.5, 3.0))
-            if e.typ == "tuer" and float(np.percentile(pts_h, 99)) < 1.6 and \
-                    float(np.percentile(pts_h, 99)) / br_ < 1.4:
-                hinweise.append("Niedrige Tür erkannt (Kniestock- oder Schranktür) – zählt nicht als Zimmertür.")
-                continue
-            if e.typ == "tuer":
+            oben = float(np.percentile(pts_h, 97))
+            oben_im_bild = e.box[1] >= 3                 # Oberkante nicht abgeschnitten → Höhe messbar
+            if e.typ == "tuer" and oben_im_bild and oben < KLAPPE_MAX_HOEHE:
+                # Dachzimmer: kleine Tür im Kniestock = Abstellraum-Klappe. Davor bleibt Platz frei (wie bei einer
+                # Schranktür), aber sie ist nicht der Eingang – sonst landet das Bett „gegenüber der Tür“ falsch.
+                e.klappe = True
+                raum.oeffnungen.append(Oeffnung("schranktuer", wand, round(float(von), 2), round(br_, 2),
+                                                hoehe=round(oben, 2), haupttuer=False))
+                hinweise.append(f"Kleine Tür an Wand „{wand}“ (ca. {oben:.1f} m hoch) = Abstellraum-/Kniestock-"
+                                "Klappe, nicht die Zimmertür. Davor bleibt Platz frei.")
+            elif e.typ == "tuer":
                 raum.oeffnungen.append(Oeffnung("tuer", wand, round(float(von), 2), round(br_, 2),
                                                 haupttuer=not any(o.typ == "tuer" for o in raum.oeffnungen)))
             else:
                 brue = float(np.clip(np.percentile(pts_h, 3), 0.0, 1.5))
-                oben = float(np.percentile(pts_h, 97))
                 typ = "balkontuer" if brue < 0.25 else "fenster"
                 raum.oeffnungen.append(Oeffnung(typ, wand, round(float(von), 2), round(br_, 2),
                                                 bruestung=round(brue, 2), hoehe=round(oben - brue, 2)))
