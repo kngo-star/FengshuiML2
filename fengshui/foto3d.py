@@ -1141,6 +1141,11 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
     tmp = os.path.join(tempfile.gettempdir(), "fengshui_foto_gerade.jpg")
     Image.fromarray(rgb).save(tmp, quality=95)
     erk, _ = erkenne(tmp, yolo_modell, conf)
+    # Zweite Meinung für Fenster und Heizkörper: SegFormer (ADE20K) findet helle Fenster, die YOLOE übersieht
+    from .segment import erkennungen_aus_segmentierung, segmentiere
+    lab = segmentiere(rgb)
+    if lab is not None:
+        erk = list(erk) + erkennungen_aus_segmentierung(lab, erk)
     if raumtyp in (None, "", "auto"):
         from .foto import raumtyp_erkennen
         raumtyp = raumtyp_erkennen(erk)
