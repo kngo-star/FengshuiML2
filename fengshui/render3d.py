@@ -480,7 +480,7 @@ def baue_szene(layout: Layout, aussehen: Optional[dict] = None, deko: Optional[l
             sz.schatten_rechteck(m.rechteck)
             sz.marken[m.name] = (m.x, m.y, m.hoehe + 0.1)
     for d in deko or []:
-        if d.get("art") == "vorhang":
+        if d.get("art") == "vorhang" and d["fenster"].bruestung <= 1.1:   # Dachfenster: kein bodenlanger Vorhang
             vorhang(sz, layout.raum, d["fenster"], d["farbe"])
     return sz
 
