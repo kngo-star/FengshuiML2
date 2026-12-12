@@ -51,7 +51,33 @@ HINDERNIS_WANDABSTAND = 0.25      # m – Wandpunkte weiter innen als das gehör
 HINDERNIS_MIN_PUNKTE = 3          # so viele Punkte je 10-cm-Zelle (Rauschen der Tiefenschätzung ignorieren)
 MIN_SICHTBAR = 4                   # so viele Prüfpunkte eines Möbels müssen im Bild liegen (steckt_in_wand)
 STANDARD_KAMERAHOEHE = 1.4         # Handy auf Brusthöhe
-KAMERAHOEHE_PLAUSIBEL = (0.9, 2.0)
+KAMERAHOEHE_PLAUSIBEL = (0.9, 2.0)  # ausserhalb: Warnung im Ergebnis
+KAMERAHOEHE_UEBLICH = (1.2, 1.6)    # so hoch hält man das Handy beim Fotografieren (Brust- bis Augenhöhe)
+
+# Bezugsgrössen für den Maßstab (alles Meter). Das Tiefenmodell liegt beim Maßstab oft 20–50 % daneben, vor allem in
+# leeren Räumen und bei Weitwinkel-Fotos. Jede Bezugsgröße im Bild gibt eine "Stimme" ab, wie stark der Raum
+# gestreckt oder gestaucht werden muss; das gewichtete Mittel (Median) entscheidet. Gewicht ≈ wie verlässlich.
+STANDARD_HEIZKOERPER_HOEHE = 0.6    # Kompaktheizkörper: 0,3–0,9 m, meist 0,5–0,6 m
+GEWICHT = {"kamera": 1.0, "tuer": 2.0, "heizkoerper": 0.6, "flaeche": 1.0, "tisch": 1.0, "bett": 0.4,
+           "decke": 0.8, "kueche": 1.0, "bad": 0.6, "couchtisch": 0.3}
+# Oberkante von Möbeln mit genormter Höhe (m). Tische fast immer 72–76 cm, Betten (Matratze oben) 40–60 cm,
+# Küchen-Arbeitsplatte 85–92 cm (Herd und Spüle sind darin eingebaut), Waschtisch 80–90 cm, Wannenrand 55–60 cm,
+# Couchtisch 40–45 cm. Möbel mit sehr unterschiedlicher Höhe (Kommode, Schrank, Regal, Sofa-Lehne) taugen nicht.
+MOEBEL_OBERKANTE = {"schreibtisch": ("Tischhöhe", 0.75, "tisch"), "esstisch": ("Tischhöhe", 0.75, "tisch"),
+                    "bett": ("Betthöhe", 0.5, "bett"),
+                    "herd": ("Arbeitsplatte", 0.9, "kueche"), "spuele": ("Arbeitsplatte", 0.9, "kueche"),
+                    "waschbecken": ("Waschtisch", 0.85, "bad"), "badewanne": ("Wannenrand", 0.57, "bad"),
+                    "couchtisch": ("Couchtisch", 0.42, "couchtisch")}
+# Flache Decke: in Wohnungen fast immer 2,4–2,6 m (Altbau bis 3 m – das fängt der Ausreißer-Filter ab).
+# Dachschrägen werden erkannt und zählen nicht (die Deckenpunkte bilden dort nur einen schmalen Streifen).
+STANDARD_DECKENHOEHE = 2.5
+DECKE_MIN_ANTEIL = 0.3              # so viel der oberen Bildpunkte muss auf gleicher Höhe liegen
+DECKE_MIN_AUSDEHNUNG = 1.5          # m – flache Decke ist in beide Richtungen breit (Dachschräge: < 1 m quer)
+AUSREISSER = 1.4                    # Stimmen, die mehr als 40 % vom Mittel abweichen, zählen nicht
+# Größte übliche Grundfläche je Raumtyp (m²). Liegt die Messung deutlich darüber, ist meist der Maßstab falsch.
+FLAECHE_UEBLICH_MAX = {"schlafzimmer": 22.0, "gaestezimmer": 18.0, "kinderzimmer": 18.0, "buero": 18.0,
+                       "esszimmer": 25.0, "wohnzimmer": 40.0, "studio": 35.0}
+HEIZKOERPER_FREI = 0.3              # m vor dem Heizkörper frei lassen (warme Luft muss in den Raum)
 
 
 # ====================================================================== Kamera
@@ -311,6 +337,8 @@ class Vermessung:
     quelle: dict = field(default_factory=dict) # Möbelname -> Index in erkennungen/masken
     tiefe: Optional[np.ndarray] = None
     hindernispunkte: Optional[np.ndarray] = None  # Wandpunkte ohne Tiefenkanten (für hindernis_raster)
+    heizkoerper: list = field(default_factory=list)  # Rechtecke (x1, y1, x2, y2) inkl. Freiraum davor
+    stimmen: list = field(default_factory=list)      # Maßstab-Stimmen: (Quelle, Faktor, Gewicht)
 
     def sichtbar(self, rechteck: tuple[float, float, float, float], zelle: float = 0.1) -> float:
         """Anteil (0..1) einer Grundfläche, den das Foto tatsächlich gezeigt hat.
@@ -404,6 +432,9 @@ class Vermessung:
                     g = cv2.dilate(g.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
                 except ImportError:
                     pass
+        for x1, y1, x2, y2 in getattr(self, "heizkoerper", []) or []:   # Heizkörper + Freiraum davor
+            g[max(0, int(x1 / zelle)):max(int(x1 / zelle) + 1, int(np.ceil(x2 / zelle))),
+              max(0, int(y1 / zelle)):max(int(y1 / zelle) + 1, int(np.ceil(y2 / zelle)))] = True
         self._hindernis = (zelle, g)
         return g
 
@@ -515,12 +546,140 @@ def moebel_verknuepfen(lay: Layout) -> None:
             m.gehoert_zu = min(tische, key=lambda t: (t.x - m.x) ** 2 + (t.y - m.y) ** 2).name
 
 
+def _median(st: list) -> float:
+    st = sorted(st)
+    halb, summe = sum(w for _, w in st) / 2, 0.0
+    for lf, w in st:
+        summe += w
+        if summe >= halb - 1e-9:
+            return lf
+    return st[-1][0]
+
+
+def gewichteter_median(stimmen: list) -> float:
+    """Gewichteter Median der Faktoren (im Log-Raum). Stimmen, die weit vom Median abweichen, werden verworfen;
+    aus den übrigen wird das gewichtete Mittel genommen. Widersprechen sich nur zwei Stimmen, zählt ihr Mittel
+    (z. B. Kamerahöhe sagt 0,51, Tischhöhe 0,85 → 0,66) statt zufällig der einen."""
+    st = [(math.log(f), w) for _, f, w in stimmen if f > 0 and w > 0]
+    if not st:
+        return 1.0
+    if len(st) >= 3:
+        m = _median(st)
+        st = [(lf, w) for lf, w in st if abs(lf - m) <= math.log(AUSREISSER)] or st
+    return float(math.exp(sum(lf * w for lf, w in st) / sum(w for _, w in st)))
+
+
+def kamerahoehe_ziel(gemessen: float) -> float:
+    """Wahrscheinlichste echte Kamerahöhe zu einer gemessenen. Im üblichen Bereich (1,2–1,6 m) gilt die Messung.
+    Je weiter sie danebenliegt, desto eher ist der Maßstab falsch → gleitend zur Standardhöhe 1,4 m
+    (voll ab 0,2 m außerhalb). Gleitend, damit 1,59 m und 1,61 m nicht völlig verschieden ausgehen."""
+    lo, hi = KAMERAHOEHE_UEBLICH
+    if lo <= gemessen <= hi:
+        return gemessen
+    rand = hi if gemessen > hi else lo
+    t = min(abs(gemessen - rand) / 0.2, 1.0)
+    return rand + t * (STANDARD_KAMERAHOEHE - rand)
+
+
+def _hochkant(xy: np.ndarray, oben: float, min_verhaeltnis: float = 1.6) -> bool:
+    """Ist die Tür deutlich höher als breit? Zimmertüren: 2,0 × 0,8–0,9 m (≈ 2,3). Kniestock- oder Schranktüren
+    im Dachzimmer sind fast quadratisch (Dachzimmer-Foto: 1,14) – sie taugen nicht als Maßstab."""
+    if len(xy) < 10:
+        return False
+    c = xy - xy.mean(0)
+    achse = np.linalg.svd(c, full_matrices=False)[2][0]
+    p = c @ achse
+    breite = float(np.percentile(p, 97) - np.percentile(p, 3))
+    return breite < 0.05 or oben / breite >= min_verhaeltnis
+
+
+def deckenhoehe_messen(hoehe: np.ndarray, frei: np.ndarray, vv: np.ndarray, H: int, boden_xy: np.ndarray,
+                       kamerahoehe: float) -> Optional[float]:
+    """Höhe einer FLACHEN Decke über dem Boden (in den Einheiten der Tiefenkarte) oder None.
+    Flach heißt: ein großer Teil der oberen Bildpunkte liegt auf gleicher Höhe, und diese Punkte bedecken eine
+    Fläche, die in beide Richtungen mindestens 1,5 m breit ist. Eine Dachschräge ergibt nur einen schmalen
+    Streifen gleicher Höhe (Dachzimmer-Foto: 3,1 × 0,9 m, 20 % der Punkte) → keine Stimme."""
+    oben = frei & (vv < H * 0.35) & (hoehe > kamerahoehe + 0.3)
+    if oben.sum() < 200:
+        return None
+    hc = float(np.percentile(hoehe[oben], 95))
+    band = oben & (np.abs(hoehe - hc) < 0.06 * hc)
+    if band.sum() < DECKE_MIN_ANTEIL * oben.sum():
+        return None
+    q = boden_xy[band] - boden_xy[band].mean(0)
+    achsen = np.linalg.svd(q, full_matrices=False)[2]
+    for a in achsen:
+        p = q @ a
+        if np.percentile(p, 95) - np.percentile(p, 5) < DECKE_MIN_AUSDEHNUNG * hc / STANDARD_DECKENHOEHE:
+            return None
+    return float(np.median(hoehe[band]))
+
+
+def massstab_stimmen(hoehe: np.ndarray, kamerahoehe: float, erkennungen: list, masken: list,
+                     vv: np.ndarray, uu: np.ndarray, H: int, tuer_kalibrierung: bool = True,
+                     boden_xy: Optional[np.ndarray] = None, frei: Optional[np.ndarray] = None) -> list:
+    """Maßstab-Stimmen aus Bezugsgrößen im Bild: [(Quelle, Faktor, Gewicht)]. Faktor > 1 = Raum größer machen.
+    • Kamerahöhe: Handy auf Brust- bis Augenhöhe (1,2–1,6 m) – innerhalb dieses Bereichs keine Korrektur.
+    • Zimmertür: Oberkante ≈ 2,0 m (nur wenn die gemessene Tür dazu passen kann, Kniestock-Türen fallen raus).
+    • Heizkörper: ≈ 0,6 m hoch (schwache Stimme, Heizkörper sind unterschiedlich hoch).
+    • Oberkanten genormter Möbel (MOEBEL_OBERKANTE): Tisch 0,75 m, Bett 0,5 m, Küchen-Arbeitsplatte 0,9 m,
+      Waschtisch 0,85 m, Wannenrand 0,57 m, Couchtisch 0,42 m.
+    • Flache Decke ≈ 2,5 m (nicht bei Dachschrägen).
+    Ausreißer filtert gewichteter_median."""
+    stimmen = []
+    if boden_xy is None:
+        boden_xy = np.zeros((len(hoehe), 2))
+    if kamerahoehe > 0.1:
+        stimmen.append(("Kamerahöhe", kamerahoehe_ziel(kamerahoehe) / kamerahoehe, GEWICHT["kamera"]))
+    if frei is not None and kamerahoehe > 0.1:
+        hd = deckenhoehe_messen(hoehe, frei, vv, H, boden_xy, kamerahoehe)
+        if hd is not None:
+            f = STANDARD_DECKENHOEHE / hd
+            if 0.5 < f < 2.0:
+                stimmen.append(("Deckenhöhe", f, GEWICHT["decke"]))
+    tuer_genutzt = False
+    for e, m in zip(erkennungen, masken):
+        x1, y1, x2, y2 = e.box
+        if y1 < 3:                                # oben abgeschnitten -> Oberkante nicht messbar
+            continue
+        # unten abgeschnitten: Oberkante eines Möbels bleibt messbar, Tür- und Heizkörperhöhe nicht
+        unten_ab = y2 > H - 3
+        sel = m[vv, uu]
+        if sel.sum() < 30:
+            continue
+        h = hoehe[sel]
+        if e.typ == "tuer" and tuer_kalibrierung and not tuer_genutzt and not unten_ab:
+            oben = float(np.percentile(h, 99.5))
+            unten = float(np.percentile(h, 2))
+            if oben > 0.5 and unten < 0.3 and _hochkant(boden_xy[sel], oben):   # Zimmertür: steht auf dem Boden,
+                f = STANDARD_TUER_HOEHE / oben                                      # deutlich höher als breit
+                if 0.6 < f < 1.6:
+                    stimmen.append(("Türhöhe", f, GEWICHT["tuer"]))
+                    tuer_genutzt = True
+        elif e.typ in MOEBEL_OBERKANTE and e.conf >= 0.4:
+            quelle_, soll, g = MOEBEL_OBERKANTE[e.typ]
+            oben = float(np.percentile(h, 97))
+            if oben > 0.15:
+                f = soll / oben
+                if 0.5 < f < 2.0:
+                    stimmen.append((quelle_, f, GEWICHT[g]))
+        elif e.typ == "heizkoerper" and e.conf >= 0.4 and not unten_ab:
+            hk = float(np.percentile(h, 97) - np.percentile(h, 3))
+            if hk > 0.1:
+                f = STANDARD_HEIZKOERPER_HOEHE / hk
+                if 0.5 < f < 2.0:
+                    stimmen.append(("Heizkörper", f, GEWICHT["heizkoerper"]))
+    return stimmen
+
+
 def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennungen: list[Erkennung],
              raumtyp: str = "schlafzimmer", kamera_in_ecke: bool = True, foto_von_tuer: bool = False,
              tuer_kalibrierung: bool = True, masken: Optional[list[np.ndarray]] = None,
              raumhoehe: Optional[float] = None, randobjekte_fest: bool = True,
-             boden_skala: Optional[tuple[float, float]] = None) -> Vermessung:
-    """Kernfunktion: Tiefenkarte + Erkennungen → Raum und Möbel in Metern."""
+             boden_skala: Optional[tuple[float, float]] = None,
+             zusatz_stimmen: Optional[list] = None) -> Vermessung:
+    """Kernfunktion: Tiefenkarte + Erkennungen → Raum und Möbel in Metern.
+    zusatz_stimmen: weitere Maßstab-Stimmen [(Quelle, Faktor, Gewicht)], z. B. aus der Fläche (zimmer_aus_foto)."""
     H, W = rgb_form
     hinweise: list[str] = []
     if masken is None:
@@ -542,32 +701,16 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
     hoehe = P @ n + d
     e1, e2 = bodenachsen(n)
 
-    # ---------- 2. Kalibrierung mit der Türhöhe (Standard 2,0 m)
-    skala = 1.0
-    if tuer_kalibrierung:
-        for e, m in zip(erkennungen, masken):
-            if e.typ != "tuer":
-                continue
-            x1, y1, x2, y2 = e.box
-            if y1 < 3 or y2 > H - 3:        # Tür oben/unten abgeschnitten -> nicht messbar
-                continue
-            sel = m[vv, uu]
-            if sel.sum() < 30:
-                continue
-            gemessen = float(np.percentile(hoehe[sel], 99.5))      # Türoberkante über dem Boden
-            if gemessen > 0.5:
-                s = STANDARD_TUER_HOEHE / gemessen
-                if 0.75 < s < 1.33:
-                    skala = s
-                    hinweise.append(f"Maßstab mit Türhöhe kalibriert (Faktor {s:.2f}).")
-            break
-    # ---------- 2b. Ohne Tür: Maßstab über die Kamerahöhe prüfen
-    # Das Tiefenmodell liegt beim Maßstab oft 20–50 % daneben (z. B. bei leeren Räumen ohne Möbel als Größenbezug).
-    # Ist die gemessene Kamerahöhe unplausibel, ist der ganze Raum falsch skaliert → auf Brusthöhe normieren.
-    if skala == 1.0 and d > 0.1 and not KAMERAHOEHE_PLAUSIBEL[0] <= d <= KAMERAHOEHE_PLAUSIBEL[1]:
-        skala = STANDARD_KAMERAHOEHE / float(d)
-        hinweise.append(f"Kamerahöhe gemessen: {float(d):.2f} m – unplausibel. Maßstab korrigiert "
-                        f"(Annahme: Foto auf Brusthöhe, {STANDARD_KAMERAHOEHE:.1f} m; Faktor {skala:.2f}).")
+    # ---------- 2. Maßstab aus Bezugsgrößen (Stimmen, siehe massstab_stimmen)
+    boden_xy = np.stack([P @ e1, P @ e2], -1)
+    stimmen = massstab_stimmen(hoehe, float(d), erkennungen, masken, vv, uu, H, tuer_kalibrierung, boden_xy, frei)
+    stimmen += list(zusatz_stimmen or [])
+    skala = gewichteter_median(stimmen)
+    if abs(skala - 1.0) >= 0.03:
+        hinweise.append(f"Maßstab korrigiert (Faktor {skala:.2f}) aus: " +
+                        ", ".join(f"{q} {f:.2f}" for q, f, _ in stimmen) + ".")
+    else:
+        skala = 1.0
     if skala != 1.0:
         P = P * skala
         d = d * skala
@@ -638,6 +781,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
     moebel: list[Moebel] = []
     zaehler: dict[str, int] = {}
     quelle: dict[str, int] = {}
+    heizkoerper: list[tuple[float, float, float, float]] = []
     for idx, (e, m) in enumerate(zip(erkennungen, masken)):
         sel = m[vv, uu]
         if sel.sum() < 15:
@@ -653,6 +797,21 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         x_lo, x_hi = np.percentile(pts[:, 0], [2, 98])
         y_lo, y_hi = np.percentile(pts[:, 1], [2, 98])
         cx, cy = (x_lo + x_hi) / 2, (y_lo + y_hi) / 2
+
+        if e.typ == "heizkoerper":
+            wand, _ = naechste_wand(cx, cy)
+            entlang = pts[:, 0] if wand in ("unten", "oben") else pts[:, 1]
+            von, bis = (float(v_) for v_ in np.percentile(entlang, [3, 97]))
+            t = 0.1 + HEIZKOERPER_FREI                    # ca. 10 cm tief + Freiraum davor
+            if wand == "unten":
+                heizkoerper.append((von, 0.0, bis, t))
+            elif wand == "oben":
+                heizkoerper.append((von, raum.tiefe - t, bis, raum.tiefe))
+            elif wand == "links":
+                heizkoerper.append((0.0, von, t, bis))
+            else:
+                heizkoerper.append((raum.breite - t, von, raum.breite, bis))
+            continue
 
         if e.typ in ("tuer", "fenster"):
             wand, _ = naechste_wand(cx, cy)
@@ -789,6 +948,8 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         hinweise.append("Nicht sichtbare Wände (geschätzt): " + ", ".join(geschaetzt) +
                         (" – angenommen: du standest in einer Ecke." if kamera_in_ecke else ""))
     hinweise.append(f"Kamerahöhe gemessen: {kamerahoehe:.2f} m (Plausibilitätscheck: Brusthöhe ≈ 1,2–1,6 m).")
+    if heizkoerper:
+        hinweise.append(f"{len(heizkoerper)} Heizkörper erkannt – davor bleiben {HEIZKOERPER_FREI * 100:.0f} cm frei.")
     if not 0.9 <= kamerahoehe <= 2.0:
         hinweise.append("⚠ Kamerahöhe unplausibel – Maßstab evtl. falsch. Prüfe eine bekannte Länge (z. B. Bett 2,0 m).")
 
@@ -803,7 +964,8 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
     return Vermessung(lay, (round(float(kam_pos[0]), 2), round(float(kam_pos[1]), 2)),
                       (float(blick[0]), float(blick[1])), round(kamerahoehe, 2), gesehen, geschaetzt, skala,
                       hinweise, raumkoord(wxy), raumkoord(xy[boden_sel]),
-                      kam, geo, erkennungen, masken, quelle, tiefe * skala, hpunkte)
+                      kam, geo, erkennungen, masken, quelle, tiefe * skala, hpunkte,
+                      heizkoerper=heizkoerper, stimmen=stimmen)
 
 
 def _aufraeumen(lay: Layout, runden: int = 12) -> None:
@@ -893,6 +1055,24 @@ def foto_masse(v: "Vermessung") -> tuple[float, float]:
     return (r.tiefe, r.breite) if blickt_entlang_x(v) else (r.breite, r.tiefe)
 
 
+def flaeche_pruefen(v: "Vermessung", rgb_form, tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
+                    randobjekte_fest) -> "Vermessung":
+    """Plausibilität der Grundfläche: Ein Schlafzimmer mit 40 m² ist selten – viel häufiger ist der Maßstab der
+    Tiefenschätzung falsch (leerer Raum, Weitwinkel). Liegt die Fläche deutlich über dem Üblichen für den Raumtyp,
+    kommt eine weitere Stimme dazu, und die Vermessung wird mit allen Stimmen neu gerechnet."""
+    grenze = FLAECHE_UEBLICH_MAX.get(raumtyp)
+    flaeche = v.layout.raum.breite * v.layout.raum.tiefe
+    if not grenze or flaeche <= grenze * 1.1:
+        return v
+    f_abs = v.skalierung * math.sqrt(grenze / flaeche)          # bezogen auf die rohe Tiefenkarte
+    v2 = vermesse(rgb_form, tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
+                  randobjekte_fest=randobjekte_fest, zusatz_stimmen=[("Fläche", f_abs, GEWICHT["flaeche"])])
+    v2.hinweise.insert(0, f"Gemessene Fläche {flaeche:.0f} m² ist für den Raumtyp ungewöhnlich groß "
+                          f"(üblich bis ca. {grenze:.0f} m²) – Maßstab mit allen Bezugsgrößen neu bestimmt. "
+                          "Kennst du eine Wandlänge, trag sie ein, das ist genauer.")
+    return v2
+
+
 def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-11s-seg.pt",
                     conf: float = 0.2, kamera_in_ecke: bool = True, foto_von_tuer: bool = False,
                     fov_grad: Optional[float] = None, bekannte_breite: Optional[float] = None,
@@ -928,6 +1108,9 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
     else:
         v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
                      randobjekte_fest=randobjekte_fest)
+    if not bekannte_breite and not bekannte_tiefe:
+        v = flaeche_pruefen(v, rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
+                            randobjekte_fest)
     skala = boden_skala_aus_massen(v, bekannte_breite, bekannte_tiefe)
     if skala is not None:
         # gleiche Vermessung, nur der Grundriss wird auf die bekannten Maße gestreckt (Höhen bleiben)
