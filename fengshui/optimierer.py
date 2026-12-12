@@ -47,6 +47,20 @@ def _zufall_an_wand(m: Moebel, layout: Layout, rng: random.Random) -> None:
     an_wand_setzen(m, layout, wand, pos)
 
 
+def an_naechste_wand(m: Moebel, layout: Layout) -> None:
+    """Rückt ein Möbel an die nächste Wand (Rücken zur Wand, Blick in den Raum), an derselben Stelle entlang."""
+    r = layout.raum
+    abst = {"links": m.x, "rechts": r.breite - m.x, "unten": m.y, "oben": r.tiefe - m.y}
+    wand = min(abst, key=abst.get)
+    an_wand_setzen(m, layout, wand, m.x if wand in ("unten", "oben") else m.y)
+    _klemmen(m, layout)
+
+
+def _nur_an_wand(m: Moebel) -> bool:
+    """Einzelner Sessel (Lesesessel): immer an einer Wand. Sessel der Sitzgruppe hängen am Couchtisch."""
+    return m.typ == "sessel" and not m.gehoert_zu
+
+
 def _klemmen(m: Moebel, layout: Layout) -> None:
     dx, dy = m.ausdehnung
     m.x = min(max(m.x, dx / 2), layout.raum.breite - dx / 2)
@@ -180,7 +194,7 @@ def _nachbar(layout: Layout, rng: random.Random, temperatur_anteil: float) -> La
         else:
             m.y += schritt
         _klemmen(m, neu)
-    elif zug < 0.75:
+    elif zug < 0.75 and m.typ != "sessel":          # Sessel nur an der Wand (Lesesessel) oder am Couchtisch
         # freie Verschiebung (z.B. Esstisch in die Mitte, Sofa frei stehend)
         m.x += rng.gauss(0, 0.5 * temperatur_anteil + 0.05)
         m.y += rng.gauss(0, 0.5 * temperatur_anteil + 0.05)
@@ -198,6 +212,9 @@ def _nachbar(layout: Layout, rng: random.Random, temperatur_anteil: float) -> La
             m.rot, o.rot = o.rot, m.rot
             _klemmen(m, neu)
             _klemmen(o, neu)
+    for x in bew:                         # Drehen oder Tauschen darf einen Lesesessel nicht in den Raum stellen
+        if _nur_an_wand(x):
+            an_naechste_wand(x, neu)
     kinder_platzieren(neu)
     return neu
 
@@ -214,7 +231,9 @@ def gesamtkosten(erg: Ergebnis) -> float:
 
 
 # ------------------------------------------------------------------ Plan wie ein Innenarchitekt
-FREI_STEHEND = {"esstisch", "couchtisch", "sofa", "sessel"}   # dürfen auch frei im Raum stehen
+# dürfen auch frei im Raum stehen. Sessel nicht: Wohnzimmer-Sessel hängen am Couchtisch (flanke_*), ein einzelner
+# Lesesessel gehört an eine Wand oder in eine Ecke – nicht mitten in den Raum (Nutzer-Feedback Dez. 2026).
+FREI_STEHEND = {"esstisch", "couchtisch", "sofa"}
 SCHRITT_WAND = 0.15       # m – Raster entlang der Wand
 SCHRITT_FREI = 0.30       # m – Raster im Raum
 
