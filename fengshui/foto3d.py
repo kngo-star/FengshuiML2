@@ -82,6 +82,7 @@ FLAECHE_UEBLICH_MAX = {"schlafzimmer": 22.0, "gaestezimmer": 18.0, "kinderzimmer
 # aber unter einem Fenster. Wird im ganzen Foto kein Fenster erkannt, entscheidet die Helligkeit über dem Heizkörper:
 # Altbau-Schlafzimmer 84 % heller als die Wand daneben, Dachzimmer (Heizkörper an der Kniestockwand) 8 %.
 FENSTER_HELL_ANTEIL = 0.4
+FENSTER_ECKE_ANTEIL = 0.2          # so viel eines Fensters muss auf einer zweiten Wand liegen (Erker, Eckfenster)
 HEIZKOERPER_FREI = 0.3              # m vor dem Heizkörper frei lassen (warme Luft muss in den Raum)
 
 
@@ -840,10 +841,30 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                 raum.oeffnungen.append(Oeffnung("tuer", wand, round(float(von), 2), round(br_, 2),
                                                 haupttuer=not any(o.typ == "tuer" for o in raum.oeffnungen)))
             else:
-                brue = float(np.clip(np.percentile(pts_h, 3), 0.0, 1.5))
-                typ = "balkontuer" if brue < 0.25 else "fenster"
-                raum.oeffnungen.append(Oeffnung(typ, wand, round(float(von), 2), round(br_, 2),
-                                                bruestung=round(brue, 2), hoehe=round(oben - brue, 2)))
+                # Ein Fenster kann über eine Ecke gehen (Erker, Eckfenster): dann je Wand eine eigene Öffnung.
+                # Sonst fehlt der Teil auf der zweiten Wand, und dort landet ein Schrank vor dem Fenster.
+                abst_w = np.stack([pts[:, 0], raum.breite - pts[:, 0], pts[:, 1], raum.tiefe - pts[:, 1]], 1)
+                naechst = np.array(["links", "rechts", "unten", "oben"])[abst_w.argmin(1)]
+                teile = []
+                for w_ in ("links", "rechts", "unten", "oben"):
+                    auf = naechst == w_
+                    if auf.mean() < FENSTER_ECKE_ANTEIL or auf.sum() < 10:
+                        continue
+                    ent = pts[auf, 0] if w_ in ("unten", "oben") else pts[auf, 1]
+                    v_, b_ = (float(x) for x in np.percentile(ent, [1, 99]))
+                    if b_ - v_ >= 0.4:
+                        teile.append((w_, v_, b_, pts_h[auf]))
+                if len(teile) < 2:
+                    teile = [(wand, float(von), float(bis), pts_h)]
+                for w_, v_, b_, h_ in teile:
+                    L_ = raum.wandlaenge(w_)
+                    br_w = float(np.clip(b_ - v_, 0.5, L_))
+                    v_ = float(np.clip(v_, 0.0, max(L_ - br_w, 0.0)))
+                    brue = float(np.clip(np.percentile(h_, 3), 0.0, 1.5))
+                    oben_w = float(np.percentile(h_, 97))
+                    typ = "balkontuer" if brue < 0.25 else "fenster"
+                    raum.oeffnungen.append(Oeffnung(typ, w_, round(v_, 2), round(br_w, 2),
+                                                    bruestung=round(brue, 2), hoehe=round(oben_w - brue, 2)))
             continue
 
         if e.typ not in STANDARD_MASSE or e.typ == "teppich":
