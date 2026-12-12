@@ -50,6 +50,11 @@ WORLD_KLASSEN = {
     "balcony door": "fenster",
     "french door": "fenster",
     "door": "tuer",
+    # Dachfenster: "window" findet sie nicht (getestet: Dachzimmer < 0.05), "skylight" sicher (≈ 0.6)
+    "skylight": "fenster",
+    "roof window": "fenster",
+    # Heizkörper: "radiator" allein ≈ 0.03, "wall radiator" ≈ 0.97 (Dachzimmer, Dez. 2026)
+    "wall radiator": "heizkoerper",
     "potted plant": "pflanze",
     "cactus": "kaktus",
     "television": "tv",
