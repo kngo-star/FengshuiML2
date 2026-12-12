@@ -340,3 +340,22 @@ def test_moebel_oberkante_auch_wenn_unten_abgeschnitten():
     kueche = Erkennung("herd", "stove", 0.6, (10, 60, 50, 99))
     st = massstab_stimmen(hoehe, 0.0, [kueche], [m], vv, uu, H)
     assert st and st[0][0] == "Arbeitsplatte"
+
+
+def test_fenster_ueber_heizkoerper_aus_helligkeit():
+    """Kein Fenster erkannt, aber über dem Heizkörper ist es hell → Fenster wird nachgetragen; dunkel → nicht."""
+    import numpy as np
+    from fengshui.demo_zimmer import demo_vermessung
+    from fengshui.foto3d import fenster_ueber_heizkoerper
+    for hell, erwartet in ((True, True), (False, False)):
+        _, v, _ = demo_vermessung()
+        r = v.layout.raum
+        r.oeffnungen = [o for o in r.oeffnungen if not o.ist_fenster]
+        v.heizkoerper_info = [("oben", 1.0, 2.2, 0.6, (200, 300, 300, 340))]
+        rgb = np.full((480, 640, 3), 120, np.uint8)
+        if hell:
+            rgb[150:298, 200:300] = 240                              # Tageslicht über dem Heizkörper
+        f = fenster_ueber_heizkoerper(v, rgb)
+        assert (f is not None) == erwartet
+        if erwartet:
+            assert f.wand == "oben" and abs(f.breite - 1.2) < 1e-6 and r.fenster
