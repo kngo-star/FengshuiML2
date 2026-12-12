@@ -41,6 +41,11 @@ Rechtsklick auf **`app.py` → Run 'app'**. Im Browser öffnet sich eine Seite (
 - **🛋 Leeres Zimmer einrichten:** Foto hochladen, Raumtyp, Stil und Budget wählen, klicken → Vorher/Nachher,
   Grundriss und Einkaufsliste mit Shop-Links. Ohne Foto: „Demo-Zimmer ausprobieren“.
 - **🪄 Zimmer verbessern:** Foto eines eingerichteten Zimmers → Score, korrigiertes Foto, ausführliche Analyse.
+- **🧊 3D-Ansicht zum Drehen** (in beiden Bereichen): der Raum mit allen Möbeln, oben rechts zwischen
+  *heute* und *Vorschlag* (bzw. *leer* und *eingerichtet*) umschalten – die Möbel gleiten an ihren neuen Platz.
+  Ansichten „Wie im Foto“, „Von oben“, „Vom Eingang“; Klick auf einen Schritt der Liste zeigt das Möbel mit
+  altem Platz und Pfeil. Als Datei `…_3d.html` unter „Herunterladen“: Doppelklick öffnet sie in jedem Browser,
+  man kann sie verschicken (lädt beim Öffnen three.js aus dem Internet). Code: `fengshui/viewer3d.py`.
 
 Ergebnisse liegen auch in `ausgabe/app/<Datum-Uhrzeit>/`. Mit `TEILEN = True` oben in `app.py` gibt es einen
 öffentlichen Link (72 h gültig), z. B. für die Präsentation – gerechnet wird dann trotzdem auf deinem Computer.
@@ -250,8 +255,11 @@ verdeckte Möbelrückseiten mit Standardmaßen ergänzt – Ergebnis kurz prüfe
 4. Ausgabe: `foto_korrigiert.jpg`, `foto_aenderungen.jpg` (rot = jetzt, grün = neu, Pfeile, Nummern),
    `foto_vorher_nachher.png` mit Begründung je Änderung.
 
+5. `foto_3d.html`: drehbare 3D-Ansicht heute ↔ Vorschlag (siehe Web-Oberfläche).
+
 **Grenzen:** Das verschobene Möbel behält die Ansicht aus dem Originalfoto (bei großen Wegen sieht man die
-Perspektive). Gedrehte Möbel werden nur als 3D-Umriss gezeigt. Vom Bildrand abgeschnittene Möbel bleiben stehen.
+Perspektive). Gedrehte Möbel werden nur als 3D-Umriss gezeigt. Vom Bildrand abgeschnittene Möbel werden im Foto
+nur als Umriss angedeutet – vollständig zu sehen sind sie im Grundriss und in der 3D-Ansicht.
 
 ## Neue Regeln (Version 2)
 Licht (L01–L03), Esszimmer (E01–E06), geteiltes Schlafzimmer (G01–G03), Studio-Schichten (ST1),

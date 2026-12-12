@@ -62,6 +62,17 @@ def _ordner() -> str:
     return o
 
 
+def _ansicht_3d(pfad) -> str:
+    """Die 3D-Seite eingebettet (iframe) – zum Drehen direkt in der Oberfläche."""
+    if not pfad or not os.path.exists(pfad):
+        return ""
+    from fengshui.viewer3d import als_iframe
+    with open(pfad, encoding="utf-8") as f:
+        return ("<p style='margin:4px 0 6px;opacity:.75'>🧊 <b>3D-Ansicht zum Drehen</b> – oben rechts zwischen "
+                "vorher und nachher umschalten. Als Datei unter „Herunterladen“ (_3d.html) zum Verschicken.</p>"
+                + als_iframe(f.read(), 560))
+
+
 def _fehler(fehler: Exception) -> gr.Error:
     traceback.print_exc()                         # ganze Meldung steht in der PyCharm-Konsole
     text = str(fehler) or fehler.__class__.__name__
@@ -120,14 +131,15 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
     if warum:
         kopf += "\n\n**Warum so?**\n" + "\n".join(f"- {h}" for h in warum)
     downloads = [d["einkaufsliste.html"], d["uebersicht.png"], d["eingerichtet.jpg"], d["grundriss.png"],
-                 d["einkaufsliste.json"]]
+                 d["einkaufsliste.json"]] + ([d["3d.html"]] if os.path.exists(d.get("3d.html", "")) else [])
+    ansicht = _ansicht_3d(d.get("3d.html"))
     if not demo and unsicher:
         kopf = ("> ⚠ **Die Tür ist nur geschätzt** – der Vorschlag unten nutzt diese Vermutung.\n\n"
                 + tuer_frage_text(v) + "\n\n---\n" + kopf)
         return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads,
-                gr.update(value="frage", elem_classes=["frage"]))
+                gr.update(value="frage", elem_classes=["frage"]), ansicht)
     return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads,
-            gr.update(elem_classes=[]))
+            gr.update(elem_classes=[]), ansicht)
 
 
 _VERMESSUNGEN: dict = {}     # Foto → Vermessung: Nach der Tür-Frage nicht alles neu rechnen (spart ~1 Minute)
@@ -180,8 +192,9 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer="frage", tuer_lage=
                 + tuer_frage_text(r["vermessung"]) + "\n\n---\n" + kopf)
     d = r["dateien"]
     return (r["korrigiert"], r["erklaerung"], d["vorher_nachher"], kopf, r["analyse"].text(),
-            [d[k] for k in ("korrigiert", "aenderungen", "vorher_nachher", "erkennung", "erkennungen",
-                            "grundriss_code") if os.path.exists(d.get(k, ""))])
+            [d[k] for k in ("ansicht_3d", "korrigiert", "aenderungen", "vorher_nachher", "erkennung", "erkennungen",
+                            "grundriss_code") if os.path.exists(d.get(k, ""))],
+            _ansicht_3d(d.get("ansicht_3d")))
 
 
 # ====================================================================== Seite
@@ -239,10 +252,11 @@ def seite() -> gr.Blocks:
                         nachher_bild = gr.Image(label="Nachher – Nummern = Einkaufsliste", interactive=False,
                                                 height=330)
                     grundriss = gr.Image(label="Grundriss", interactive=False, height=420)
+            ansicht3d = gr.HTML()
             liste = gr.HTML()
             dateien = gr.File(label="Herunterladen (die HTML-Datei kann man auch verschicken)",
                               file_count="multiple")
-            aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, tuer]
+            aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, tuer, ansicht3d]
             los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer, tuer_lage, tiefe,
                                       tuer_abstand], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
@@ -273,11 +287,12 @@ def seite() -> gr.Blocks:
                                               height=330)
                         aenderungen = gr.Image(label="Änderungen: rot = jetzt, grün = neu", interactive=False,
                                                height=330)
+            ansicht3d2 = gr.HTML()
             vergleich = gr.Image(label="Vorher / Nachher mit Begründungen", interactive=False)
             analyse = gr.Textbox(label="Ausführliche Analyse (laut Buch)", lines=18, interactive=False)
             dateien2 = gr.File(label="Herunterladen", file_count="multiple")
             los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer2, tuer_lage2, tuer_abstand2],
-                       [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2])
+                       [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2, ansicht3d2])
 
         gr.Markdown("<small>Feng Shui ist ein Gestaltungs-Regelwerk, keine wissenschaftlich belegte Wirkung. "
                     "Maße aus Fotos sind auf etwa ±10–20 cm genau – vor dem Kauf nachmessen. "
