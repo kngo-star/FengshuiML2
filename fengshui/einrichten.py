@@ -65,6 +65,8 @@ class Wunsch:
     zusammen: Optional[str] = None         # wird nur zusammen mit diesem Stück weggelassen (Stuhlpaar)
 
 
+DACHFENSTER_BRUESTUNG = 1.1     # m – höher liegende Fenster gelten als Dachfenster (keine Vorhänge)
+
 def _teppich(raum, wunschgroesse: list[str], produkte: dict) -> Optional[str]:
     """Größten Teppich aus der Wunschliste nehmen, der gut in den Raum passt."""
     kurz = min(raum.breite, raum.tiefe)
@@ -78,7 +80,8 @@ def _plan(raum, bewohner: Bewohner, produkte: dict, mit_tv: bool = True) -> list
     """Einrichtungsplan für den Raumtyp – jede Entscheidung folgt einer Regel aus der Buch-Regelbasis."""
     A = raum.breite * raum.tiefe
     kurz, lang = min(raum.breite, raum.tiefe), max(raum.breite, raum.tiefe)
-    fenster = len(raum.fenster)
+    # Bodenlange Vorhänge nur an normalen Fenstern; Dachfenster (Brüstung hoch, in der Schräge) bekommen keine
+    fenster = sum(1 for f in raum.fenster if f.bruestung <= DACHFENSTER_BRUESTUNG)
     rt = raum.raumtyp
     W = Wunsch
     w: list[Wunsch] = []
