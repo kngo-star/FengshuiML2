@@ -364,3 +364,20 @@ def test_pfosten_im_foto_verdeckt_moebel_dahinter():
     h, w = mit.shape[:2]
     assert ohne[:, : w // 4].sum() > 0, "Testaufbau: Schrank muss links im Bild sein"
     assert mit[:, : w // 4 - 2].sum() < 0.05 * ohne[:, : w // 4].sum()
+
+
+def test_sessel_seitlich_am_couchtisch_mit_blick_zum_tisch():
+    """Sitzgruppe als U: Sessel stehen links/rechts vom Couchtisch und schauen zum Tisch – nie in Sofa-Richtung
+    und nie mit dem Rücken zum Sofa (Nutzer-Feedback: Sessel stand vor dem Sofa, beide schauten gleich)."""
+    from fengshui import geometrie as g
+    for rt, groesse in (("wohnzimmer", (6.0, 5.0)), ("studio", (6.0, 5.0))):
+        e = einrichten(leer(breite=groesse[0], tiefe=groesse[1], raumtyp=rt), seed=4, **SCHNELL)
+        lay = e.layout
+        tisch = lay.finde("couchtisch")[0]
+        sofa = lay.finde("sofa")[0]
+        sessel = lay.finde("sessel")
+        assert sessel, rt
+        for s in sessel:
+            assert s.gehoert_zu == "Couchtisch"
+            assert g.winkel_zu((s.x, s.y), s.vorne, (tisch.x, tisch.y)) < 30, (rt, s.name)
+            assert s.vorne != sofa.vorne, (rt, s.name)
