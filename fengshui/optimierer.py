@@ -113,6 +113,13 @@ def kinder_platzieren(layout: Layout) -> None:
             quer = s * (p.breite / 2 + k.breite / 2 + k.abstand)
             k.x = p.x + fx * vor + rx * quer
             k.y = p.y + fy * vor + ry * quer
+        elif k.seite in ("flanke_links", "flanke_rechts"):
+            # Sessel seitlich am Couchtisch, Blick zum Tisch (U-Form um den Tisch: Sofa + zwei Sessel)
+            s = 1 if k.seite == "flanke_rechts" else -1
+            quer = s * (p.breite / 2 + k.abstand + k.tiefe / 2)
+            k.x, k.y = p.x + rx * quer, p.y + ry * quer
+            k.rot = VEKTOR_ROT[(-s * rx, -s * ry)]
+            _klemmen(k, layout)
         elif k.seite == "vorne":
             vor = p.tiefe / 2 + k.abstand + k.tiefe / 2
             k.x, k.y = p.x + fx * vor, p.y + fy * vor
