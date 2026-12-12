@@ -134,7 +134,8 @@ def _plan(raum, bewohner: Bewohner, produkte: dict, mit_tv: bool = True) -> list
         st = produkte[sofa].masse[1]
         w += [W(sofa, "Sofa", 1),
               W("couchtisch-rund", "Couchtisch", 1, "Sofa", "vorne", abstand=0.45),
-              W("sessel", "Sessel", 2)]
+              # Sessel seitlich am Couchtisch, Blick zum Tisch – nie mit dem Rücken zum Sofa oder in Sofa-Richtung
+              W("sessel", "Sessel", 2, "Couchtisch", "flanke_rechts", abstand=0.35)]
         t = _teppich(raum, ["teppich-200x290", "teppich-160x230"] if A >= 16 else ["teppich-160x230"], produkte)
         if t:
             w.append(W(t, "Teppich", 2, "Sofa", "unter", abstand=st / 2 + 0.45 + 0.3, quer=True))
@@ -148,7 +149,7 @@ def _plan(raum, bewohner: Bewohner, produkte: dict, mit_tv: bool = True) -> list
             w.append(W("tv-lowboard", "TV-Lowboard", 3))
         w += [W("spiegel-wand", "Spiegel", 3), W("bild-landschaft", "Bild", 3)]
         if A >= 22:
-            w.append(W("sessel", "Sessel 2", 3))
+            w.append(W("sessel", "Sessel 2", 3, "Couchtisch", "flanke_links", abstand=0.35))
         if fenster:
             w.append(W("vorhang-leicht", "Vorhänge", 2, menge=fenster))
         w.append(W("obstschale", "Obstschale", 3, "Couchtisch"))
@@ -201,7 +202,7 @@ def _plan(raum, bewohner: Bewohner, produkte: dict, mit_tv: bool = True) -> list
         t = _teppich(raum, ["teppich-160x230"], produkte)
         if t:
             w.append(W(t, "Teppich", 3, "Sofa", "unter", abstand=st / 2 + 0.45 + 0.3, quer=True))
-        w += [W("sessel", "Sessel", 3), W("bild-landschaft", "Bild", 3)]
+        w += [W("sessel", "Sessel", 3, "Couchtisch", "flanke_rechts", abstand=0.35), W("bild-landschaft", "Bild", 3)]
         if fenster:
             w.append(W("vorhang-verdunkelung", "Vorhänge", 2, menge=fenster))
         w.append(W("bettwaesche-hell", "Bettwäsche", 2))
