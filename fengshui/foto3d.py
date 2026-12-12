@@ -77,6 +77,11 @@ AUSREISSER = 1.4                    # Stimmen, die mehr als 40 % vom Mittel abwe
 # Größte übliche Grundfläche je Raumtyp (m²). Liegt die Messung deutlich darüber, ist meist der Maßstab falsch.
 FLAECHE_UEBLICH_MAX = {"schlafzimmer": 22.0, "gaestezimmer": 18.0, "kinderzimmer": 18.0, "buero": 18.0,
                        "esszimmer": 25.0, "wohnzimmer": 40.0, "studio": 35.0}
+# Fenster über dem Heizkörper: Helle Fenster mit Blick nach draußen findet YOLOE oft gar nicht (Altbau-Schlafzimmer:
+# "window" < 0.05, Heizkörper 0.97), und das Tiefenmodell sieht sie als flache Wand. Fast jeder Heizkörper steht
+# aber unter einem Fenster. Wird im ganzen Foto kein Fenster erkannt, entscheidet die Helligkeit über dem Heizkörper:
+# Altbau-Schlafzimmer 84 % heller als die Wand daneben, Dachzimmer (Heizkörper an der Kniestockwand) 8 %.
+FENSTER_HELL_ANTEIL = 0.4
 HEIZKOERPER_FREI = 0.3              # m vor dem Heizkörper frei lassen (warme Luft muss in den Raum)
 
 
@@ -339,6 +344,7 @@ class Vermessung:
     hindernispunkte: Optional[np.ndarray] = None  # Wandpunkte ohne Tiefenkanten (für hindernis_raster)
     heizkoerper: list = field(default_factory=list)  # Rechtecke (x1, y1, x2, y2) inkl. Freiraum davor
     stimmen: list = field(default_factory=list)      # Maßstab-Stimmen: (Quelle, Faktor, Gewicht)
+    heizkoerper_info: list = field(default_factory=list)  # (Wand, von, bis, Oberkante, Bild-Box) je Heizkörper
 
     def sichtbar(self, rechteck: tuple[float, float, float, float], zelle: float = 0.1) -> float:
         """Anteil (0..1) einer Grundfläche, den das Foto tatsächlich gezeigt hat.
@@ -782,6 +788,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
     zaehler: dict[str, int] = {}
     quelle: dict[str, int] = {}
     heizkoerper: list[tuple[float, float, float, float]] = []
+    hk_info: list = []
     for idx, (e, m) in enumerate(zip(erkennungen, masken)):
         sel = m[vv, uu]
         if sel.sum() < 15:
@@ -811,6 +818,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                 heizkoerper.append((0.0, von, t, bis))
             else:
                 heizkoerper.append((raum.breite - t, von, raum.breite, bis))
+            hk_info.append((wand, von, bis, float(np.percentile(pts_h, 97)), tuple(e.box)))
             continue
 
         if e.typ in ("tuer", "fenster"):
@@ -965,7 +973,46 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                       (float(blick[0]), float(blick[1])), round(kamerahoehe, 2), gesehen, geschaetzt, skala,
                       hinweise, raumkoord(wxy), raumkoord(xy[boden_sel]),
                       kam, geo, erkennungen, masken, quelle, tiefe * skala, hpunkte,
-                      heizkoerper=heizkoerper, stimmen=stimmen)
+                      heizkoerper=heizkoerper, stimmen=stimmen, heizkoerper_info=hk_info)
+
+
+def fenster_ueber_heizkoerper(v: "Vermessung", rgb: np.ndarray) -> Optional[Oeffnung]:
+    """Fenster über einem Heizkörper nachtragen, wenn im Foto kein Fenster erkannt wurde, der Bereich über dem
+    Heizkörper aber deutlich heller ist als die Wand daneben (Tageslicht). Trägt es in v.layout.raum ein.
+    Breite = Heizkörperbreite (mind. 0,8 m), Brüstung knapp über dem Heizkörper, Höhe bis 30 cm unter die Decke."""
+    raum = v.layout.raum
+    if raum.fenster or not v.heizkoerper_info:
+        return None
+    grau = rgb.astype(np.float32).mean(axis=2) if rgb.ndim == 3 else rgb.astype(np.float32)
+    beste = None
+    for wand, von, bis, hk_oben, (x1, y1, x2, y2) in v.heizkoerper_info:
+        x1, y1, x2, y2 = (int(round(c)) for c in (x1, y1, x2, y2))
+        hb, w = max(y2 - y1, 5), max(x2 - x1, 5)
+        o, u = max(0, y1 - 3 * hb), y1 - 2
+        if u - o < 5:
+            continue
+        ueber = grau[o:u, x1:x2]
+        daneben = np.concatenate([grau[o:u, max(0, x1 - w):x1].ravel(), grau[o:u, x2:x2 + w].ravel()])
+        if ueber.size < 50 or daneben.size < 50:
+            continue
+        anteil = float(np.mean(ueber > np.percentile(daneben, 90)))
+        if anteil < FENSTER_HELL_ANTEIL or (beste and anteil <= beste[0]):
+            continue
+        L = raum.wandlaenge(wand)
+        breite = min(max(bis - von, 0.8), L)
+        start = float(np.clip((von + bis) / 2 - breite / 2, 0.0, max(L - breite, 0.0)))
+        brue = float(np.clip(hk_oben + 0.1, 0.6, 1.1))
+        h_f = float(np.clip(raum.hoehe - 0.3 - brue, 0.8, 1.6))
+        beste = (anteil, Oeffnung("fenster", wand, round(start, 2), round(breite, 2),
+                                  bruestung=round(brue, 2), hoehe=round(h_f, 2)))
+    if beste is None:
+        return None
+    f = beste[1]
+    raum.oeffnungen.append(f)
+    v.hinweise = [h for h in v.hinweise if not h.startswith("Kein Fenster erkannt")]
+    v.hinweise.append(f"Fenster über dem Heizkörper angenommen (Wand „{f.wand}“, ca. {f.breite:.1f} m breit): "
+                      "die Erkennung hat es nicht gefunden, aber dort ist es hell (Tageslicht).")
+    return f
 
 
 def _aufraeumen(lay: Layout, runden: int = 12) -> None:
@@ -1124,6 +1171,7 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
             v.hinweise.insert(0, f"Grundriss an deine Raummaße angepasst (Faktoren {skala[0]:.2f} / {skala[1]:.2f}).")
     if winkel_hinweis:
         v.hinweise.insert(0, winkel_hinweis)
+    fenster_ueber_heizkoerper(v, rgb)
     return v, erk, tiefe
 
 
