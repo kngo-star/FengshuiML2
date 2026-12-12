@@ -375,7 +375,7 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
                      foto_von_tuer: bool = False, bekannte_breite: Optional[float] = None,
                      preis_pro_meter: float = 1.0, zeigen: bool = True, profil: Optional[dict] = None,
                      bekannte_tiefe: Optional[float] = None, tuer: str = "auto", tuer_lage: str = "nah",
-                     vermessung: Optional[tuple] = None):
+                     vermessung: Optional[tuple] = None, tuer_abstand: float = 0.0):
     """Foto rein → analysiertes, korrigiertes Foto raus.
 
     profil: optionale Angaben (Farben, Licht, Bett …) – ergänzen, was das Foto nicht zeigt.
@@ -397,8 +397,8 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
                                     bekannte_breite=bekannte_breite, bekannte_tiefe=bekannte_tiefe,
                                     randobjekte_fest=False)   # auch ein angeschnittenes Bett darf umziehen
     if tuer and tuer not in ("auto", "frage"):
-        from .einrichten import tuer_setzen     # „hinten“ / „links“ / „rechts“ / „gegenueber“ – wie beim Einrichten
-        tuer_setzen(v, tuer, tuer_lage or "nah")
+        from .einrichten import tuer_setzen     # „in_tuer“ / „hinten“ / „links“ / … – wie beim Einrichten
+        tuer_setzen(v, tuer, tuer_lage or "nah", tuer_abstand or 0.0)
     if not any(not m.ist_wandobjekt and not m.ist_deckenobjekt for m in v.layout.moebel):
         raise ValueError("Keine Möbel erkannt – ist das ein Zimmerfoto? Bett, Sofa, Schreibtisch o. Ä. "
                          "sollten gut sichtbar sein.")

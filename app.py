@@ -47,9 +47,12 @@ def _ja(wert) -> bool:
     return wert is True or str(wert).lower() in ("2", "ja", "true")
 
 
+TUER_ABSTAND_TEXT = ("Genauer: Abstand Ecke → Tür in m (0 = weiß nicht). Links/rechts im Bild: ab der Ecke näher bei "
+                     "dir · hinter mir/gegenüber: ab der Ecke, die im Foto links liegt")
 TUER_LAGE_AUSWAHL = [("nah bei mir", "nah"), ("Mitte", "mitte"), ("weites Ende", "fern")]
 TUER_AUSWAHL = [("noch nicht angegeben – bei Unsicherheit nachfragen", "frage"),
-                ("schätzen lassen (aus dem Foto, sonst hinter mir)", "auto"), ("hinter mir – ich stand in der Tür", "hinten"),
+                ("ich stand beim Foto in der Tür", "in_tuer"),
+                ("schätzen lassen (aus dem Foto, sonst hinter mir)", "auto"), ("hinter mir (andere Stelle der Wand)", "hinten"),
                 ("links im Bild", "links"), ("rechts im Bild", "rechts"), ("gegenüber, an der Wand im Bild", "gegenueber")]
 
 
@@ -69,7 +72,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
 def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", tuer_lage="nah", tiefe=0,
-                  demo=False,
+                  tuer_abstand=0, demo=False,
                   fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
@@ -98,7 +101,8 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
             fortschritt(0.3, desc="Wähle und stelle die Möbel nach der Regelbasis …")
             r = zimmer_einrichten(foto, raumtyp, stil, budget, ausgabe_ordner=ordner, bewohner=bewohner,
                                   gewichte=gewichte, bekannte_breite=breite or None, ausgabe=False,
-                                  tuer=tuer, tuer_lage=tuer_lage or "nah", vermessung=v)
+                                  tuer=tuer, tuer_lage=tuer_lage or "nah", vermessung=v,
+                                  tuer_abstand=float(tuer_abstand or 0))
     except gr.Error:
         raise
     except Exception as fehler:
@@ -149,7 +153,8 @@ def demo_ui(raumtyp, stil, budget, paar, pflanzen, fortschritt=gr.Progress()):
 
 
 # ====================================================================== 🪄 Zimmer verbessern
-def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer="frage", tuer_lage="nah", fortschritt=gr.Progress()):
+def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer="frage", tuer_lage="nah", tuer_abstand=0,
+                  fortschritt=gr.Progress()):
     if not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen.")
     from fengshui.foto_korrektur import foto_korrigieren
@@ -159,7 +164,7 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer="frage", tuer_lage=
         r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=_ja(paar)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None,
                              bekannte_tiefe=tiefe or None, foto_von_tuer=True, tuer=tuer or "frage",
-                             tuer_lage=tuer_lage or "nah", zeigen=False)
+                             tuer_lage=tuer_lage or "nah", tuer_abstand=float(tuer_abstand or 0), zeigen=False)
     except Exception as fehler:
         raise _fehler(fehler) from fehler
     vorher, nachher = r["vorher"].score, r["nachher"].score
@@ -215,6 +220,7 @@ def seite() -> gr.Blocks:
                     tuer = gr.Dropdown(TUER_AUSWAHL, value="frage", label="Wo ist die Zimmertür? (aus Sicht des "
                                        "Fotos – damit das Bett nicht vor der Tür steht)", elem_id="tuer")
                     tuer_lage = gr.Radio(TUER_LAGE_AUSWAHL, value="nah", label="Wo an dieser Wand?")
+                    tuer_abstand = gr.Number(label=TUER_ABSTAND_TEXT, value=0, minimum=0, maximum=12, step=0.05)
                     with gr.Accordion("Mehr Einstellungen", open=False):
                         breite = gr.Number(label="Raumbreite in m (von links nach rechts im Foto), 0 = unbekannt",
                                            value=0, minimum=0, maximum=12)
@@ -237,7 +243,8 @@ def seite() -> gr.Blocks:
             dateien = gr.File(label="Herunterladen (die HTML-Datei kann man auch verschicken)",
                               file_count="multiple")
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, tuer]
-            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer, tuer_lage, tiefe], aus)
+            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer, tuer_lage, tiefe,
+                                      tuer_abstand], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):
@@ -257,6 +264,7 @@ def seite() -> gr.Blocks:
                     tuer2 = gr.Dropdown(TUER_AUSWAHL, value="frage", label="Wo ist die Zimmertür? (aus Sicht des "
                                         "Fotos – wichtig für Bett, Sofa und Schreibtisch)")
                     tuer_lage2 = gr.Radio(TUER_LAGE_AUSWAHL, value="nah", label="Wo an dieser Wand?")
+                    tuer_abstand2 = gr.Number(label=TUER_ABSTAND_TEXT, value=0, minimum=0, maximum=12, step=0.05)
                     los2 = gr.Button("🔍 Analysieren und verbessern", variant="primary")
                 with gr.Column(scale=2):
                     kopf2 = gr.Markdown("Hier erscheint das Ergebnis.")
@@ -268,7 +276,7 @@ def seite() -> gr.Blocks:
             vergleich = gr.Image(label="Vorher / Nachher mit Begründungen", interactive=False)
             analyse = gr.Textbox(label="Ausführliche Analyse (laut Buch)", lines=18, interactive=False)
             dateien2 = gr.File(label="Herunterladen", file_count="multiple")
-            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer2, tuer_lage2],
+            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer2, tuer_lage2, tuer_abstand2],
                        [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2])
 
         gr.Markdown("<small>Feng Shui ist ein Gestaltungs-Regelwerk, keine wissenschaftlich belegte Wirkung. "
