@@ -623,6 +623,15 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
     Image.fromarray(mit_nummern).save(d["eingerichtet_nummern.jpg"], quality=92)
     Image.fromarray(r["foto"]).save(d["vorher.jpg"], quality=92)
     zeichne_grundriss(e, d["grundriss.png"], v)
+    d["3d.html"] = os.path.join(ausgabe_ordner, f"{stamm}_3d.html")
+    try:                                  # 3D-Ansicht zum Drehen (leer ↔ eingerichtet) – ein Extra
+        from .viewer3d import viewer_speichern
+        rm = e.layout.raum
+        viewer_speichern(d["3d.html"], basis, e.layout, titel=f"Dein {rm.raumtyp.capitalize()} in 3D",
+                         untertitel=f"ca. {rm.breite:.1f} × {rm.tiefe:.1f} m · Stil „{stil}“",
+                         score_vorschlag=e.ergebnis.score, kamera=v, heute_text="Leer", neu_text="Eingerichtet")
+    except Exception as fehler:
+        print(f"  (3D-Ansicht nicht erzeugt: {fehler})")
 
     raum = e.layout.raum
     titel = f"Dein {raum.raumtyp.capitalize()} – eingerichtet nach Feng Shui"

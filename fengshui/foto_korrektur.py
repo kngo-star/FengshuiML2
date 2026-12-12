@@ -423,13 +423,22 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
                "vorher_nachher": os.path.join(ausgabe_ordner, f"{stamm}_vorher_nachher.png"),
                "erkennung": os.path.join(ausgabe_ordner, f"{stamm}_erkennung.jpg"),
                "erkennungen": os.path.join(ausgabe_ordner, f"{stamm}_erkennungen.json"),
-               "grundriss_code": os.path.join(ausgabe_ordner, f"{stamm}_grundriss.py")}
+               "grundriss_code": os.path.join(ausgabe_ordner, f"{stamm}_grundriss.py"),
+               "ansicht_3d": os.path.join(ausgabe_ordner, f"{stamm}_3d.html")}
     _diagnose_speichern(pfad, rgb, erk, v, dateien)
     Image.fromarray(korr).save(dateien["korrigiert"], quality=92)
     Image.fromarray(erkl).save(dateien["aenderungen"], quality=92)
     vorher_nachher(rgb, erkl, korr, legende, e_ist.score, e_neu.score, datei=dateien["vorher_nachher"],
                    zeigen=zeigen, analyse_zeilen=analyse.kurz(7), nicht_pruefbar=analyse.nicht_pruefbar,
                    grundriss=(v, neu, aenderungen))
+    try:                                    # 3D-Ansicht zum Drehen (heute ↔ Vorschlag) – ein Extra
+        from .viewer3d import viewer_speichern
+        raum = v.layout.raum
+        viewer_speichern(dateien["ansicht_3d"], ist, neu, titel=f"Dein Zimmer ({raum.raumtyp}) in 3D",
+                         untertitel=f"ca. {raum.breite:.1f} × {raum.tiefe:.1f} m · vermessen aus deinem Foto",
+                         score_heute=e_ist.score, score_vorschlag=e_neu.score, kamera=v, aenderungen=aenderungen)
+    except Exception as fehler:
+        print(f"Hinweis: 3D-Ansicht nicht erzeugt ({fehler}).")
     return {"vermessung": v, "vorher": e_ist, "nachher": e_neu, "layout_neu": neu,
             "aenderungen": aenderungen, "legende": legende, "korrigiert": korr, "erklaerung": erkl,
             "raumtyp": v.layout.raum.raumtyp, "dateien": dateien, "analyse": analyse}
