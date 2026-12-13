@@ -85,7 +85,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
 def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, tuer_stelle=None, foto_gegen=None,
-                  raumform=None, demo=False, fortschritt=gr.Progress()):
+                  raumform=None, moebel_tabelle=None, moebel_schluessel=None, demo=False, fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
@@ -104,7 +104,8 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
             fortschritt(0.05, desc="Vermesse das Zimmer (beim ersten Mal werden die KI-Modelle geladen) …")
             if foto_gegen:
                 fortschritt(0.05, desc="Vermesse das Zimmer aus zwei Fotos (dauert etwa doppelt so lange) …")
-            v = _vermessung(foto, raumtyp, breite, tiefe, foto_gegen)
+            v = _vermessung(foto, raumtyp, breite, tiefe, foto_gegen,
+                            korrekturen=_korrekturen(moebel_tabelle, moebel_schluessel))
             from fengshui.raumform_wahl import anwenden as raumform_anwenden
             raumform_anwenden(v, raumform)                # Raumform, die du unter dem Foto angetippt hast
             # Ohne Tipp: aus dem Foto schätzen. Ist die Tür dort unsicher, wird trotzdem sofort mit der besten
@@ -146,14 +147,16 @@ _VERMESSUNGEN: dict = {}     # Foto → (Vermessung, Erkennungen): Grundriss zum
                              # nutzen dieselbe Vermessung – das Foto wird nur einmal gerechnet (spart ~1 Minute)
 
 
-def _vermessung_erk(foto: str, raumtyp: str, breite, tiefe=None, art: str = "einrichten", foto_gegen=None):
+def _vermessung_erk(foto: str, raumtyp: str, breite, tiefe=None, art: str = "einrichten", foto_gegen=None,
+                    korrekturen=None):
     """(Vermessung, Erkennungen) aus dem Zwischenspeicher – jeder Aufruf bekommt eine eigene Kopie (die Tür
     setzen ändert sie). art „verbessern“ rechnet wie foto_korrigieren (angeschnittene Möbel dürfen umziehen).
     foto_gegen: optionales zweites Foto aus der gegenüberliegenden Ecke (zwei_fotos.py)."""
     import copy
     from fengshui.foto3d import zimmer_aus_foto
     schluessel = (foto, os.path.getmtime(foto), art, raumtyp, breite or None, tiefe or None,
-                  foto_gegen or None, os.path.getmtime(foto_gegen) if foto_gegen else None)
+                  foto_gegen or None, os.path.getmtime(foto_gegen) if foto_gegen else None,
+                  tuple(sorted(korrekturen.items())) if korrekturen else None)
     if schluessel not in _VERMESSUNGEN:
         if len(_VERMESSUNGEN) >= 4:
             _VERMESSUNGEN.pop(next(iter(_VERMESSUNGEN)))
@@ -164,16 +167,16 @@ def _vermessung_erk(foto: str, raumtyp: str, breite, tiefe=None, art: str = "ein
         elif art == "verbessern":
             v, erk, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True, foto_von_tuer=True,
                                         bekannte_breite=breite or None, bekannte_tiefe=tiefe or None,
-                                        randobjekte_fest=False)
+                                        randobjekte_fest=False, korrekturen=korrekturen)
         else:
             v, erk, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True, bekannte_breite=breite or None,
-                                        bekannte_tiefe=tiefe or None)
+                                        bekannte_tiefe=tiefe or None, korrekturen=korrekturen)
         _VERMESSUNGEN[schluessel] = (v, erk)
     return copy.deepcopy(_VERMESSUNGEN[schluessel])
 
 
-def _vermessung(foto: str, raumtyp: str, breite, tiefe=None, foto_gegen=None):
-    return _vermessung_erk(foto, raumtyp, breite, tiefe, foto_gegen=foto_gegen)[0]
+def _vermessung(foto: str, raumtyp: str, breite, tiefe=None, foto_gegen=None, korrekturen=None):
+    return _vermessung_erk(foto, raumtyp, breite, tiefe, foto_gegen=foto_gegen, korrekturen=korrekturen)[0]
 
 
 def demo_ui(raumtyp, stil, budget, paar, pflanzen, fortschritt=gr.Progress()):
@@ -272,6 +275,61 @@ def _tuer_verdrahten(art, foto, raum, breite, tiefe, text, in_tuer, weg, plan, i
     return ereignisse
 
 
+# ====================================================================== 🪑 Erkannte Möbel prüfen
+MOEBEL_TEXT = ("**🪑 Stimmen die erkannten Möbel?** Die Nummern stehen im Foto. Ist etwas falsch, schreib in der Spalte "
+               "„Richtig ist“ das richtige Möbel (z. B. *Klavier*, *Schrank*, *Hocker*) oder **weg**. Danach unten "
+               "auf den Knopf – deine Korrektur gilt sofort.")
+MOEBEL_KOPF = ["Nr", "Erkannt als", "Sicherheit", "Richtig ist"]
+
+
+def moebel_vorbereiten(foto, raumtyp, breite, tiefe, art="einrichten"):
+    """Nach dem Hochladen: erkannte Möbel nummeriert zeigen, damit man Fehler vor dem Ergebnis korrigieren kann."""
+    leer = (gr.update(value=None, visible=False), gr.update(value=None, visible=False),
+            gr.update(value="", visible=False), None)
+    if not foto:
+        return leer
+    try:
+        from fengshui.foto import box_schluessel, moebel_liste, zeichne_moebel_nummern
+        from fengshui.foto3d import kamera_aus_foto
+        _, erk = _vermessung_erk(foto, raumtyp, breite, tiefe, art)
+        liste = moebel_liste(erk)
+        _, rgb = kamera_aus_foto(foto)
+        bild = zeichne_moebel_nummern(rgb, erk, os.path.join(_ordner(), "moebel_nummern.jpg"))
+    except Exception:
+        traceback.print_exc()
+        return leer
+    zeilen = [[i, e.typ, f"{e.conf:.0%}", e.typ] for i, e in enumerate(liste, 1)]
+    text = MOEBEL_TEXT if zeilen else "**🪑 Keine Möbel erkannt.** Falls doch welche da sind: Foto heller/weiter weg."
+    return (gr.update(value=bild, visible=True), gr.update(value=zeilen or None, visible=bool(zeilen)),
+            gr.update(value=text, visible=True), [box_schluessel(e) for e in liste])
+
+
+def _korrekturen(tabelle, schluessel) -> dict:
+    """Tabelle aus der App -> {box_schluessel: Typ | "weg"} (nur geänderte Zeilen mit bekanntem Möbel)."""
+    from fengshui.foto import korrektur_typ
+    if tabelle is None or not schluessel:
+        return {}
+    zeilen = tabelle.values.tolist() if hasattr(tabelle, "values") else list(tabelle)
+    out = {}
+    for z, k in zip(zeilen, schluessel):
+        if len(z) < 4:
+            continue
+        neu = korrektur_typ(str(z[3]))
+        if neu and neu != str(z[1]).strip().lower():
+            out[k] = neu
+    return out
+
+
+def _moebel_bedienung():
+    text = gr.Markdown(visible=False)
+    with gr.Row():
+        bild = gr.Image(label="Erkannte Möbel (nummeriert)", interactive=False, visible=False, height=260)
+        tabelle = gr.Dataframe(headers=MOEBEL_KOPF, datatype=["number", "str", "str", "str"], interactive=True,
+                               visible=False, label="Erkannte Möbel – „Richtig ist“ ändern, wenn nötig",
+                               col_count=(4, "fixed"))
+    return text, bild, tabelle, gr.State(None)
+
+
 # ====================================================================== 📐 Raumform nachfragen
 RAUMFORM_TEXT = ("**📐 Wie sieht der Raum wirklich aus?** Das Foto zeigt nicht alle Ecken (gestrichelt = nicht "
                  "gesehen). Tippe die passende Form an – sonst gilt die erste.")
@@ -303,19 +361,22 @@ def raumform_gewaehlt(optionen, text, evt: gr.SelectData):
 
 
 # ====================================================================== 🪄 Zimmer verbessern
-def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, fortschritt=gr.Progress()):
+def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstellen="gross",
+                  moebel_tabelle=None, moebel_schluessel=None, fortschritt=gr.Progress()):
     if not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen.")
     from fengshui.foto_korrektur import foto_korrigieren
     ordner = _ordner()
     try:
         fortschritt(0.05, desc="Erkenne Möbel und vermesse das Zimmer (beim ersten Mal: Modelle laden) …")
-        vermessung = _vermessung_erk(foto, raumtyp, breite, tiefe, "verbessern")
+        vermessung = _vermessung_erk(foto, raumtyp, breite, tiefe, "verbessern",
+                                     korrekturen=_korrekturen(moebel_tabelle, moebel_schluessel))
         fortschritt(0.4, desc="Suche eine bessere Anordnung …")
         r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=_ja(paar)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None,
                              bekannte_tiefe=tiefe or None, foto_von_tuer=True, tuer="frage",
-                             vermessung=vermessung, tuer_stelle=tuer_stelle or None, zeigen=False)
+                             vermessung=vermessung, tuer_stelle=tuer_stelle or None, zeigen=False,
+                             umstellen=umstellen or "gross")
     except Exception as fehler:
         raise _fehler(fehler) from fehler
     vorher, nachher = r["vorher"].score, r["nachher"].score
@@ -376,6 +437,7 @@ def seite() -> gr.Blocks:
                     form_galerie = gr.Gallery(label="Raumform", show_label=False, columns=3, height=200,
                                               allow_preview=False, visible=False, elem_id="raumform")
                     form_optionen, form_wahl = gr.State(None), gr.State(None)
+                    moebel_text, moebel_bild, moebel_tab, moebel_keys = _moebel_bedienung()
                     with gr.Accordion("📷 Zweites Foto (optional) – genauer, und die Tür wird gesehen", open=False):
                         foto_gegen = gr.Image(type="filepath", label="Foto aus der gegenüberliegenden Ecke", height=200,
                                               sources=["upload", "clipboard"])
@@ -409,10 +471,12 @@ def seite() -> gr.Blocks:
                                              foto_gegen=foto_gegen):
                 ereignis.then(raumform_vorbereiten, [foto, raum, breite, tiefe, foto_gegen],
                               [form_galerie, form_text, form_optionen, form_wahl])
+                ereignis.then(moebel_vorbereiten, [foto, raum, breite, tiefe],
+                              [moebel_bild, moebel_tab, moebel_text, moebel_keys])
             form_galerie.select(raumform_gewaehlt, [form_optionen, form_text], [form_wahl, form_text])
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, plan, ansicht3d]
             los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tiefe, tuer_stelle,
-                                      foto_gegen, form_wahl], aus)
+                                      foto_gegen, form_wahl, moebel_tab, moebel_keys], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):
@@ -430,6 +494,9 @@ def seite() -> gr.Blocks:
                     gr.Markdown("<small>Breite **und** Tiefe angeben macht die Vermessung viel genauer – "
                                 "besonders bei Fotos aus WhatsApp & Co. (dort fehlen die Kameradaten).</small>")
                     tuer_teile2 = _tuer_bedienung("verbessern")
+                    moebel_text2, moebel_bild2, moebel_tab2, moebel_keys2 = _moebel_bedienung()
+                    umstellen2 = gr.Radio([("Komplett neu ordnen", "gross"), ("Nur wenig verschieben", "wenig")],
+                                          value="gross", label="Wie viel darf umgestellt werden?")
                     los2 = gr.Button("🔍 Analysieren und verbessern", variant="primary")
                 with gr.Column(scale=2):
                     kopf2 = gr.Markdown("Hier erscheint das Ergebnis.")
@@ -443,8 +510,11 @@ def seite() -> gr.Blocks:
             analyse = gr.Textbox(label="Ausführliche Analyse (laut Buch)", lines=18, interactive=False)
             dateien2 = gr.File(label="Herunterladen", file_count="multiple")
             plan2, tuer_stelle2 = tuer_teile2[3], tuer_teile2[5]
-            _tuer_verdrahten("verbessern", foto2, raum2, breite2, tiefe2, *tuer_teile2)
-            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer_stelle2],
+            for ereignis2 in _tuer_verdrahten("verbessern", foto2, raum2, breite2, tiefe2, *tuer_teile2):
+                ereignis2.then(lambda f, r, b, t: moebel_vorbereiten(f, r, b, t, "verbessern"),
+                               [foto2, raum2, breite2, tiefe2], [moebel_bild2, moebel_tab2, moebel_text2, moebel_keys2])
+            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer_stelle2, umstellen2, moebel_tab2,
+                                       moebel_keys2],
                        [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2, ansicht3d2, plan2])
 
         gr.Markdown("<small>Feng Shui ist ein Gestaltungs-Regelwerk, keine wissenschaftlich belegte Wirkung. "

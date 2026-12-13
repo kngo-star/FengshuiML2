@@ -498,7 +498,7 @@ class Vermessung:
             return w
         return max(w, self.hindernis_anteil(rechteck))
 
-    def unsichtbar_strafe(self, lay: Layout) -> float:
+    def unsichtbar_strafe(self, lay: Layout, gewicht: float = 40.0) -> float:
         """Kosten für Möbel, die in einen nicht gesehenen Bereich gestellt würden."""
         k = 0.0
         alt = {m.name: m for m in self.layout.moebel}
@@ -508,7 +508,7 @@ class Vermessung:
             a = alt.get(m.name)
             if a is not None and abs(a.x - m.x) < 0.05 and abs(a.y - m.y) < 0.05:
                 continue                                 # nicht bewegt
-            k += 40.0 * max(0.0, 0.8 - self.sichtbar(m.rechteck))
+            k += gewicht * max(0.0, 0.8 - self.sichtbar(m.rechteck))
         return k
 
     def raum_zu_kamera(self, x: float, y: float, h: float = 0.0) -> np.ndarray:
@@ -732,6 +732,74 @@ def massstab_stimmen(hoehe: np.ndarray, kamerahoehe: float, erkennungen: list, m
 SCHRANKARTIG = {"schrank", "regal", "kommode"}
 SCHRANK_WANDABSTAND = 1.0     # m – bis so weit vor einer Wand gilt ein Schrank noch als „an der Wand“
 AUF_MOEBEL_HOEHE = 0.6        # m – Unterkante einer Pflanze darüber: steht auf etwas
+BALKONTUER_BRUESTUNG = 0.6   # m – sieht man Glas tiefer als hier, ist es eine Tür (Fensterbrüstung meist 0,8–1 m);
+                             # der untere Teil der Tür ist oft vom Bett oder Sofa verdeckt
+BALKONTUER_MIN_BREITE = 0.35  # m – sichtbarer Teil (Rest oft hinter dem Vorhang)
+BALKONTUER_BREITE = 0.7       # m – so breit ist eine Balkontür mindestens
+
+
+def fenster_abschnitte(ent: np.ndarray, h: np.ndarray, von: float, bis: float, raster: float = 0.1):
+    """Eine erkannte Glasfläche an EINER Wand in Fenster und Balkontür aufteilen.
+
+    Fenster + Balkontür nebeneinander sind im Foto oft eine einzige Erkennung („window“). Unterscheiden lassen sie
+    sich an der Unterkante des Glases je Abschnitt der Wand: bei der Tür reicht es tiefer als jede Fensterbrüstung –
+    auch wenn der unterste Teil von einem Möbel verdeckt ist. Rückgabe: [(typ, von, bis, brüstung, oberkante)]."""
+    oben_w = float(np.percentile(h, 97))
+    kanten = np.arange(von, bis + raster, raster)
+    tief = []
+    for a in kanten[:-1]:
+        sel = (ent >= a) & (ent < a + raster)
+        tief.append(float(np.percentile(h[sel], 5)) if sel.sum() >= 5 else np.nan)
+    tief = np.array(tief)
+    ist_tuer = np.where(np.isnan(tief), False, tief < BALKONTUER_BRUESTUNG)
+    # Lücken (keine Punkte) dem Nachbarn zuschlagen, kurze Ausreißer glätten
+    for i in range(1, len(ist_tuer) - 1):
+        if ist_tuer[i - 1] == ist_tuer[i + 1] != ist_tuer[i]:
+            ist_tuer[i] = ist_tuer[i - 1]
+    abschnitte = []
+    start = 0
+    for i in range(1, len(ist_tuer) + 1):
+        if i == len(ist_tuer) or ist_tuer[i] != ist_tuer[start]:
+            abschnitte.append((bool(ist_tuer[start]), float(kanten[start]), float(kanten[i])))
+            start = i
+    tueren = [a for a in abschnitte if a[0] and a[2] - a[1] >= BALKONTUER_MIN_BREITE]
+    if not tueren:
+        brue = float(np.clip(np.percentile(h, 3), 0.0, 1.5))
+        return [("balkontuer" if brue < 0.25 else "fenster", von, bis, brue, oben_w)]
+    out = []
+    for tuer, a, b in abschnitte:
+        if tuer and b - a >= BALKONTUER_MIN_BREITE:
+            out.append(("balkontuer", a, b, 0.0, oben_w))
+        elif b - a >= 0.4:
+            sel = (ent >= a) & (ent < b)
+            brue = float(np.clip(np.percentile(h[sel], 3), 0.0, 1.5)) if sel.sum() >= 5 else 0.9
+            out.append(("fenster", a, b, max(brue, BALKONTUER_BRUESTUNG), oben_w))
+    # schmale Reste dem Nachbarn zuschlagen: Abschnitte lückenlos aneinander
+    for i in range(1, len(out)):
+        t, a, b, br, ob = out[i]
+        out[i] = (t, out[i - 1][2], b, br, ob)
+    if out:
+        out[0] = (out[0][0], von, out[0][2], out[0][3], out[0][4])
+        out[-1] = (out[-1][0], out[-1][1], bis, out[-1][3], out[-1][4])
+    # Eine Tür ist mindestens BALKONTUER_BREITE breit: am Ende der Glasfläche nach außen verbreitern (der Rest
+    # steckt hinter dem Vorhang), sonst auf Kosten des Fensters daneben
+    for i, (t, a, b, br, ob) in enumerate(out):
+        if t != "balkontuer" or b - a >= BALKONTUER_BREITE:
+            continue
+        fehlt = BALKONTUER_BREITE - (b - a)
+        if i == len(out) - 1:
+            out[i] = (t, a, b + fehlt, br, ob)
+        elif i == 0:
+            out[i] = (t, a - fehlt, b, br, ob)
+        else:
+            out[i] = (t, a, b + fehlt, br, ob)
+            n = out[i + 1]
+            out[i + 1] = (n[0], n[1] + fehlt, n[2], n[3], n[4])
+    return [o for o in out if o[2] - o[1] >= 0.3]
+
+
+WANDLINIE_MIN_HOEHE = 0.9    # m – Wandpunkte darunter (Möbelhöhe) zählen nicht für die Lage der Wände
+BODEN_HINTER_WAND = 0.3      # m – so viel Boden darf (Messrauschen) hinter einer Wand liegen
 BETT_LAENGE = 2.0
 BETT_KOPF_HOEHER = 0.12      # m – Kopfteil/Kissen ragen über die Matratze
 BETT_AN_WAND = 0.6           # m – so nah an einer Wand = steht dort an (Messrauschen der Tiefe)
@@ -871,7 +939,11 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         # Bekannte Raummaße: nur den Grundriss (waagrecht) je Raumachse strecken. Höhen bleiben, wie sie sind –
         # sonst würde die Plausibilitätsprüfung der Kamerahöhe die Angaben der Person wieder rückgängig machen.
         rot = rot @ np.diag([float(boden_skala[0]), float(boden_skala[1])])
-    wr = wxy @ rot
+    # Für die Wandlinien nur Punkte über Möbelhöhe: Kanten von Bett, Tisch oder Hocker, die an der Maske vorbei
+    # „durchsickern“, bilden sonst eine falsche Wand mitten im Raum (rotes Schlafzimmer: Raum 1,8 statt 5 m tief).
+    wl_sel = wand_sel & (hoehe > WANDLINIE_MIN_HOEHE)
+    wxy_l = xy[wl_sel] if wl_sel.sum() >= max(100, 0.3 * len(wxy)) else wxy
+    wr = wxy_l @ rot
     br = xy[boden_sel] @ rot
 
     grenzen = {}
@@ -882,6 +954,9 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         hi = [p for p in linien if p > 0.15]
         boden_lo = np.percentile(br[:, achse], 1) if len(br) else -0.3
         boden_hi = np.percentile(br[:, achse], 99) if len(br) else 0.3
+        # Eine Wand kann nicht vor sichtbarem Boden stehen: liegt deutlich Boden dahinter, ist die „Wand“ ein Möbel
+        lo = [p for p in lo if p <= boden_lo + BODEN_HINTER_WAND]
+        hi = [p for p in hi if p >= boden_hi - BODEN_HINTER_WAND]
         if lo:
             grenzen[neg] = min(lo); gesehen.append(neg)
         else:
@@ -988,18 +1063,20 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                     ent = pts[auf, 0] if w_ in ("unten", "oben") else pts[auf, 1]
                     v_, b_ = (float(x) for x in np.percentile(ent, [1, 99]))
                     if b_ - v_ >= 0.4:
-                        teile.append((w_, v_, b_, pts_h[auf]))
+                        teile.append((w_, v_, b_, pts_h[auf], ent))
                 if len(teile) < 2:
-                    teile = [(wand, float(von), float(bis), pts_h)]
-                for w_, v_, b_, h_ in teile:
-                    L_ = raum.wandlaenge(w_)
-                    br_w = float(np.clip(b_ - v_, 0.5, L_))
-                    v_ = float(np.clip(v_, 0.0, max(L_ - br_w, 0.0)))
-                    brue = float(np.clip(np.percentile(h_, 3), 0.0, 1.5))
-                    oben_w = float(np.percentile(h_, 97))
-                    typ = "balkontuer" if brue < 0.25 else "fenster"
-                    raum.oeffnungen.append(Oeffnung(typ, w_, round(v_, 2), round(br_w, 2),
-                                                    bruestung=round(brue, 2), hoehe=round(oben_w - brue, 2)))
+                    ent = pts[:, 0] if wand in ("unten", "oben") else pts[:, 1]
+                    teile = [(wand, float(von), float(bis), pts_h, ent)]
+                for w_, v_, b_, h_, ent in teile:
+                    for typ, v2, b2, brue, oben_w in fenster_abschnitte(ent, h_, v_, b_):
+                        L_ = raum.wandlaenge(w_)
+                        br_w = float(np.clip(b2 - v2, 0.5, L_))
+                        v2 = float(np.clip(v2, 0.0, max(L_ - br_w, 0.0)))
+                        raum.oeffnungen.append(Oeffnung(typ, w_, round(v2, 2), round(br_w, 2),
+                                                        bruestung=round(brue, 2), hoehe=round(oben_w - brue, 2)))
+                        if typ == "balkontuer" and brue == 0.0 and e.label != "balkontuer-geschaetzt":
+                            hinweise.append(f"Glastür an Wand „{w_}“ ({br_w:.1f} m breit) erkannt – das Glas reicht "
+                                            "bis hinter die Möbel nach unten, also eine Balkon-/Terrassentür.")
             continue
 
         if e.typ not in STANDARD_MASSE or e.typ == "teppich":
@@ -1142,7 +1219,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
            "links": float(grenzen["links"]), "unten": float(grenzen["unten"])}
     return Vermessung(lay, (round(float(kam_pos[0]), 2), round(float(kam_pos[1]), 2)),
                       (float(blick[0]), float(blick[1])), round(kamerahoehe, 2), gesehen, geschaetzt, skala,
-                      hinweise, raumkoord(wxy), raumkoord(xy[boden_sel]),
+                      hinweise, raumkoord(wxy_l), raumkoord(xy[boden_sel]),
                       kam, geo, erkennungen, masken, quelle, tiefe * skala, hpunkte,
                       heizkoerper=heizkoerper, stimmen=stimmen, heizkoerper_info=hk_info)
 
@@ -1291,12 +1368,15 @@ def flaeche_pruefen(v: "Vermessung", rgb_form, tiefe, kam, erk, raumtyp, kamera_
     return v2
 
 
-def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-11s-seg.pt",
+def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: Optional[str] = None,
                     conf: float = 0.2, kamera_in_ecke: bool = True, foto_von_tuer: bool = False,
                     fov_grad: Optional[float] = None, bekannte_breite: Optional[float] = None,
                     bekannte_tiefe: Optional[float] = None,
-                    randobjekte_fest: bool = True) -> tuple[Vermessung, list[Erkennung], np.ndarray]:
+                    randobjekte_fest: bool = True,
+                    korrekturen: Optional[dict] = None) -> tuple[Vermessung, list[Erkennung], np.ndarray]:
     """Foto → YOLO-Erkennung + Tiefenschätzung → Vermessung.
+
+    korrekturen: von Hand berichtigte Möbel {box_schluessel: Typ | "weg"} (siehe foto.korrekturen_anwenden).
 
     bekannte_breite / bekannte_tiefe (optional): Wenn du EINE Länge kennst (z. B. die Raumbreite),
     wird der Maßstab daran ausgerichtet – das verbessert die Genauigkeit deutlich. Kennst du BEIDE, wird
@@ -1311,12 +1391,15 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
     # gedrehtes (EXIF-korrigiertes) Bild für YOLO speichern, damit Masken und Tiefe zusammenpassen
     tmp = os.path.join(tempfile.gettempdir(), "fengshui_foto_gerade.jpg")
     Image.fromarray(rgb).save(tmp, quality=95)
-    erk, _ = erkenne(tmp, yolo_modell, conf)
+    erk, _ = erkenne(tmp, yolo_modell, conf) if yolo_modell else erkenne(tmp, conf=conf)
     # Zweite Meinung für Fenster und Heizkörper: SegFormer (ADE20K) findet helle Fenster, die YOLOE übersieht
     from . import segment
     lab = segment.segmentiere(rgb)
     if lab is not None:
         erk = list(erk) + segment.erkennungen_aus_segmentierung(lab, erk, tueren=segment.TUEREN_UEBERNEHMEN)
+    if korrekturen:
+        from .foto import korrekturen_anwenden
+        erk = korrekturen_anwenden(erk, korrekturen)
     if raumtyp in (None, "", "auto"):
         from .foto import raumtyp_erkennen
         raumtyp = raumtyp_erkennen(erk)

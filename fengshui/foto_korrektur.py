@@ -358,6 +358,7 @@ def _diagnose_speichern(pfad: str, rgb: np.ndarray, erk: list, v: Vermessung, da
     from .foto3d import als_python_code
     try:
         from PIL import Image
+        Image.fromarray(rgb).save(dateien["erkennung"].replace("_erkennung.jpg", "_original.jpg"), quality=95)
         Image.fromarray(rgb).save(dateien["erkennung"], quality=90)   # genau das Bild, das die KI gesehen hat
         zeichne_erkennungen(dateien["erkennung"], erk, dateien["erkennung"])
         speichere_erkennungen(erk, (rgb.shape[1], rgb.shape[0]), dateien["erkennungen"])
@@ -370,14 +371,29 @@ def _diagnose_speichern(pfad: str, rgb: np.ndarray, erk: list, v: Vermessung, da
 
 
 # ------------------------------------------------------------------ Alles in einem Aufruf
+# Wie viel darf umgestellt werden? Kosten je angefasstem Möbel (grundpreis), je Meter und je Drehung, dazu der
+# Mindestgewinn je Änderung. „gross“: Nutzer wollen eine echte Neuanordnung sehen, keine 30-cm-Schubser
+# (Feedback Dez. 2026: „nicht nur minimal Bewegung“).
+UMSTELLEN = {
+    "gross": {"preis_pro_meter": 0.15, "preis_drehung": 0.2, "grundpreis": 0.3, "min_gewinn": 0.8},
+    "wenig": {"preis_pro_meter": 1.0, "preis_drehung": 1.0, "grundpreis": 2.0, "min_gewinn": 3.0},
+}
+# Strafe für Möbel in Bereiche, die das Foto nicht zeigt (dort könnte etwas stehen): beim kompletten Neuordnen
+# nur ein Abschlag, sonst darf das Bett nie an die Wand neben der Kamera – auch wenn sie dort frei ist.
+UNSICHTBAR_GEWICHT = {"gross": 4.0, "wenig": 40.0}
+
+
 def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "ausgabe",
                      bewohner=None, gewichte: Optional[dict] = None, kamera_in_ecke: bool = True,
                      foto_von_tuer: bool = False, bekannte_breite: Optional[float] = None,
                      preis_pro_meter: float = 1.0, zeigen: bool = True, profil: Optional[dict] = None,
                      bekannte_tiefe: Optional[float] = None, tuer: str = "auto", tuer_lage: str = "nah",
                      vermessung: Optional[tuple] = None, tuer_abstand: float = 0.0,
-                     tuer_stelle: Optional[dict] = None):
+                     tuer_stelle: Optional[dict] = None, umstellen: str = "gross"):
     """Foto rein → analysiertes, korrigiertes Foto raus.
+
+    umstellen: "gross" = die vorhandenen Möbel dürfen komplett neu angeordnet werden (Bett an eine andere Wand usw.),
+    solange es sich lohnt; "wenig" = nur das Nötigste verschieben (jeder Meter kostet).
 
     profil: optionale Angaben (Farben, Licht, Bett …) – ergänzen, was das Foto nicht zeigt.
 
@@ -413,8 +429,11 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
     ist = v.fuer_optimierer()
     if bewohner is not None:
         ist.bewohner = bewohner
-    neu, e_neu, aenderungen, e_ist = korrigiere(ist, gewichte, preis_pro_meter=preis_pro_meter, ausgabe=False,
-                                                zusatzkosten=v.unsichtbar_strafe)
+    aufwand = UMSTELLEN.get(umstellen, UMSTELLEN["wenig"])
+    if umstellen == "wenig":
+        aufwand = dict(aufwand, preis_pro_meter=preis_pro_meter)
+    neu, e_neu, aenderungen, e_ist = korrigiere(ist, gewichte, **aufwand, ausgabe=False,
+                                                zusatzkosten=lambda lay: v.unsichtbar_strafe(lay, UNSICHTBAR_GEWICHT.get(umstellen, 40.0)))
     korr, erkl, legende = korrigiere_foto(rgb, v, neu, aenderungen)
     from .analyse import analysiere
     from .foto import foto_empfehlungen
