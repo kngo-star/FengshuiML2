@@ -502,6 +502,16 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                 wuensche += dazu
                 angewandt += a2.regeln
 
+    # ---- Abhilfe aus dem Buch (SZ-28): Zeigt das Fußende trotz allem zur Tür (Sargposition), kommt ein Paravent
+    #      zwischen Bett und Tür – aber nur, wenn alles machbar bleibt und der Score dadurch steigt.
+    if erg.machbar and "paravent" in produkte and erg.strafen.get("K04", 0) > 0:
+        abhilfe = sargposition_abhilfe(lay, erg, produkte["paravent"], gewichte, blockiert)
+        if abhilfe is not None:
+            lay, erg = abhilfe
+            wuensche.append(Wunsch("paravent", "Paravent", 2))
+            hinweise.append("Das Fußende zeigt zur Tür (Sargposition) – einen besseren Platz fürs Bett gibt es hier "
+                            "nicht. Darum steht ein Paravent zwischen Bett und Tür, wie das Buch rät (SZ-28).")
+
     # ---- Aussehen (Farben) und Deko fürs Bild
     palette = {k: hex_zu_rgb(v[0]) for k, v in STILE[stil].items()}
     aussehen: dict[str, dict] = {}
@@ -573,6 +583,45 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                         "am besten so fotografieren, dass die Tür im Bild ist, oder aus der Tür heraus.")
     return Einrichtung(lay, erg, positionen, aussehen, deko, elemente, hinweise, weggelassen,
                        {w.name for w in wuensche if produkte[w.pid].typ != "zubehoer"}, stil, budget, angewandt)
+
+
+def sargposition_abhilfe(lay: Layout, erg: Ergebnis, produkt: Produkt, gewichte: Optional[dict] = None,
+                         blockiert: Optional[Callable] = None) -> Optional[tuple[Layout, Ergebnis]]:
+    """Paravent auf die Linie Fußende → Tür stellen (Buch SZ-28: „sonst Paravent oder schweres Möbel am Fußende“).
+    Probiert Stellen entlang dieser Linie (auch leicht seitlich versetzt), Paravent quer zum Bett. Genommen wird die
+    beste Stelle, an der alles machbar bleibt (Laufweg, Türaufschlag, Fenster, Foto-Hindernisse) und der Score
+    steigt. Rückgabe (neues Layout, Ergebnis) oder None."""
+    from . import geometrie as g
+    from .modell import VEKTOR_ROT
+    raum = lay.raum
+    b_, t_, h_ = produkt.masse
+    beste = None
+    for bett in lay.finde("bett"):
+        for tuer in raum.tueren:
+            if not g.schaut_zur_oeffnung(bett, tuer):
+                continue
+            vx, vy = bett.vorne
+            fuss = (bett.x + vx * bett.tiefe / 2, bett.y + vy * bett.tiefe / 2)
+            ziel = g.punkt_vor_oeffnung(tuer, raum, 0.05)
+            for anteil in (0.15, 0.25, 0.35, 0.45, 0.55, 0.65):
+                for seitlich in (0.0, 0.25, -0.25, 0.5, -0.5):
+                    x = fuss[0] + (ziel[0] - fuss[0]) * anteil + (-vy) * seitlich
+                    y = fuss[1] + (ziel[1] - fuss[1]) * anteil + vx * seitlich
+                    m = Moebel("paravent", breite=b_, tiefe=t_, hoehe=h_, name="Paravent")
+                    m.rot = VEKTOR_ROT[(-vx, -vy)]              # Vorderseite zum Bett, Breite quer zum Bett
+                    m.x, m.y = x, y
+                    x1, y1, x2, y2 = m.rechteck
+                    if x1 < 0 or y1 < 0 or x2 > raum.breite or y2 > raum.tiefe:
+                        continue
+                    if blockiert is not None and blockiert(m.rechteck, m.hoehe) > 0.2:
+                        continue
+                    probe = lay.kopie()
+                    probe.moebel.append(m)
+                    e2 = bewerte(probe, gewichte)
+                    if (e2.machbar and e2.strafen.get("K04", 0) < erg.strafen.get("K04", 0)
+                            and e2.score > erg.score and (beste is None or e2.score > beste[1].score)):
+                        beste = (probe, e2)
+    return beste
 
 
 # ====================================================================== 3. Foto → Ergebnisdateien

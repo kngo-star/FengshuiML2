@@ -78,8 +78,8 @@ def _kinder(layout: Layout, eltern: Moebel) -> list[Moebel]:
     return [m for m in layout.moebel if m.gehoert_zu == eltern.name]
 
 
-def _hohe_hindernisse(layout: Layout, ausser: Moebel, min_hoehe: float = 1.2) -> list[g.Rect]:
-    return [m.rechteck for m in _boden(layout) if m is not ausser and m.hoehe >= min_hoehe]
+def _hohe_hindernisse(layout: Layout, ausser: Moebel, min_hoehe: float = 1.2, ohne_typ: tuple = ()) -> list[g.Rect]:
+    return [m.rechteck for m in _boden(layout) if m is not ausser and m.hoehe >= min_hoehe and m.typ not in ohne_typ]
 
 
 def _zone_frei(layout: Layout, zone: g.Rect, ausnahmen: list[Moebel]) -> float:
@@ -513,21 +513,27 @@ def _k03(layout):
         s = _tuer_winkel_strafe(w, seitlich_ok=(m.typ == "schreibtisch"))
         if s > 0:
             bef.append(Befund(s, f"Von {m.name} aus liegt die Tür {w:.0f}° neben der Blickrichtung", m.name))
-        elif not g.sichtlinie_frei(p, tm, _hohe_hindernisse(layout, m)):
+        elif not g.sichtlinie_frei(p, tm, _hohe_hindernisse(layout, m, ohne_typ=("paravent",))):
+            # (ein Paravent verdeckt die Tür absichtlich: Buch SZ-28 geht hier SZ-23 vor)
             bef.append(Befund(0.5, f"Sicht von {m.name} zur Tür ist durch hohe Möbel verdeckt", m.name))
     return bef
 
 
 @regel("K04", "Füße nicht zur Tür (Sargposition)",
        "Das Bett nie so stellen, dass die Füße direkt in Linie zur Tür zeigen. Notlösung: Paravent oder "
-       "schweres Möbel am Fußende.", "Kap. 4 Schlafzimmer – Bett und Chi", "kommando", 3.0,
-       raumtypen=SCHLAFRAEUME)
+       "schweres Möbel am Fußende.", "Kap. 4 Schlafzimmer – Bett und Chi (SZ-28: „nie in Linie mit der Tür“)",
+       # Gewicht 6 (doppelt so stark wie jede andere weiche Regel): Das Buch sagt „nie“ (SZ-28, Priorität 1).
+       # Eine einzige Sargposition halbiert den Score – der Planer nimmt sie nur, wenn es keinen anderen Platz gibt.
+       "kommando", 6.0, raumtypen=SCHLAFRAEUME)
 def _k04(layout):
     bef = []
     for b in layout.finde("bett"):
         for t in layout.raum.tueren:
             if g.schaut_zur_oeffnung(b, t):
-                schutz = _zone_frei(layout, _zone_vorne(b, 0.6), [b]) > 0.3
+                fuss = (b.x + b.vorne[0] * b.tiefe / 2, b.y + b.vorne[1] * b.tiefe / 2)
+                abgeschirmt = not g.sichtlinie_frei(fuss, g.punkt_vor_oeffnung(t, layout.raum, 0.05),
+                                                    _hohe_hindernisse(layout, b))       # Paravent in der Linie
+                schutz = abgeschirmt or _zone_frei(layout, _zone_vorne(b, 0.6), [b]) > 0.3
                 bef.append(Befund(0.5 if schutz else 1.0,
                                   f"Fußende von {b.name} zeigt direkt auf die {t.typ}" +
                                   (" (Möbel am Fußende mildert)" if schutz else ""), b.name))
@@ -670,7 +676,7 @@ def _k12(layout):
     bef = []
     for m in _haupt(layout):
         if m.typ == "bett":
-            s = _zone_frei(layout, _zone_vorne(m, 0.6), [m] + [k for k in layout.moebel if k.typ == "bank"])
+            s = _zone_frei(layout, _zone_vorne(m, 0.6), [m] + [k for k in layout.moebel if k.typ in ("bank", "paravent")])
             if s > 0.3:
                 bef.append(Befund(s, f"Vor dem Fußende von {m.name} ist es eng", m.name))
         elif m.typ == "sofa":
@@ -714,7 +720,7 @@ def _k14(layout):
         pp = g.personenpunkt(m)
         for o in _boden(layout):
             if o is m or o.rund or o.gehoert_zu == m.name or o.typ in ("pflanze", "bank", "sessel", "stuhl",
-                                                                        "stehleuchte"):
+                                                                        "stehleuchte", "paravent"):
                 continue
             if o.typ == "nachttisch" and o.hoehe <= 0.6:
                 continue

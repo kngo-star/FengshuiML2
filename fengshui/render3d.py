@@ -342,6 +342,25 @@ def _pendelleuchte(sz, m, f, a, raumhoehe: float, h_unten: float):
     sz.marken[m.name] = (m.x, m.y, hk + r + 0.08)
 
 
+def _paravent(sz, m, f, a):
+    """Dreiteiliger Paravent: drei schmale Flügel im Zickzack (versetzt), mit Rahmen."""
+    x1, y1, x2, y2 = m.rechteck
+    entlang_x = m.rot % 180 == 0                         # Breite liegt entlang x
+    lang0, lang1 = (x1, x2) if entlang_x else (y1, y2)
+    quer0, quer1 = (y1, y2) if entlang_x else (x1, x2)
+    mitte = (quer0 + quer1) / 2
+    stoff = a.get("textil", (225, 214, 196))
+    for i in range(3):
+        a0 = lang0 + (lang1 - lang0) * i / 3 + 0.01
+        a1 = lang0 + (lang1 - lang0) * (i + 1) / 3 - 0.01
+        q = mitte + (0.1 if i % 2 else -0.1)
+        q0, q1 = q - 0.015, q + 0.015
+        r = (a0, q0, a1, q1) if entlang_x else (q0, a0, q1, a1)
+        sz.quader(*r, 0.03, m.hoehe, stoff)                # Bespannung
+        sz.quader(*r, m.hoehe - 0.03, m.hoehe, f)           # Rahmen oben
+    sz.schatten_rechteck(m.rechteck)
+
+
 def _teppich(sz, m, f, a):
     x1, y1, x2, y2 = m.rechteck
     if m.rund:
@@ -473,6 +492,8 @@ def baue_szene(layout: Layout, aussehen: Optional[dict] = None, deko: Optional[l
             _pendelleuchte(sz, m, f, a, layout.raum.hoehe, eltern.hoehe if eltern else 0.75)
         elif m.typ == "teppich":
             _teppich(sz, m, f, a)
+        elif m.typ == "paravent":
+            _paravent(sz, m, f, a)
         elif m.ist_wandobjekt:
             _wandobjekt(sz, m, f, a)
         else:                                   # unbekannter Typ: schlichter Quader in echter Größe

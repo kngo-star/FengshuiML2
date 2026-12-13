@@ -1571,6 +1571,30 @@
    ],
    "warum": "Wo viele Fenster sind, bremst und verteilt ein Windspiel das Chi. Hohl, damit Energie durchfließen kann; nie über Bett oder Schreibtisch.",
    "link": ""
+  },
+  {
+   "id": "paravent",
+   "typ": "paravent",
+   "name": "Paravent 3-teilig, Holzrahmen mit Stoff- oder Rattanbespannung",
+   "masse": [
+    1.5,
+    0.4,
+    1.7
+   ],
+   "material": "holz",
+   "element": "holz",
+   "preis_chf": [
+    70,
+    160,
+    380
+   ],
+   "suche": "Paravent 3-teilig Raumteiler Holz",
+   "buch": [
+    "SZ-28",
+    "GL-11"
+   ],
+   "warum": "Notlösung aus dem Buch: Zeigt das Fußende zur Tür (Sargposition) und gibt es keinen anderen Platz fürs Bett, schirmt ein Paravent zwischen Bett und Tür das hereinströmende Chi ab (SZ-28).",
+   "link": ""
   }
  ]
 }
