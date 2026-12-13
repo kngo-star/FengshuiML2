@@ -39,7 +39,7 @@ ausgabe/app/
 ausgabe/szenarien/
 ausgabe/engine/
 
-# Modellvergleich (vergleich/): Fotos, Punktwolken, Ergebnisse – privat
+# Alte Vergleichsdaten (WildDet3D/SpatialLM-Test, verworfen: brauchen GPU) – privat
 ausgabe/vergleich/
 ausgabe/vergleich_eingabe.zip
 *.ply
