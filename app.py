@@ -85,7 +85,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
 def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, tuer_stelle=None, foto_gegen=None,
-                  raumform=None, demo=False, fortschritt=gr.Progress()):
+                  raumform=None, korrektur=None, demo=False, fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
@@ -107,6 +107,8 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
             v = _vermessung(foto, raumtyp, breite, tiefe, foto_gegen)
             from fengshui.raumform_wahl import anwenden as raumform_anwenden
             raumform_anwenden(v, raumform)                # Raumform, die du unter dem Foto angetippt hast
+            from fengshui.grundriss_korrektur import anwenden as korrektur_anwenden
+            korrektur_anwenden(v, korrektur)              # von Hand gedrehte, verschobene, eingezeichnete Möbel
             # Ohne Tipp: aus dem Foto schätzen. Ist die Tür dort unsicher, wird trotzdem sofort mit der besten
             # Schätzung eingerichtet – der Hinweis erscheint zusätzlich, damit man sie antippen und neu klicken kann.
             unsicher = not tuer_stelle and tuer_unsicher(v)
@@ -180,95 +182,235 @@ def demo_ui(raumtyp, stil, budget, paar, pflanzen, fortschritt=gr.Progress()):
     return einrichten_ui(None, raumtyp, stil, budget, paar, pflanzen, None, demo=True, fortschritt=fortschritt)
 
 
-# ====================================================================== 🚪 Tür antippen
-def _tuer_ansicht(v, stelle):
-    """Grundriss zum Antippen (mit der angetippten Tür) + Bestätigung in Worten."""
+# ====================================================================== 🚪 Tür antippen · ✏️ Grundriss korrigieren
+MODUS_AUSWAHL = [("🚪 Tür", "tuer"), ("✋ Möbel drehen / verschieben", "moebel"),
+                 ("➕ Fehlendes Möbel einzeichnen", "neu")]
+MODUS_KOPF = {"tuer": "Tippe auf die Wand, an der die Zimmertür ist (auch hinter dir)",
+              "moebel": "Tippe ein Möbel an – dann drehen oder eine neue Stelle antippen",
+              "neu": "Tippe zwei gegenüberliegende Ecken des fehlenden Möbels an"}
+MODUS_TEXT = {"tuer": TUER_HINWEIS,
+              "moebel": ("**✋ Möbel korrigieren:** Möbel im Grundriss (oder im Foto) antippen → mit ↺ / ↻ drehen, "
+                         "eine freie Stelle antippen = dorthin verschieben. Der Pfeil zeigt, wohin man schaut "
+                         "(beim Bett: Fußende), die dunkle Kante ist Kopfteil bzw. Lehne."),
+              "neu": ("**➕ Fehlendes Möbel einzeichnen** – z. B. einen Schrank, der im Foto nur am Rand zu sehen "
+                      "ist: Art wählen, dann zwei gegenüberliegende Ecken antippen. Nahe einer Wand rückt es an die "
+                      "Wand, die Front zeigt in den Raum. Schränke gelten als fest (werden nicht verschoben).")}
+
+
+def _nichts(n: int = 7):
+    return tuple(gr.update() for _ in range(n))
+
+
+def _korrigiert(foto, raumtyp, breite, tiefe, foto_gegen, art, korrektur):
+    """Vermessung (Zwischenspeicher) + bisherige Korrekturen."""
+    from fengshui.grundriss_korrektur import anwenden
+    v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
+    return anwenden(v, korrektur)
+
+
+def _plan_ausgabe(v, stelle, korrektur, auswahl, ecke, modus):
+    """Die 7 Ausgaben aller Grundriss-Ereignisse: Bild, Info, Tür, Text, Korrektur, Auswahl, erste Ecke."""
+    from fengshui.grundriss_korrektur import beschreibung
     from fengshui.tuer_tippen import grundriss_zum_tippen, stelle_text
-    bild, info = grundriss_zum_tippen(v, stelle)
-    return gr.update(value=bild, visible=True), info, stelle, stelle_text(v, stelle)
-
-
-def _nichts():
-    return gr.update(), gr.update(), gr.update(), gr.update()
+    modus = modus or "tuer"
+    kopf = MODUS_KOPF[modus]
+    if modus == "moebel" and auswahl:
+        kopf = f"{auswahl}: ↺ / ↻ drehen – oder neue Stelle antippen"
+    if modus == "neu" and ecke is not None:
+        kopf = "Jetzt die gegenüberliegende Ecke antippen"
+    bild, info = grundriss_zum_tippen(v, stelle, auswahl=auswahl, ecke=ecke, kopf=kopf)
+    text = MODUS_TEXT[modus] + ("\n\n" + stelle_text(v, stelle) if stelle else "")
+    liste = beschreibung(korrektur)
+    if liste:
+        text += "\n\n✏️ **Von Hand korrigiert:** " + " · ".join(liste)
+    return gr.update(value=bild, visible=True), info, stelle, text, korrektur, auswahl, ecke
 
 
 def _tuer_ereignisse(art: str) -> dict:
-    """Event-Funktionen für einen Tab. Ausgaben jeweils: [Grundriss, Grundriss-Info, Tür-Stelle, Text]."""
+    """Event-Funktionen für einen Tab. Ausgaben jeweils: [Grundriss, Info, Tür, Text, Korrektur, Auswahl, Ecke]."""
+    from fengshui import grundriss_korrektur as gk
     from fengshui.tuer_tippen import stelle_aus_foto, stelle_aus_grundriss, stelle_in_tuer
 
     def vorbereiten(foto, raumtyp, breite, tiefe, foto_gegen, fortschritt=gr.Progress()):
-        """Nach dem Hochladen: Zimmer vermessen (wird für die Analyse wiederverwendet) und Grundriss zeigen."""
+        """Nach dem Hochladen: Zimmer vermessen (wird für die Analyse wiederverwendet) und Grundriss zeigen.
+        Ein neues Foto setzt Tür und Korrekturen zurück."""
         if not foto:
-            return gr.update(value=None, visible=False), None, None, TUER_HINWEIS
+            return gr.update(value=None, visible=False), None, None, TUER_HINWEIS, None, None, None
         try:
             fortschritt(0.1, desc="Vermesse das Zimmer für den Grundriss (beim ersten Mal: Modelle laden) …")
-            v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
+            v = _korrigiert(foto, raumtyp, breite, tiefe, foto_gegen, art, None)
         except Exception as fehler:
             traceback.print_exc()
             return (gr.update(value=None, visible=False), None, None,
-                    f"⚠ Grundriss zum Antippen nicht möglich ({fehler}). Die Tür wird aus dem Foto geschätzt.")
-        bild, info, stelle, text = _tuer_ansicht(v, None)
-        return bild, info, stelle, TUER_HINWEIS
+                    f"⚠ Grundriss zum Antippen nicht möglich ({fehler}). Die Tür wird aus dem Foto geschätzt.",
+                    None, None, None)
+        return _plan_ausgabe(v, None, None, None, None, "tuer")
 
-    def im_foto(foto, raumtyp, breite, tiefe, foto_gegen, evt: gr.SelectData):
+    def _punkt(info, evt):
+        return (float(evt.index[0]) - info["x0"]) / info["s"], (info["y0"] - float(evt.index[1])) / info["s"]
+
+    # laden(k): Vermessung mit Korrektur k (k=None: roh). Die Funktionen in grundriss_korrektur bekommen immer die
+    # ROHE Vermessung und wenden die bisherige Korrektur selbst an; gezeichnet wird die korrigierte.
+    def _moebel_tipp(laden, v, korrektur, stelle, auswahl, x, y, name):
+        """Möbel-Modus: Möbel antippen = auswählen (nochmal = abwählen); freie Stelle = Auswahl dorthin."""
+        if name and name != auswahl:
+            return _plan_ausgabe(v, stelle, korrektur, name, None, "moebel")
+        if name and name == auswahl:
+            return _plan_ausgabe(v, stelle, korrektur, None, None, "moebel")
+        if auswahl and x is not None:
+            korrektur = gk.verschieben(laden(None), korrektur, auswahl, x, y)
+            return _plan_ausgabe(laden(korrektur), stelle, korrektur, auswahl, None, "moebel")
+        gr.Warning("Dort ist kein Möbel – erst ein Möbel antippen, dann die neue Stelle.")
+        return _nichts()
+
+    def _neu_tipp(laden, v, korrektur, stelle, ecke, typ, x, y):
+        if ecke is None:
+            return _plan_ausgabe(v, stelle, korrektur, None, (x, y), "neu")
+        korrektur, name = gk.hinzufuegen(laden(None), korrektur, typ or "schrank", tuple(ecke), (x, y))
+        return _plan_ausgabe(laden(korrektur), stelle, korrektur, name, None, "neu")
+
+    def _lader(foto, raumtyp, breite, tiefe, foto_gegen):
+        return lambda k: _korrigiert(foto, raumtyp, breite, tiefe, foto_gegen, art, k)
+
+    def im_foto(foto, raumtyp, breite, tiefe, foto_gegen, modus, typ, korrektur, stelle, auswahl, ecke,
+                evt: gr.SelectData):
         if not foto or evt is None or evt.index is None:
             return _nichts()
-        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
-        stelle = stelle_aus_foto(v, float(evt.index[0]), float(evt.index[1]))
-        if stelle is None:
+        laden = _lader(foto, raumtyp, breite, tiefe, foto_gegen)
+        v = laden(korrektur)
+        u, w = float(evt.index[0]), float(evt.index[1])
+        if modus == "moebel":
+            name = gk.moebel_im_foto(v, u, w)
+            p = gk.boden_aus_foto(v, u, w) if not name else None
+            return _moebel_tipp(laden, v, korrektur, stelle, auswahl, *(p or (None, None)), name)
+        if modus == "neu":
+            p = gk.boden_aus_foto(v, u, w)
+            if p is None:
+                gr.Warning("Bitte auf den Boden tippen (oder im Grundriss).")
+                return _nichts()
+            return _neu_tipp(laden, v, korrektur, stelle, ecke, typ, *p)
+        neu = stelle_aus_foto(v, u, w)
+        if neu is None:
             gr.Warning("Dort ist keine Wand – tippe auf die Tür oder auf den Boden direkt davor.")
             return _nichts()
-        return _tuer_ansicht(v, stelle)
+        return _plan_ausgabe(v, neu, korrektur, auswahl, None, "tuer")
 
-    def im_grundriss(foto, raumtyp, breite, tiefe, foto_gegen, info, evt: gr.SelectData):
+    def im_grundriss(foto, raumtyp, breite, tiefe, foto_gegen, modus, typ, korrektur, stelle, auswahl, ecke, info,
+                     evt: gr.SelectData):
         if not foto or not info or evt is None or evt.index is None:
             return _nichts()
-        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
-        return _tuer_ansicht(v, stelle_aus_grundriss(info, float(evt.index[0]), float(evt.index[1])))
+        laden = _lader(foto, raumtyp, breite, tiefe, foto_gegen)
+        v = laden(korrektur)
+        x, y = _punkt(info, evt)
+        if modus == "moebel":
+            return _moebel_tipp(laden, v, korrektur, stelle, auswahl, x, y, gk.moebel_bei(v, x, y))
+        if modus == "neu":
+            raum = v.layout.raum
+            return _neu_tipp(laden, v, korrektur, stelle, ecke, typ, min(max(x, 0.0), raum.breite),
+                             min(max(y, 0.0), raum.tiefe))
+        return _plan_ausgabe(v, stelle_aus_grundriss(info, float(evt.index[0]), float(evt.index[1])), korrektur,
+                             auswahl, None, "tuer")
 
-    def ich_stand_in_der_tuer(foto, raumtyp, breite, tiefe, foto_gegen, fortschritt=gr.Progress()):
+    def _drehen(grad):
+        def drehen(foto, raumtyp, breite, tiefe, foto_gegen, korrektur, stelle, auswahl):
+            if not foto:
+                return _nichts()
+            if not auswahl:
+                gr.Warning("Erst ein Möbel im Grundriss antippen.")
+                return _nichts()
+            laden = _lader(foto, raumtyp, breite, tiefe, foto_gegen)
+            korrektur = gk.drehen(laden(None), korrektur, auswahl, grad)
+            return _plan_ausgabe(laden(korrektur), stelle, korrektur, auswahl, None, "moebel")
+        return drehen
+
+    def entfernen(foto, raumtyp, breite, tiefe, foto_gegen, korrektur, stelle, auswahl):
+        if not foto or not auswahl:
+            return _nichts()
+        korrektur = gk.entfernen(korrektur, auswahl)
+        v = _korrigiert(foto, raumtyp, breite, tiefe, foto_gegen, art, korrektur)
+        return _plan_ausgabe(v, stelle, korrektur, None, None, "moebel")
+
+    def alles_zurueck(foto, raumtyp, breite, tiefe, foto_gegen, stelle, modus):
+        if not foto:
+            return _nichts()
+        v = _korrigiert(foto, raumtyp, breite, tiefe, foto_gegen, art, None)
+        return _plan_ausgabe(v, stelle, None, None, None, modus)
+
+    def ich_stand_in_der_tuer(foto, raumtyp, breite, tiefe, foto_gegen, korrektur, fortschritt=gr.Progress()):
         if not foto:
             raise gr.Error("Bitte zuerst ein Foto hochladen.")
         fortschritt(0.1, desc="Vermesse das Zimmer …")
-        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
-        return _tuer_ansicht(v, stelle_in_tuer(v))
+        v = _korrigiert(foto, raumtyp, breite, tiefe, foto_gegen, art, korrektur)
+        return _plan_ausgabe(v, stelle_in_tuer(v), korrektur, None, None, "tuer")
 
-    def zuruecksetzen(foto, raumtyp, breite, tiefe, foto_gegen):
+    def tuer_zuruecksetzen(foto, raumtyp, breite, tiefe, foto_gegen, korrektur):
         if not foto:
-            return gr.update(value=None, visible=False), None, None, TUER_HINWEIS
-        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
-        bild, info, _, _ = _tuer_ansicht(v, None)
-        return bild, info, None, TUER_HINWEIS
+            return gr.update(value=None, visible=False), None, None, TUER_HINWEIS, korrektur, None, None
+        v = _korrigiert(foto, raumtyp, breite, tiefe, foto_gegen, art, korrektur)
+        return _plan_ausgabe(v, None, korrektur, None, None, "tuer")
+
+    def modus_wechsel(modus, foto, raumtyp, breite, tiefe, foto_gegen, korrektur, stelle, auswahl):
+        sicht = (gr.update(visible=modus == "tuer"), gr.update(visible=modus == "moebel"),
+                 gr.update(visible=modus == "neu"))
+        if not foto:
+            return (gr.update(), gr.update(), gr.update(), MODUS_TEXT[modus or "tuer"], gr.update(), None, None) + sicht
+        try:
+            v = _korrigiert(foto, raumtyp, breite, tiefe, foto_gegen, art, korrektur)
+        except Exception:
+            traceback.print_exc()
+            return _nichts() + sicht
+        return _plan_ausgabe(v, stelle, korrektur, auswahl if modus == "moebel" else None, None, modus) + sicht
 
     return {"vorbereiten": vorbereiten, "im_foto": im_foto, "im_grundriss": im_grundriss,
-            "in_tuer": ich_stand_in_der_tuer, "zuruecksetzen": zuruecksetzen}
+            "links": _drehen(-90), "rechts": _drehen(90), "entfernen": entfernen, "alles_zurueck": alles_zurueck,
+            "in_tuer": ich_stand_in_der_tuer, "zuruecksetzen": tuer_zuruecksetzen, "modus": modus_wechsel}
 
 
 def _tuer_bedienung(art: str):
-    """Tür-Bereich unter dem Foto: (Text, Knopf „in der Tür“, Knopf „zurücksetzen“, Grundriss, Info, Stelle)."""
+    """Bereich unter dem Foto: (Text, Knopf „in der Tür“, Knopf „Tür zurücksetzen“, Grundriss, Info, Tür-Stelle,
+    Modus, Tür-Knöpfe, Möbel-Knöpfe, Art fürs Einzeichnen, ↺, ↻, entfernen, alles zurück, Korrektur, Auswahl, Ecke)."""
+    modus = gr.Radio(MODUS_AUSWAHL, value="tuer", label="Grundriss korrigieren – was möchtest du antippen?",
+                     elem_id=f"modus-{art}")
     text = gr.Markdown(TUER_HINWEIS)
-    with gr.Row():
+    with gr.Row() as tuer_reihe:
         in_tuer = gr.Button("🧍 Ich stand beim Foto in der Tür", size="sm")
         weg = gr.Button("↺ Tür zurücksetzen", size="sm")
-    plan = gr.Image(label="Grundriss zum Antippen – grün = deine Tür", interactive=False, height=300,
-                    visible=False, elem_id=f"tuer-{art}")
+    with gr.Row(visible=False) as moebel_reihe:
+        links = gr.Button("↺ 90°", size="sm")
+        rechts = gr.Button("↻ 90°", size="sm")
+        loeschen = gr.Button("🗑 entfernen", size="sm")
+        zurueck = gr.Button("↩ alle Korrekturen zurück", size="sm")
+    from fengshui.grundriss_korrektur import NEU_TYPEN
+    typ = gr.Dropdown(NEU_TYPEN, value="schrank", label="Was fehlt im Grundriss?", visible=False)
+    plan = gr.Image(label="Grundriss zum Antippen – grün = deine Tür, blau = ausgewählt", interactive=False,
+                    height=320, visible=False, elem_id=f"tuer-{art}")
     info, stelle = gr.State(None), gr.State(None)
-    return text, in_tuer, weg, plan, info, stelle
+    korrektur, auswahl, ecke = gr.State(None), gr.State(None), gr.State(None)
+    return (text, in_tuer, weg, plan, info, stelle, modus, tuer_reihe, moebel_reihe, typ, links, rechts, loeschen,
+            zurueck, korrektur, auswahl, ecke)
 
 
-def _tuer_verdrahten(art, foto, raum, breite, tiefe, text, in_tuer, weg, plan, info, stelle, foto_gegen=None):
-    """foto_gegen: Feld fürs zweite Foto (nur „Leeres Zimmer einrichten“) – sonst immer None."""
+def _tuer_verdrahten(art, foto, raum, breite, tiefe, text, in_tuer, weg, plan, info, stelle, modus, tuer_reihe,
+                     moebel_reihe, typ, links, rechts, loeschen, zurueck, korrektur, auswahl, ecke, foto_gegen=None):
+    """foto_gegen: Feld fürs zweite Foto (nur „Leeres Zimmer einrichten“) – sonst immer None.
+    Rückgabe: die Ereignisse „neues Foto“ (für .then(...))."""
     f = _tuer_ereignisse(art)
     gegen = foto_gegen if foto_gegen is not None else gr.State(None)
     ein = [foto, raum, breite, tiefe, gegen]
-    aus = [plan, info, stelle, text]
+    aus = [plan, info, stelle, text, korrektur, auswahl, ecke]
     ereignisse = [foto.change(f["vorbereiten"], ein, aus)]   # hochgeladen, eingefügt oder gelöscht
     if foto_gegen is not None:
         ereignisse.append(foto_gegen.change(f["vorbereiten"], ein, aus))   # zweites Foto: genauere Vermessung
-    foto.select(f["im_foto"], ein, aus)
-    plan.select(f["im_grundriss"], ein + [info], aus)
-    in_tuer.click(f["in_tuer"], ein, aus)
-    weg.click(f["zuruecksetzen"], ein, aus)
+    zustand = [modus, typ, korrektur, stelle, auswahl, ecke]
+    foto.select(f["im_foto"], ein + zustand, aus)
+    plan.select(f["im_grundriss"], ein + zustand + [info], aus)
+    links.click(f["links"], ein + [korrektur, stelle, auswahl], aus)
+    rechts.click(f["rechts"], ein + [korrektur, stelle, auswahl], aus)
+    loeschen.click(f["entfernen"], ein + [korrektur, stelle, auswahl], aus)
+    zurueck.click(f["alles_zurueck"], ein + [stelle, modus], aus)
+    in_tuer.click(f["in_tuer"], ein + [korrektur], aus)
+    weg.click(f["zuruecksetzen"], ein + [korrektur], aus)
+    modus.change(f["modus"], [modus] + ein + [korrektur, stelle, auswahl], aus + [tuer_reihe, moebel_reihe, typ])
     return ereignisse
 
 
@@ -303,7 +445,8 @@ def raumform_gewaehlt(optionen, text, evt: gr.SelectData):
 
 
 # ====================================================================== 🪄 Zimmer verbessern
-def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, fortschritt=gr.Progress()):
+def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, korrektur=None,
+                  fortschritt=gr.Progress()):
     if not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen.")
     from fengshui.foto_korrektur import foto_korrigieren
@@ -311,6 +454,8 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, fortsc
     try:
         fortschritt(0.05, desc="Erkenne Möbel und vermesse das Zimmer (beim ersten Mal: Modelle laden) …")
         vermessung = _vermessung_erk(foto, raumtyp, breite, tiefe, "verbessern")
+        from fengshui.grundriss_korrektur import anwenden as korrektur_anwenden
+        korrektur_anwenden(vermessung[0], korrektur)      # von Hand gedrehte, verschobene, eingezeichnete Möbel
         fortschritt(0.4, desc="Suche eine bessere Anordnung …")
         r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=_ja(paar)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None,
@@ -412,7 +557,7 @@ def seite() -> gr.Blocks:
             form_galerie.select(raumform_gewaehlt, [form_optionen, form_text], [form_wahl, form_text])
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, plan, ansicht3d]
             los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tiefe, tuer_stelle,
-                                      foto_gegen, form_wahl], aus)
+                                      foto_gegen, form_wahl, tuer_teile[14]], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):
@@ -444,7 +589,7 @@ def seite() -> gr.Blocks:
             dateien2 = gr.File(label="Herunterladen", file_count="multiple")
             plan2, tuer_stelle2 = tuer_teile2[3], tuer_teile2[5]
             _tuer_verdrahten("verbessern", foto2, raum2, breite2, tiefe2, *tuer_teile2)
-            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer_stelle2],
+            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer_stelle2, tuer_teile2[14]],
                        [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2, ansicht3d2, plan2])
 
         gr.Markdown("<small>Feng Shui ist ein Gestaltungs-Regelwerk, keine wissenschaftlich belegte Wirkung. "
