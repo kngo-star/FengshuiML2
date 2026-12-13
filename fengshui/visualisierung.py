@@ -55,7 +55,26 @@ def zeichne(layout: Layout, titel: str = "", datei: Optional[str] = None, zeigen
     if eigene_figur:
         fig, ax = plt.subplots(figsize=(6.5, 6.5 * raum.tiefe / raum.breite + 0.6))
     ax.set_aspect("equal")
-    ax.add_patch(Rectangle((0, 0), raum.breite, raum.tiefe, fill=False, lw=3, ec="#222"))
+    umriss = getattr(raum, "umriss", None)
+    if umriss and len(umriss) >= 3:
+        # echte Raumform (Erker, Nische): Rechteck nur noch dünn, Flächen außerhalb des Raums schraffiert
+        from matplotlib.patches import PathPatch
+        from matplotlib.path import Path as MPath
+        rechteck = [(0, 0), (raum.breite, 0), (raum.breite, raum.tiefe), (0, raum.tiefe), (0, 0)]
+        u = [tuple(q) for q in umriss]
+        a2 = sum(u[i][0] * u[(i + 1) % len(u)][1] - u[(i + 1) % len(u)][0] * u[i][1] for i in range(len(u)))
+        if a2 > 0:                       # Loch muss gegen das Rechteck (gegen den Uhrzeigersinn) laufen
+            u = u[::-1]
+        ring = u + [u[0]]
+        pfad = MPath(rechteck + ring, [MPath.MOVETO] + [MPath.LINETO] * 4 + [MPath.MOVETO]
+                     + [MPath.LINETO] * (len(ring) - 1))
+        schraffur = PathPatch(pfad, fc="#e7e3dc", ec="none", hatch="////", lw=0, zorder=0.5)
+        ax.add_patch(schraffur)
+        schraffur.set_clip_path(Rectangle((0, 0), raum.breite, raum.tiefe, transform=ax.transData))  # nur im Rechteck
+        ax.add_patch(Rectangle((0, 0), raum.breite, raum.tiefe, fill=False, lw=0.8, ec="#999", ls="--"))
+        ax.add_patch(Polygon(umriss, closed=True, fill=False, lw=3, ec="#222", zorder=3))
+    else:
+        ax.add_patch(Rectangle((0, 0), raum.breite, raum.tiefe, fill=False, lw=3, ec="#222"))
 
     # Chi-Bahnen Tür <-> Fenster
     if chi:
@@ -129,8 +148,10 @@ def zeichne(layout: Layout, titel: str = "", datei: Optional[str] = None, zeigen
             px, py = g.personenpunkt(m)
             ax.plot(px, py, "o", ms=5, color="#2a9d8f")
 
-    ax.set_xlim(-0.3, raum.breite + 0.3)
-    ax.set_ylim(-0.3, raum.tiefe + 0.3)
+    xs = [0, raum.breite] + [x for x, _ in (getattr(raum, "umriss", None) or [])]
+    ys = [0, raum.tiefe] + [y for _, y in (getattr(raum, "umriss", None) or [])]
+    ax.set_xlim(min(xs) - 0.3, max(xs) + 0.3)
+    ax.set_ylim(min(ys) - 0.3, max(ys) + 0.3)
     ax.set_xticks([])
     ax.set_yticks([])
     for wand, (x, y) in {"unten": (raum.breite / 2, -0.2), "oben": (raum.breite / 2, raum.tiefe + 0.2),
