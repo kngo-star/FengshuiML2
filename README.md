@@ -47,6 +47,14 @@ Rechtsklick auf **`app.py` → Run 'app'**. Im Browser öffnet sich eine Seite (
   „Ich stand beim Foto in der Tür“. Die grüne Tür im Grundriss zeigt, was ankommt; ohne Tipp wird sie aus dem
   Foto geschätzt. Code: `fengshui/tuer_tippen.py` (Foto: Strahl von der Kamera durch den Pixel → erste Wand;
   Grundriss: nächste Wand). Die Vermessung fürs Antippen wird für die Analyse wiederverwendet – kein Extra-Warten.
+- **✏️ Grundriss korrigieren** (gleiche Stelle, Auswahl über dem Grundriss): Das Foto zeigt nicht alles – ein
+  Schrank, von dem nur ein Streifen am Bildrand zu sehen ist, sieht für jedes Modell wie Wand aus; bei einem Bett
+  unter der Decke ist die Drehung geraten.
+  *✋ Möbel drehen / verschieben:* Möbel im Grundriss oder Foto antippen → ↺ / ↻ um 90°, freie Stelle antippen =
+  dorthin, 🗑 entfernen (falsch erkannt). Der Pfeil zeigt die Blickrichtung (Bett: Fußende), die dunkle Kante
+  Kopfteil/Lehne. *➕ Fehlendes Möbel einzeichnen:* Art wählen, zwei gegenüberliegende Ecken antippen – nahe einer
+  Wand rückt es an die Wand, die Front zeigt in den Raum; Schränke gelten als fest. Die Korrektur fließt in Score,
+  Vorschlag und 3D-Ansicht ein. Code: `fengshui/grundriss_korrektur.py`.
 - **🧊 3D-Ansicht zum Drehen** (in beiden Bereichen): der Raum mit allen Möbeln, oben rechts zwischen
   *heute* und *Vorschlag* (bzw. *leer* und *eingerichtet*) umschalten – die Möbel gleiten an ihren neuen Platz.
   Ansichten „Wie im Foto“, „Von oben“, „Vom Eingang“; Klick auf einen Schritt der Liste zeigt das Möbel mit
