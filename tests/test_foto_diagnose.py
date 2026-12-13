@@ -362,8 +362,8 @@ def test_fenster_ueber_heizkoerper_aus_helligkeit():
 
 
 def test_segformer_fenster_glastuer_und_doppelte():
-    """SegFormer-Ergebnis → Erkennungen: Fenster neu, Glastür neben Fenster zählt dazu, massive Tür nicht,
-    und was YOLOE schon gefunden hat, kommt nicht doppelt."""
+    """SegFormer-Ergebnis → Erkennungen: Fenster neu, Glastür neben Fenster zählt zum Fenster, massive Tür wird
+    eigene Zimmertür (seit Dez. 2026, siehe test_segformer_tueren), und was YOLOE schon hat, kommt nicht doppelt."""
     import numpy as np
     from fengshui.foto import Erkennung
     from fengshui.segment import ADE_FENSTER, ADE_HEIZKOERPER, ADE_TUER, erkennungen_aus_segmentierung
@@ -376,5 +376,7 @@ def test_segformer_fenster_glastuer_und_doppelte():
     fenster = [e for e in neu if e.typ == "fenster"]
     assert len(fenster) == 1 and fenster[0].box[2] >= 195 and fenster[0].box[0] >= 95   # Glastür dabei, Zimmertür nicht
     assert [e.typ for e in neu].count("heizkoerper") == 1
-    yolo = [Erkennung("fenster", "window", 0.5, (100, 40, 200, 190))]
+    tueren = [e for e in neu if e.typ == "tuer"]
+    assert len(tueren) == 1 and tueren[0].box[2] <= 50                    # die Zimmertür links, nicht die Glastür
+    yolo = [Erkennung("fenster", "window", 0.5, (100, 40, 200, 190)), Erkennung("tuer", "door", 0.5, (10, 30, 50, 190))]
     assert [e.typ for e in erkennungen_aus_segmentierung(lab, yolo)] == ["heizkoerper"]
