@@ -375,7 +375,8 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
                      foto_von_tuer: bool = False, bekannte_breite: Optional[float] = None,
                      preis_pro_meter: float = 1.0, zeigen: bool = True, profil: Optional[dict] = None,
                      bekannte_tiefe: Optional[float] = None, tuer: str = "auto", tuer_lage: str = "nah",
-                     vermessung: Optional[tuple] = None, tuer_abstand: float = 0.0):
+                     vermessung: Optional[tuple] = None, tuer_abstand: float = 0.0,
+                     tuer_stelle: Optional[dict] = None):
     """Foto rein → analysiertes, korrigiertes Foto raus.
 
     profil: optionale Angaben (Farben, Licht, Bett …) – ergänzen, was das Foto nicht zeigt.
@@ -396,7 +397,13 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
         v, erk, _ = zimmer_aus_foto(pfad, raumtyp, kamera_in_ecke=kamera_in_ecke, foto_von_tuer=foto_von_tuer,
                                     bekannte_breite=bekannte_breite, bekannte_tiefe=bekannte_tiefe,
                                     randobjekte_fest=False)   # auch ein angeschnittenes Bett darf umziehen
-    if tuer and tuer not in ("auto", "frage"):
+    stelle = None
+    if tuer_stelle:                              # im Foto/Grundriss angetippt – hat Vorrang
+        from .tuer_tippen import stelle_uebertragen, tuer_an_stelle
+        stelle = stelle_uebertragen(v, tuer_stelle)
+        if stelle:
+            tuer_an_stelle(v, stelle)
+    if not stelle and tuer and tuer not in ("auto", "frage"):
         from .einrichten import tuer_setzen     # „in_tuer“ / „hinten“ / „links“ / … – wie beim Einrichten
         tuer_setzen(v, tuer, tuer_lage or "nah", tuer_abstand or 0.0)
     if not any(not m.ist_wandobjekt and not m.ist_deckenobjekt for m in v.layout.moebel):

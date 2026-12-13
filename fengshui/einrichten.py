@@ -724,7 +724,7 @@ def zimmer_einrichten(pfad: str, raumtyp: str = "schlafzimmer", stil: str = "nat
                       gewichte: Optional[dict] = None, kamera_in_ecke: bool = True, foto_von_tuer: bool = True,
                       bekannte_breite: Optional[float] = None, zeigen: bool = False, vermessung=None,
                       tuer: str = "auto", tuer_lage: str = "nah", tuer_abstand: float = 0.0,
-                      **optionen) -> dict:
+                      tuer_stelle: Optional[dict] = None, **optionen) -> dict:
     """Foto eines leeren Zimmers rein → eingerichtetes Foto + Grundriss + Einkaufsliste raus.
 
     foto_von_tuer=True: Wird im Foto keine Tür gefunden, nimmt das Programm an, dass du in der Tür standest.
@@ -734,18 +734,26 @@ def zimmer_einrichten(pfad: str, raumtyp: str = "schlafzimmer", stil: str = "nat
           "frage" (in der Konsole nachfragen, wenn das Foto keine Tür sicher zeigt) |
           "in_tuer" (ich stand beim Foto in der Tür).
     tuer_abstand: Meter von der Ecke bis zur Tür (siehe tuer_setzen), 0 = unbekannt → grob nach tuer_lage.
+    tuer_stelle: im Foto oder Grundriss angetippte Tür (siehe tuer_tippen) – hat Vorrang vor tuer/tuer_lage.
     """
     from .foto3d import kamera_aus_foto, zimmer_aus_foto
 
     v = vermessung
     if v is None:
         v, _, _ = zimmer_aus_foto(pfad, raumtyp, kamera_in_ecke=kamera_in_ecke, bekannte_breite=bekannte_breite)
-    if tuer == "frage":
-        tuer, tuer_lage, tuer_abstand = frage_tuer_konsole(v) if tuer_unsicher(v) else ("auto", tuer_lage, 0.0)
-    if tuer and tuer != "auto":
-        tuer_setzen(v, tuer, tuer_lage, tuer_abstand)
-    elif foto_von_tuer:
-        tuer_hinter_kamera(v)
+    stelle = None
+    if tuer_stelle:
+        from .tuer_tippen import stelle_uebertragen, tuer_an_stelle
+        stelle = stelle_uebertragen(v, tuer_stelle)
+    if stelle:
+        tuer_an_stelle(v, stelle)
+    else:
+        if tuer == "frage":
+            tuer, tuer_lage, tuer_abstand = frage_tuer_konsole(v) if tuer_unsicher(v) else ("auto", tuer_lage, 0.0)
+        if tuer and tuer != "auto":
+            tuer_setzen(v, tuer, tuer_lage, tuer_abstand)
+        elif foto_von_tuer:
+            tuer_hinter_kamera(v)
     _, rgb = kamera_aus_foto(pfad)
     stamm = os.path.splitext(os.path.basename(pfad))[0]
     return richte_foto_ein(rgb, v, raumtyp, stil, budget, bewohner, gewichte, ausgabe_ordner, stamm,
@@ -898,6 +906,8 @@ def tuer_unsicher(v) -> bool:
     """Soll nach der Zimmertür gefragt werden? Ja, wenn das Foto keine Tür sicher zeigt – dann ist die
     Tür-Position nur geraten, und ein Bett vor der Tür ist der häufigste grobe Fehler."""
     raum = v.layout.raum
+    if getattr(v, "tuer_angetippt", False):
+        return False                         # die Person hat die Tür selbst angetippt
     if not any(o.typ == "tuer" for o in raum.oeffnungen):
         return True
     tueren = [e for e in getattr(v, "erkennungen", []) if e.typ == "tuer" and not getattr(e, "klappe", False)

@@ -41,6 +41,12 @@ Rechtsklick auf **`app.py` → Run 'app'**. Im Browser öffnet sich eine Seite (
 - **🛋 Leeres Zimmer einrichten:** Foto hochladen, Raumtyp, Stil und Budget wählen, klicken → Vorher/Nachher,
   Grundriss und Einkaufsliste mit Shop-Links. Ohne Foto: „Demo-Zimmer ausprobieren“.
 - **🪄 Zimmer verbessern:** Foto eines eingerichteten Zimmers → Score, korrigiertes Foto, ausführliche Analyse.
+- **🚪 Tür antippen** (in beiden Bereichen): Nach dem Hochladen erscheint unter dem Foto ein Grundriss. Tippe
+  **im Foto auf die Tür** oder **im Grundriss auf die Wand** – auch die Wand hinter dir, die das Foto nicht zeigt
+  (die meisten Fotos werden von der Tür aus gemacht, dann sieht kein Modell die Tür). Oder ein Klick auf
+  „Ich stand beim Foto in der Tür“. Die grüne Tür im Grundriss zeigt, was ankommt; ohne Tipp wird sie aus dem
+  Foto geschätzt. Code: `fengshui/tuer_tippen.py` (Foto: Strahl von der Kamera durch den Pixel → erste Wand;
+  Grundriss: nächste Wand). Die Vermessung fürs Antippen wird für die Analyse wiederverwendet – kein Extra-Warten.
 - **🧊 3D-Ansicht zum Drehen** (in beiden Bereichen): der Raum mit allen Möbeln, oben rechts zwischen
   *heute* und *Vorschlag* (bzw. *leer* und *eingerichtet*) umschalten – die Möbel gleiten an ihren neuen Platz.
   Ansichten „Wie im Foto“, „Von oben“, „Vom Eingang“; Klick auf einen Schritt der Liste zeigt das Möbel mit
