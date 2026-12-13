@@ -1,11 +1,17 @@
 """
-Fenster, Glastüren und Heizkörper per semantischer Segmentierung (SegFormer, ADE20K).
+Fenster, Glastüren, Zimmertüren und Heizkörper per semantischer Segmentierung (SegFormer, ADE20K).
 
 Warum zusätzlich zu YOLOE: YOLOE sucht Objekte mit klarer Form. Ein helles, überbelichtetes Fenster ist für das
 Modell nur eine weiße Fläche. Getestet mit yoloe-11s/m/l und v8-l (Dez. 2026): Wohnzimmer mit Erker ≤ 0.13,
 Altbau-Schlafzimmer ≤ 0.22 – beides unter der Schwelle. SegFormer ordnet jeden Pixel einer Klasse zu
 (ADE20K: windowpane, door, radiator …) und fand an denselben Fotos die Fenster vollständig. Umgekehrt findet
 YOLOE Dachfenster ("skylight"), die SegFormer verpasst. Darum laufen beide; was eines findet, zählt.
+
+Zimmertüren (massiv): Auch die übersieht YOLOE oft – z. B. eine weiße Tür in einer weißen Wand (Stockfoto
+„white“: SegFormer markiert sie, YOLOE nicht). SegFormer-Türen, die NICHT an Fensterglas grenzen, werden darum
+ebenfalls übernommen, wenn sie im Bild wie eine Tür aussehen (groß genug, hochkant, keine Schrankfront ringsum,
+nicht schon von YOLOE gefunden). Die Vermessung prüft danach in Metern: steht auf dem Boden, 1,75–2,7 m hoch,
+0,45–1,9 m breit. Niedrige Türen (< 1,5 m) werden wie bisher zur Kniestock-Klappe.
 """
 from __future__ import annotations
 
@@ -17,6 +23,13 @@ from .foto import Erkennung
 
 SEGMODELL = "nvidia/segformer-b2-finetuned-ade-512-512"
 ADE_FENSTER, ADE_TUER, ADE_HEIZKOERPER = 8, 14, 146      # Klassen-Nummern in ADE20K (id2label des Modells)
+ADE_SCHRANK = (10, 35, 44)                                # cabinet, wardrobe/closet, chest of drawers
+TUER_MIN_HOEHE_BILD = 0.22    # massive Tür: mindestens so viel der Bildhöhe (kleiner = Rauschen, Bild an der Wand)
+TUER_MIN_HOCHKANT = 1.15      # Höhe : Breite im Bild (auch schräg gesehene Türen sind höher als breit)
+TUER_SCHRANK_RING = 0.35      # so viel Schrank rings um die „Tür“ → Schranktür, keine Zimmertür
+TUER_CONF = 0.5               # Sicherheit einer SegFormer-Tür (≥ einrichten.TUER_SICHER → keine Rückfrage)
+SCHRANK_TYPEN = {"schrank", "kleiderschrank", "regal_geschlossen", "kommode", "schuhschrank"}
+TUEREN_UEBERNEHMEN = True     # False = alter Stand (nur Glastüren) – z. B. für den Vergleich in tueren_pruefen.py
 MIN_ANTEIL = {"fenster": 0.003, "heizkoerper": 0.002}    # kleinste Fläche (Anteil am Bild), sonst Rauschen
 SCHON_DA = 0.3                                            # so viel Überdeckung mit einer YOLOE-Erkennung = doppelt
 
@@ -62,22 +75,63 @@ def _als_erkennung(typ: str, label: str, conf: float, m: np.ndarray) -> Erkennun
                      poly if len(poly) >= 3 else None)
 
 
-def erkennungen_aus_segmentierung(lab: np.ndarray, vorhandene: list[Erkennung]) -> list[Erkennung]:
-    """Neue Erkennungen (Fenster, Glastüren als Fenster, Heizkörper), die YOLOE nicht schon gefunden hat.
-    Glastüren: ADE20K markiert Balkon- und Erkertüren oft als "door". Eine Tür-Fläche, die an Fensterfläche
-    grenzt, ist eine Glastür und zählt zum Fenster (foto3d macht daraus eine Balkontür, wenn sie bis zum Boden
-    reicht). Massive Türen (Zimmer-, Schrank-, Kniestocktür) grenzen nicht an Fensterglas und bleiben außen vor."""
+def tuer_kandidaten(lab: np.ndarray, vorhandene: list[Erkennung]
+                    ) -> tuple[np.ndarray, list[tuple], list[np.ndarray]]:
+    """SegFormer-Türflächen einordnen. Rückgabe: (Fenstermaske inkl. Glastüren,
+    [(maske, grund)] für massive Türen – grund None = wird übernommen, sonst warum nicht,
+    [Masken der Glastüren]) ."""
     import cv2
     from .foto3d import maske_aus_erkennung
     H, W = lab.shape
     fenster = lab == ADE_FENSTER
+    nah = None
     if fenster.any():
         r = max(3, int(0.02 * W))
         nah = cv2.dilate(fenster.astype(np.uint8), np.ones((r, r), np.uint8)).astype(bool)
-        for t in _bereiche(lab == ADE_TUER, int(0.002 * H * W)):
-            if (t & nah).any():
-                fenster |= t
+    glastueren, massiv = [], []
+    for t in _bereiche(lab == ADE_TUER, int(0.002 * H * W)):
+        (glastueren if nah is not None and (t & nah).any() else massiv).append(t)
+    for t in glastueren:
+        fenster |= t
+    yolo_tueren = [maske_aus_erkennung(e, W, H) for e in vorhandene if e.typ == "tuer"]
+    schraenke = [maske_aus_erkennung(e, W, H) for e in vorhandene if e.typ in SCHRANK_TYPEN]
+    schrank_lab = np.isin(lab, ADE_SCHRANK)
+    ring_r = max(5, int(0.03 * W))
+    kandidaten = []
+    for m in massiv:
+        ys, xs = np.nonzero(m)
+        h_px, w_px = ys.max() - ys.min() + 1, xs.max() - xs.min() + 1
+        flaeche = m.sum()
+        ring = cv2.dilate(m.astype(np.uint8), np.ones((ring_r, ring_r), np.uint8)).astype(bool) & ~m
+        if h_px < TUER_MIN_HOEHE_BILD * H:
+            grund = f"zu klein im Bild ({h_px / H:.0%} der Bildhöhe)"
+        elif h_px < TUER_MIN_HOCHKANT * w_px:
+            grund = f"nicht hochkant (Höhe : Breite = {h_px / w_px:.2f})"
+        elif any((m & a).sum() > SCHON_DA * min(flaeche, a.sum()) for a in yolo_tueren):
+            grund = "YOLOE hat diese Tür schon"
+        elif ring.any() and schrank_lab[ring].mean() > TUER_SCHRANK_RING:
+            grund = f"Schrankfront ringsum ({schrank_lab[ring].mean():.0%} Schrank)"
+        elif any((m & a).sum() > SCHON_DA * flaeche for a in schraenke):
+            grund = "liegt auf einem erkannten Schrank"
+        else:
+            grund = None
+        kandidaten.append((m, grund))
+    return fenster, kandidaten, glastueren
+
+
+def erkennungen_aus_segmentierung(lab: np.ndarray, vorhandene: list[Erkennung],
+                                  tueren: bool = True) -> list[Erkennung]:
+    """Neue Erkennungen (Fenster, Glastüren als Fenster, Zimmertüren, Heizkörper), die YOLOE nicht schon hat.
+    Glastüren: ADE20K markiert Balkon- und Erkertüren oft als "door". Eine Tür-Fläche, die an Fensterfläche
+    grenzt, ist eine Glastür und zählt zum Fenster (foto3d macht daraus eine Balkontür, wenn sie bis zum Boden
+    reicht). Massive Türen grenzen nicht an Fensterglas: sie werden als Zimmertür übernommen, wenn sie die
+    Prüfungen in tuer_kandidaten bestehen (tueren=False: wie früher, nur Glastüren)."""
+    from .foto3d import maske_aus_erkennung
+    H, W = lab.shape
+    fenster, kandidaten, _ = tuer_kandidaten(lab, vorhandene)
     neu: list[Erkennung] = []
+    if tueren:
+        neu += [_als_erkennung("tuer", "segformer door", TUER_CONF, m) for m, grund in kandidaten if grund is None]
     for typ, maske, label, conf in (("fenster", fenster, "segformer windowpane", 0.9),
                                     ("heizkoerper", lab == ADE_HEIZKOERPER, "segformer radiator", 0.8)):
         alt = [maske_aus_erkennung(e, W, H) for e in vorhandene if e.typ == typ]

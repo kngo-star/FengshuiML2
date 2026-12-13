@@ -900,7 +900,8 @@ def tuer_unsicher(v) -> bool:
     raum = v.layout.raum
     if not any(o.typ == "tuer" for o in raum.oeffnungen):
         return True
-    tueren = [e for e in getattr(v, "erkennungen", []) if e.typ == "tuer" and not getattr(e, "klappe", False)]
+    tueren = [e for e in getattr(v, "erkennungen", []) if e.typ == "tuer" and not getattr(e, "klappe", False)
+              and not getattr(e, "verworfen", None)]
     if not tueren:
         return True
     e = max(tueren, key=lambda t: t.conf)
