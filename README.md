@@ -244,6 +244,27 @@ Brusthöhe, Handy gerade, Raum hell, Boden + mindestens zwei Wände sichtbar.
 bei ±5–10 cm; mit echten Fotos ist ±10–20 cm realistisch. Wände hinter der Kamera werden geschätzt,
 verdeckte Möbelrückseiten mit Standardmaßen ergänzt – Ergebnis kurz prüfen und bei Bedarf korrigieren.
 
+### 🚪 Türen: YOLOE + SegFormer (Dez. 2026)
+
+YOLOE übersieht helle Türen in hellen Wänden (Stockfoto „white“: Tür an der linken Wand). SegFormer (ADE20K,
+`fengshui/segment.py`) markiert sie meist. Jede SegFormer-Türfläche wird eingeordnet:
+
+| Fall | Erkennung | Ergebnis |
+|---|---|---|
+| grenzt an Fensterglas | Balkon-/Erkertür | zählt zum Fenster (wie bisher) |
+| kleiner als 22 % der Bildhöhe oder nicht hochkant | Bild, Rauschen | verworfen |
+| ringsum Schrank (ADE20K) oder auf einem YOLOE-Schrank | Schranktür | verworfen |
+| YOLOE hat sie schon | – | nicht doppelt |
+| sonst | **Zimmertür** | übernommen, dann in Metern geprüft ↓ |
+
+In Metern (`vermesse`): steht auf dem Boden (Unterkante ≤ 0,3 m), Oberkante 1,75–2,7 m, Breite 0,45–1,9 m.
+Unter 1,5 m hoch → wie bisher Kniestock-Klappe. Was der Bildrand abschneidet, wird nicht geprüft.
+SegFormer-Türen bestimmen nur die **Lage**, nicht den Maßstab (den kalibrieren weiter nur YOLOE-Türen).
+
+**An allen Fotos prüfen:** `python tueren_pruefen.py fotos/` → je Foto ein Prüfbild (blau = YOLOE,
+grün = SegFormer im Grundriss, orange/rot = verworfen mit Grund, türkis = Glastür, lila = Klappe), dazu
+`uebersicht.jpg` und `tueren_pruefung.csv` (vorher nur YOLOE ↔ jetzt) in `ausgabe/tuer_pruefung/`.
+
 ## 🪄 Dasselbe Foto mit korrigierten Möbeln (`foto_korrigieren.py`, Colab-Schritt 3B)
 
 1. Foto vermessen (siehe oben) → Raum, Möbel, Masken, Kamera
