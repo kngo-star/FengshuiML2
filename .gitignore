@@ -38,3 +38,9 @@ fotos_raus/
 ausgabe/app/
 ausgabe/szenarien/
 ausgabe/engine/
+
+# Modellvergleich (vergleich/): Fotos, Punktwolken, Ergebnisse – privat
+ausgabe/vergleich/
+ausgabe/vergleich_eingabe.zip
+*.ply
+*.npy
