@@ -19,7 +19,14 @@ import os
 import time
 import traceback
 
-import gradio as gr
+import matplotlib
+
+# Die Web-App speichert Bilder nur (Grundriss, Übersicht), sie öffnet keine Fenster. Gradio rechnet in Nebenthreads;
+# das macOS-Fenster-Backend von matplotlib darf aber nur im Hauptthread zeichnen („Cannot create a GUI
+# FigureManager outside the main thread“). Aus PyCharm fiel das nicht auf, weil PyCharm ein eigenes Backend setzt.
+matplotlib.use("Agg")
+
+import gradio as gr  # noqa: E402
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HIER)                                   # damit produkte.json, affiliate.json usw. gefunden werden
