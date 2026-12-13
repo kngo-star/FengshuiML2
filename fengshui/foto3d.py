@@ -87,6 +87,7 @@ FLAECHE_UEBLICH_MAX = {"schlafzimmer": 22.0, "gaestezimmer": 18.0, "kinderzimmer
 # Altbau-Schlafzimmer 84 % heller als die Wand daneben, Dachzimmer (Heizkörper an der Kniestockwand) 8 %.
 FENSTER_HELL_ANTEIL = 0.4
 FENSTER_ECKE_ANTEIL = 0.2          # so viel eines Fensters muss auf einer zweiten Wand liegen (Erker, Eckfenster)
+UNPLAUSIBEL_FLACH = 0.4           # Foto-Möbel, die nicht einmal 40 % ihrer üblichen Höhe erreichen, sind keine
 HEIZKOERPER_FREI = 0.3              # m vor dem Heizkörper frei lassen (warme Luft muss in den Raum)
 
 
@@ -935,6 +936,13 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         # ---- Bodenmöbel
         dx, dy = float(x_hi - x_lo), float(y_hi - y_lo)
         hoehe_m = float(np.clip(np.percentile(pts_h, 97), 0.2, 2.6))
+        if h0 >= 0.6 and hoehe_m < UNPLAUSIBEL_FLACH * h0:
+            # Ein „Schreibtisch“, der 20 cm hoch ist, ist keiner (Fußleiste, Spiegelung am Boden, Heizkörper …).
+            # Bliebe er als festes Möbel stehen, wären seine Regeln (Stuhlplatz, Zugang) nie erfüllbar.
+            hinweise.append(f"Im Foto als {e.typ} erkannt, aber nur {hoehe_m * 100:.0f} cm hoch gemessen – "
+                            "das ist wohl keins, darum ignoriert.")
+            zaehler[e.typ] -= 1
+            continue
         wand, abstand = naechste_wand(cx, cy)
         an_wand = abstand < max(dx, dy) / 2 + 0.45
         if an_wand:

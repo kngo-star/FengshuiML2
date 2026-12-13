@@ -444,6 +444,15 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
             hinweise.append(f"Schmaleres Bett gewählt ({bett_w.pid.split('-')[1]} statt {alt.split('-')[1]} cm "
                             f"Liegefläche) – sonst passt es nicht neben Tür und Fenster.")
             continue
+        # Liegen alle harten Verstöße an Möbeln, die ohnehin stehen bleiben (aus dem Foto), hilft Weglassen nicht:
+        # Der Raum würde nur leerer, nicht machbarer (Foto: „Schreibtisch“ an der Wand → 11 Stücke gestrichen).
+        harte = [b for rg in erg.regeln if rg.kategorie == "hart" for b in erg.befunde[rg.id]]
+        fest = {m.name for m in bestand}
+        if harte and all(b.moebel in fest for b in harte):
+            hinweise.append("Ein vorhandenes Stück verletzt eine praktische Regel (" +
+                            "; ".join(sorted({b.text for b in harte})) + "). Es bleibt stehen, wie im Foto – "
+                            "dafür wird nichts anderes weggelassen.")
+            break
         kandidaten = [w for w in wuensche if produkte[w.pid].typ != "zubehoer" and w.prio > 1]
         if not kandidaten:
             hinweise.append("Der Raum ist sehr klein: Nicht alle praktischen Regeln (z. B. 60 cm Laufweg) "
