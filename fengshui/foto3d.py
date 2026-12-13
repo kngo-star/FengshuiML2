@@ -95,6 +95,7 @@ class Kamera:
     cy: float
     breite: int
     hoehe: int
+    bildwinkel_bekannt: bool = False     # aus Kameradaten (EXIF) oder vorgegeben – sonst nur 70°-Annahme
 
 
 def kamera_aus_foto(pfad: str, fov_grad: Optional[float] = None) -> tuple["Kamera", np.ndarray]:
@@ -122,7 +123,7 @@ def kamera_aus_foto(pfad: str, fov_grad: Optional[float] = None) -> tuple["Kamer
         f = float(f35) / 36.0 * lang
     else:
         f = (lang / 2) / math.tan(math.radians(70) / 2)    # typische Handy-Hauptkamera
-    return Kamera(f, f, W / 2, H / 2, W, H), np.asarray(img)
+    return Kamera(f, f, W / 2, H / 2, W, H, bildwinkel_bekannt=bool(fov_grad is not None or f35)), np.asarray(img)
 
 
 # ====================================================================== Tiefe
@@ -346,6 +347,7 @@ class Vermessung:
     heizkoerper: list = field(default_factory=list)  # Rechtecke (x1, y1, x2, y2) inkl. Freiraum davor
     stimmen: list = field(default_factory=list)      # Maßstab-Stimmen: (Quelle, Faktor, Gewicht)
     heizkoerper_info: list = field(default_factory=list)  # (Wand, von, bis, Oberkante, Bild-Box) je Heizkörper
+    wandfuss: Optional[np.ndarray] = None       # Wandfuß-Punkte aus der Boden/Wand-Kante (raumform.py)
 
     def sichtbar(self, rechteck: tuple[float, float, float, float], zelle: float = 0.1) -> float:
         """Anteil (0..1) einer Grundfläche, den das Foto tatsächlich gezeigt hat.
@@ -391,7 +393,7 @@ class Vermessung:
         hs = np.array(hoehen if hoehen else [0.3, max(0.35, min(hoehe, 1.8) - 0.1)])   # hoehen: z. B. Wandbild
         X, Y, Hh = np.meshgrid(xs, ys, hs, indexing="ij")
         g = self.geometrie
-        r = np.stack([X.ravel() + g["links"], Y.ravel() + g["unten"]], -1) @ g["rot"].T
+        r = np.stack([X.ravel() + g["links"], Y.ravel() + g["unten"]], -1) @ np.linalg.inv(g["rot"])
         P = (r[:, :1] * g["e1"] + r[:, 1:] * g["e2"] + (Hh.ravel()[:, None] - g["d"]) * g["n"])
         z = P[:, 2]
         k = self.kamera
@@ -439,6 +441,9 @@ class Vermessung:
                     g = cv2.dilate(g.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
                 except ImportError:
                     pass
+        if getattr(raum, "umriss", None):                # Nische, Vorsprung, schräge Ecke: gehört nicht zum Raum
+            from .raumform import ausserhalb_raster
+            g |= ausserhalb_raster(raum, nx, ny, zelle)
         for x1, y1, x2, y2 in getattr(self, "heizkoerper", []) or []:   # Heizkörper + Freiraum davor
             g[max(0, int(x1 / zelle)):max(int(x1 / zelle) + 1, int(np.ceil(x2 / zelle))),
               max(0, int(y1 / zelle)):max(int(y1 / zelle) + 1, int(np.ceil(y2 / zelle)))] = True
@@ -1172,6 +1177,17 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
         raumtyp = raumtyp_erkennen(erk)
     tiefe = schaetze_tiefe(rgb)
     winkel_hinweis = None
+    if not kam.bildwinkel_bekannt and not (bekannte_breite and bekannte_tiefe):
+        # Foto ohne Kameradaten (z. B. über die App oder einen Messenger): Bildwinkel so wählen, dass die Wände
+        # rechtwinklig zueinander stehen. Ein falscher Winkel verzerrt Raumform UND Raumgröße stark.
+        from .raumform import bildwinkel_aus_rechtem_winkel
+        gefunden = bildwinkel_aus_rechtem_winkel(rgb.shape[:2], tiefe, kam, erk, raumtyp=raumtyp,
+                                                 kamera_in_ecke=kamera_in_ecke, foto_von_tuer=foto_von_tuer,
+                                                 randobjekte_fest=randobjekte_fest)
+        if gefunden is not None:
+            winkel, kam = gefunden
+            winkel_hinweis = (f"Bildwinkel aus den rechtwinkligen Wänden bestimmt: {winkel:.0f}° "
+                              "(Foto ohne Kameradaten, vorher angenommen: 70°).")
     if bekannte_breite and bekannte_tiefe and fov_grad is None:
         # beide Maße bekannt: Bildwinkel so wählen, dass das Verhältnis Breite : Tiefe stimmt
         winkel, kam, v = bildwinkel_aus_massen(rgb.shape[:2], tiefe, kam, erk, bekannte_breite, bekannte_tiefe,
@@ -1198,6 +1214,9 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
     if winkel_hinweis:
         v.hinweise.insert(0, winkel_hinweis)
     fenster_ueber_heizkoerper(v, rgb)
+    if lab is not None:                                  # Raumform: Erker, Nischen, schräge Wände
+        from .raumform import umriss_eintragen
+        umriss_eintragen(v, lab)
     return v, erk, tiefe
 
 

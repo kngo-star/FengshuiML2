@@ -83,7 +83,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
 def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", tuer_lage="nah", tiefe=0,
-                  tuer_abstand=0, demo=False,
+                  tuer_abstand=0, foto_gegen=None, demo=False,
                   fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
@@ -101,7 +101,9 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
                                 ausgabe=False)
         else:
             fortschritt(0.05, desc="Vermesse das Zimmer (beim ersten Mal werden die KI-Modelle geladen) …")
-            v = _vermessung(foto, raumtyp, breite, tiefe)
+            if foto_gegen:
+                fortschritt(0.05, desc="Vermesse das Zimmer aus zwei Fotos (dauert etwa doppelt so lange) …")
+            v = _vermessung(foto, raumtyp, breite, tiefe, foto_gegen)
             tuer = tuer or "frage"
             unsicher = False
             if tuer == "frage":
@@ -145,17 +147,25 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
 _VERMESSUNGEN: dict = {}     # Foto → Vermessung: Nach der Tür-Frage nicht alles neu rechnen (spart ~1 Minute)
 
 
-def _vermessung(foto: str, raumtyp: str, breite, tiefe=None):
-    """Vermessung aus dem Zwischenspeicher – jede Einrichtung bekommt eine eigene Kopie (Tür setzen ändert sie)."""
+def _vermessung(foto: str, raumtyp: str, breite, tiefe=None, foto_gegen=None):
+    """Vermessung aus dem Zwischenspeicher – jede Einrichtung bekommt eine eigene Kopie (Tür setzen ändert sie).
+    foto_gegen: optionales zweites Foto aus der gegenüberliegenden Ecke (zwei_fotos.py)."""
     import copy
     from fengshui.foto3d import zimmer_aus_foto
-    schluessel = (foto, os.path.getmtime(foto), raumtyp, breite or None, tiefe or None)
+    schluessel = (foto, os.path.getmtime(foto), raumtyp, breite or None, tiefe or None,
+                  foto_gegen, os.path.getmtime(foto_gegen) if foto_gegen else None)
     if schluessel not in _VERMESSUNGEN:
         if len(_VERMESSUNGEN) >= 3:
             _VERMESSUNGEN.pop(next(iter(_VERMESSUNGEN)))
-        _VERMESSUNGEN[schluessel], _, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True,
-                                                         bekannte_breite=breite or None,
-                                                         bekannte_tiefe=tiefe or None)
+        if foto_gegen:
+            from fengshui.zwei_fotos import zimmer_aus_zwei_fotos
+            _VERMESSUNGEN[schluessel], _, _ = zimmer_aus_zwei_fotos(foto, foto_gegen, raumtyp, kamera_in_ecke=True,
+                                                                   bekannte_breite=breite or None,
+                                                                   bekannte_tiefe=tiefe or None)
+        else:
+            _VERMESSUNGEN[schluessel], _, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True,
+                                                             bekannte_breite=breite or None,
+                                                             bekannte_tiefe=tiefe or None)
     return copy.deepcopy(_VERMESSUNGEN[schluessel])
 
 
@@ -234,6 +244,12 @@ def seite() -> gr.Blocks:
                                        "Fotos – damit das Bett nicht vor der Tür steht)", elem_id="tuer")
                     tuer_lage = gr.Radio(TUER_LAGE_AUSWAHL, value="nah", label="Wo an dieser Wand?")
                     tuer_abstand = gr.Number(label=TUER_ABSTAND_TEXT, value=0, minimum=0, maximum=12, step=0.05)
+                    with gr.Accordion("📷 Zweites Foto (optional) – genauer, und die Tür wird gesehen", open=False):
+                        foto_gegen = gr.Image(type="filepath", label="Foto aus der gegenüberliegenden Ecke", height=200,
+                                              sources=["upload", "clipboard"])
+                        gr.Markdown("<small>Stell dich in die Ecke gegenüber vom ersten Foto und fotografiere zurück. "
+                                    "So sieht die App auch die Wand hinter dir (meist mit der Tür), und die Raummaße "
+                                    "werden aus zwei Blickwinkeln gemittelt.</small>")
                     with gr.Accordion("Mehr Einstellungen", open=False):
                         breite = gr.Number(label="Raumbreite in m (von links nach rechts im Foto), 0 = unbekannt",
                                            value=0, minimum=0, maximum=12)
@@ -258,7 +274,7 @@ def seite() -> gr.Blocks:
                               file_count="multiple")
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, tuer, ansicht3d]
             los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer, tuer_lage, tiefe,
-                                      tuer_abstand], aus)
+                                      tuer_abstand, foto_gegen], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):
