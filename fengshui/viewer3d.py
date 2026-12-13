@@ -33,7 +33,8 @@ def raum_daten(layout: Layout) -> dict:
                          "bruestung": _runde(o.bruestung), "hoehe": _runde(o.hoehe),
                          "haupttuer": bool(getattr(o, "haupttuer", False))} for o in r.oeffnungen],
          "balken": [[_runde(b.x1), _runde(b.y1), _runde(b.x2), _runde(b.y2)] for b in (r.balken or [])],
-         "schraege": None}
+         "schraege": None,
+         "umriss": [[_runde(x), _runde(y)] for x, y in (getattr(r, "umriss", None) or [])]}
     if r.schraege is not None:
         s = r.schraege
         d["schraege"] = {"wand": s.wand, "hoehe_niedrig": _runde(s.hoehe_niedrig), "laenge": _runde(s.laenge)}
@@ -311,10 +312,44 @@ function bodenTextur() {
   return t;
 }
 
-const WAENDE = {   // Anfang, Richtung, Länge, Außen-Normale
+const RECHTECK = {   // Anfang, Richtung, Länge, Außen-Normale
   unten: { s: [0, 0], d: [1, 0], L: B, n: [0, -1] }, oben: { s: [0, T], d: [1, 0], L: B, n: [0, 1] },
   links: { s: [0, 0], d: [0, 1], L: T, n: [-1, 0] }, rechts: { s: [B, 0], d: [0, 1], L: T, n: [1, 0] },
 };
+// Echte Raumform (Erker, Nische): Wände entlang des Umrisses. Fenster/Türen sind im Grundriss einer der vier
+// Rechteckwände zugeordnet; hier landen sie auf den Umriss-Kanten, die zu dieser Wand gehören (z. B. die
+// schrägen Erkerwände), anteilig nach ihrer Lage entlang der Wand.
+const UMRISS = (R.umriss && R.umriss.length >= 3) ? (() => {
+  let u = R.umriss.map(p => [p[0], p[1]]);
+  let a = 0;
+  for (let i = 0; i < u.length; i++) { const p = u[i], q = u[(i + 1) % u.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  if (a < 0) u.reverse();                            // gegen den Uhrzeigersinn → Außen-Normale rechts der Kante
+  return u;
+})() : null;
+function naechsteRechteckwand(x, y) {
+  const d = { links: x, rechts: B - x, unten: y, oben: T - y };
+  return Object.keys(d).reduce((a, b) => (d[a] <= d[b] ? a : b));
+}
+const WAENDE = UMRISS ? Object.fromEntries(UMRISS.map((p, i) => {
+  const q = UMRISS[(i + 1) % UMRISS.length];
+  const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1e-6;
+  return ['k' + i, { s: p, d: [dx / L, dy / L], L, n: [dy / L, -dx / L],
+                    rechteck: naechsteRechteckwand((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) }];
+}).filter(([, w]) => w.L > 0.02)) : RECHTECK;
+const OEFF = UMRISS ? R.oeffnungen.flatMap(o => {
+  const achse = (o.wand === 'unten' || o.wand === 'oben') ? 0 : 1;
+  const aus = [];
+  for (const [name, w] of Object.entries(WAENDE)) {
+    if (w.rechteck !== o.wand) continue;
+    const ua = w.s[achse], ub = w.s[achse] + w.d[achse] * w.L;
+    if (Math.abs(ub - ua) < 0.05) continue;           // Kante quer zur Wand: kein Platz für die Öffnung
+    const lo = Math.max(o.von, Math.min(ua, ub)), hi = Math.min(o.von + o.breite, Math.max(ua, ub));
+    if (hi - lo < 0.05) continue;
+    const t0 = (lo - ua) / (ub - ua), t1 = (hi - ua) / (ub - ua);
+    aus.push(Object.assign({}, o, { wand: name, von: Math.min(t0, t1) * w.L, breite: Math.abs(t1 - t0) * w.L }));
+  }
+  return aus;
+}) : R.oeffnungen;
 const wandGruppen = {};
 const ausblick = [];
 const deckenGruppe = new THREE.Group();
@@ -324,17 +359,25 @@ function wandPunkt(w, u, h, aus = 0) {
 }
 
 function baueRaum() {
-  const boden = new THREE.Mesh(new THREE.PlaneGeometry(B, T),
-    new THREE.MeshStandardMaterial({ map: bodenTextur(), roughness: 0.7 }));
-  boden.material.map.repeat.set(B, T);
-  boden.rotation.x = -Math.PI / 2;
-  boden.position.copy(P(B / 2, T / 2, 0));
+  let boden;
+  if (UMRISS) {                                          // Boden in der echten Raumform (UV = Meter)
+    const form = new THREE.Shape(UMRISS.map(p => new THREE.Vector2(p[0], p[1])));
+    boden = new THREE.Mesh(new THREE.ShapeGeometry(form), new THREE.MeshStandardMaterial({ map: bodenTextur(), roughness: 0.7 }));
+    boden.material.map.repeat.set(1, 1);
+    boden.rotation.x = -Math.PI / 2;
+  } else {
+    boden = new THREE.Mesh(new THREE.PlaneGeometry(B, T),
+      new THREE.MeshStandardMaterial({ map: bodenTextur(), roughness: 0.7 }));
+    boden.material.map.repeat.set(B, T);
+    boden.rotation.x = -Math.PI / 2;
+    boden.position.copy(P(B / 2, T / 2, 0));
+  }
   boden.receiveShadow = true;
   szene.add(boden);
 
   for (const [name, w] of Object.entries(WAENDE)) {
     const g = new THREE.Group();
-    const auf = R.oeffnungen.filter(o => o.wand === name).sort((a, b) => a.von - b.von);
+    const auf = OEFF.filter(o => o.wand === name).sort((a, b) => a.von - b.von);
     const schnitte = new Set([0, w.L]);
     for (const o of auf) { schnitte.add(Math.max(0, o.von)); schnitte.add(Math.min(w.L, o.von + o.breite)); }
     for (let k = 1; k < 24; k++) schnitte.add(w.L * k / 24);          // für Dachschrägen
@@ -368,7 +411,7 @@ function baueRaum() {
     // Sockelleiste
     const leiste = new THREE.Mesh(new THREE.BoxGeometry(w.L, 0.06, 0.012), M('#e2d9cb'));
     leiste.position.copy(wandPunkt(w, w.L / 2, 0.03, -0.006));
-    leiste.rotation.y = w.d[0] ? 0 : Math.PI / 2;
+    leiste.rotation.y = Math.atan2(w.d[1], w.d[0]);
     g.add(leiste);
     for (const o of auf) g.add(baueOeffnung(o, w));
     g.userData = { n: w.n, mitte: [w.s[0] + w.d[0] * w.L / 2, w.s[1] + w.d[1] * w.L / 2] };
@@ -376,7 +419,17 @@ function baueRaum() {
     szene.add(g);
   }
 
-  // Decke als Gitter (folgt einer Dachschräge)
+  // Decke als Gitter (folgt einer Dachschräge); bei echter Raumform flach in dieser Form
+  if (UMRISS) {
+    const form = new THREE.Shape(UMRISS.map(p => new THREE.Vector2(p[0], p[1])));
+    const dm = new THREE.Mesh(new THREE.ShapeGeometry(form), new THREE.MeshStandardMaterial({ color: FARBE.decke,
+      side: THREE.DoubleSide, roughness: 1 }));
+    dm.rotation.x = -Math.PI / 2;
+    dm.position.y = H;
+    deckenGruppe.add(dm);
+    szene.add(deckenGruppe);
+    return;
+  }
   const n = 24;
   const dg = new THREE.PlaneGeometry(B, T, n, n);
   const p = dg.attributes.position;
@@ -401,7 +454,7 @@ function baueRaum() {
 function baueOeffnung(o, w) {
   const g = new THREE.Group();
   const um = o.von + o.breite / 2;
-  const winkel = w.d[0] ? 0 : Math.PI / 2;
+  const winkel = Math.atan2(w.d[1], w.d[0]);
   const teil = (bw, bh, bd, u, h, aus, m) => {
     const t = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m);
     t.position.copy(wandPunkt(w, u, h, aus));
@@ -827,7 +880,7 @@ ANSICHTEN.push(['Schräg', P(B * 0.82, -T * 0.55, gross * 1.25 + 1.1), mitte, 45
 ANSICHTEN.push(['Von oben', P(B / 2, T / 2 - 0.001 - gross * 0.06, gross * 1.9 + 1.2), P(B / 2, T / 2, 0), 45]);
 const tuer = R.oeffnungen.find(o => o.typ === 'tuer' && o.haupttuer) || R.oeffnungen.find(o => o.typ === 'tuer');
 if (tuer) {
-  const w = WAENDE[tuer.wand];
+  const w = RECHTECK[tuer.wand];
   const u = tuer.von + tuer.breite / 2;
   const p = [w.s[0] + w.d[0] * u - w.n[0] * 0.25, w.s[1] + w.d[1] * u - w.n[1] * 0.25];
   ANSICHTEN.push(['Vom Eingang', P(p[0], p[1], 1.6), P(p[0] - w.n[0] * 3, p[1] - w.n[1] * 3, 0.7), 70]);

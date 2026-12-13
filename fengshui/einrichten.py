@@ -640,7 +640,7 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
              f"Feng-Shui-Score {e.ergebnis.score:.0f}/100")
     kacheln = [("Feng-Shui-Score", f"{e.ergebnis.score:.0f}/100"), ("Produkte", str(len(e.positionen))),
                ("Richtpreis gesamt", f"CHF {e.summe():,.0f}".replace(",", "’")),
-               ("Raumfläche", f"{raum.breite * raum.tiefe:.0f} m²")]
+               ("Raumfläche", f"{raum.flaeche:.0f} m²")]
     seite = einkaufsliste_html(
         e.positionen, shops, stil, budget, titel, unter,
         bilder=[(bild_als_daten(d["vorher.jpg"]), "Vorher: das leere Zimmer"),
