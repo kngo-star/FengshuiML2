@@ -127,6 +127,17 @@ class Raum:
     suedhalbkugel: bool = False
     altbau: bool = False                # Außenwand-Regel fürs Bett gilt nur im Altbau
     aussenwaende: list[str] = field(default_factory=list)
+    # Echte Raumform (Grundriss-Polygon in Raumkoordinaten), wenn das Zimmer kein reines Rechteck ist: Erker ragt
+    # über das Rechteck hinaus, Nischen/Vorsprünge schneiden Fläche heraus. Leer = Rechteck (siehe raumform.py).
+    umriss: list = field(default_factory=list)
+
+    @property
+    def flaeche(self) -> float:
+        """Grundfläche in m² (mit Erker/Nischen, wenn die Raumform bekannt ist)."""
+        if len(self.umriss) >= 3:
+            from .raumform import flaeche
+            return flaeche(self.umriss)
+        return self.breite * self.tiefe
 
     @property
     def tueren(self) -> list[Oeffnung]:
