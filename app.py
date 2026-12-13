@@ -85,7 +85,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
 def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, tuer_stelle=None, foto_gegen=None,
-                  demo=False, fortschritt=gr.Progress()):
+                  raumform=None, demo=False, fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
@@ -105,6 +105,8 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
             if foto_gegen:
                 fortschritt(0.05, desc="Vermesse das Zimmer aus zwei Fotos (dauert etwa doppelt so lange) …")
             v = _vermessung(foto, raumtyp, breite, tiefe, foto_gegen)
+            from fengshui.raumform_wahl import anwenden as raumform_anwenden
+            raumform_anwenden(v, raumform)                # Raumform, die du unter dem Foto angetippt hast
             # Ohne Tipp: aus dem Foto schätzen. Ist die Tür dort unsicher, wird trotzdem sofort mit der besten
             # Schätzung eingerichtet – der Hinweis erscheint zusätzlich, damit man sie antippen und neu klicken kann.
             unsicher = not tuer_stelle and tuer_unsicher(v)
@@ -260,13 +262,44 @@ def _tuer_verdrahten(art, foto, raum, breite, tiefe, text, in_tuer, weg, plan, i
     gegen = foto_gegen if foto_gegen is not None else gr.State(None)
     ein = [foto, raum, breite, tiefe, gegen]
     aus = [plan, info, stelle, text]
-    foto.change(f["vorbereiten"], ein, aus)              # hochgeladen, eingefügt oder gelöscht
+    ereignisse = [foto.change(f["vorbereiten"], ein, aus)]   # hochgeladen, eingefügt oder gelöscht
     if foto_gegen is not None:
-        foto_gegen.change(f["vorbereiten"], ein, aus)    # zweites Foto: neue (genauere) Vermessung
+        ereignisse.append(foto_gegen.change(f["vorbereiten"], ein, aus))   # zweites Foto: genauere Vermessung
     foto.select(f["im_foto"], ein, aus)
     plan.select(f["im_grundriss"], ein + [info], aus)
     in_tuer.click(f["in_tuer"], ein, aus)
     weg.click(f["zuruecksetzen"], ein, aus)
+    return ereignisse
+
+
+# ====================================================================== 📐 Raumform nachfragen
+RAUMFORM_TEXT = ("**📐 Wie sieht der Raum wirklich aus?** Das Foto zeigt nicht alle Ecken (gestrichelt = nicht "
+                 "gesehen). Tippe die passende Form an – sonst gilt die erste.")
+
+
+def raumform_vorbereiten(foto, raumtyp, breite, tiefe, foto_gegen):
+    """Nach dem Hochladen (und der Vermessung): Formen zur Auswahl zeigen, bevor eingerichtet wird."""
+    leer = (gr.update(value=None, visible=False), gr.update(value="", visible=False), None, None)
+    if not foto:
+        return leer
+    try:
+        from fengshui.raumform_wahl import unsicher, vorschauen
+        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, "einrichten", foto_gegen)
+        bilder = vorschauen(v, _ordner())
+    except Exception:
+        traceback.print_exc()
+        return leer
+    text = RAUMFORM_TEXT + "".join(f"\n\n⚠ {g}" for g in unsicher(v)) + f"\n\n✔ Gewählt: {bilder[0][1]}"
+    return (gr.update(value=[(b, t) for b, t, _ in bilder], visible=True, selected_index=0),
+            gr.update(value=text, visible=True), [o for _, _, o in bilder], bilder[0][2])
+
+
+def raumform_gewaehlt(optionen, text, evt: gr.SelectData):
+    if not optionen or evt is None or evt.index is None:
+        return gr.update(), gr.update()
+    o = optionen[int(evt.index)]
+    basis = (text or "").split("\n\n✔ Gewählt:")[0]
+    return o, gr.update(value=basis + f"\n\n✔ Gewählt: {o['titel']}")
 
 
 # ====================================================================== 🪄 Zimmer verbessern
@@ -339,6 +372,10 @@ def seite() -> gr.Blocks:
                     pflanzen = gr.Radio(PFLANZEN_AUSWAHL, value="nein", label="Pflanzen im Schlafzimmer? (Buch: nur "
                                         "wenn sie dir Ruhe geben)")
                     tuer_teile = _tuer_bedienung("einrichten")
+                    form_text = gr.Markdown("", visible=False)
+                    form_galerie = gr.Gallery(label="Raumform", show_label=False, columns=3, height=200,
+                                              allow_preview=False, visible=False, elem_id="raumform")
+                    form_optionen, form_wahl = gr.State(None), gr.State(None)
                     with gr.Accordion("📷 Zweites Foto (optional) – genauer, und die Tür wird gesehen", open=False):
                         foto_gegen = gr.Image(type="filepath", label="Foto aus der gegenüberliegenden Ecke", height=200,
                                               sources=["upload", "clipboard"])
@@ -368,10 +405,14 @@ def seite() -> gr.Blocks:
             dateien = gr.File(label="Herunterladen (die HTML-Datei kann man auch verschicken)",
                               file_count="multiple")
             plan, tuer_stelle = tuer_teile[3], tuer_teile[5]
-            _tuer_verdrahten("einrichten", foto, raum, breite, tiefe, *tuer_teile, foto_gegen=foto_gegen)
+            for ereignis in _tuer_verdrahten("einrichten", foto, raum, breite, tiefe, *tuer_teile,
+                                             foto_gegen=foto_gegen):
+                ereignis.then(raumform_vorbereiten, [foto, raum, breite, tiefe, foto_gegen],
+                              [form_galerie, form_text, form_optionen, form_wahl])
+            form_galerie.select(raumform_gewaehlt, [form_optionen, form_text], [form_wahl, form_text])
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, plan, ansicht3d]
             los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tiefe, tuer_stelle,
-                                      foto_gegen], aus)
+                                      foto_gegen, form_wahl], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):
