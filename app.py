@@ -47,13 +47,8 @@ def _ja(wert) -> bool:
     return wert is True or str(wert).lower() in ("2", "ja", "true")
 
 
-TUER_ABSTAND_TEXT = ("Genauer: Abstand Ecke → Tür in m (0 = weiß nicht). Links/rechts im Bild: ab der Ecke näher bei "
-                     "dir · hinter mir/gegenüber: ab der Ecke, die im Foto links liegt")
-TUER_LAGE_AUSWAHL = [("nah bei mir", "nah"), ("Mitte", "mitte"), ("weites Ende", "fern")]
-TUER_AUSWAHL = [("noch nicht angegeben – bei Unsicherheit nachfragen", "frage"),
-                ("ich stand beim Foto in der Tür", "in_tuer"),
-                ("schätzen lassen (aus dem Foto, sonst hinter mir)", "auto"), ("hinter mir (andere Stelle der Wand)", "hinten"),
-                ("links im Bild", "links"), ("rechts im Bild", "rechts"), ("gegenüber, an der Wand im Bild", "gegenueber")]
+TUER_HINWEIS = ("**🚪 Wo ist die Zimmertür?** Tippe im Foto auf die Tür – oder im Grundriss (erscheint nach dem "
+                "Hochladen) auf die Wand, auch hinter dir. Ohne Tipp wird sie aus dem Foto geschätzt.")
 
 
 def _ordner() -> str:
@@ -82,9 +77,8 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
-def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="auto", tuer_lage="nah", tiefe=0,
-                  tuer_abstand=0, foto_gegen=None, demo=False,
-                  fortschritt=gr.Progress()):
+def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, tuer_stelle=None, foto_gegen=None,
+                  demo=False, fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
@@ -104,18 +98,13 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
             if foto_gegen:
                 fortschritt(0.05, desc="Vermesse das Zimmer aus zwei Fotos (dauert etwa doppelt so lange) …")
             v = _vermessung(foto, raumtyp, breite, tiefe, foto_gegen)
-            tuer = tuer or "frage"
-            unsicher = False
-            if tuer == "frage":
-                # Erst schätzen, dann fragen: Ist die Tür im Foto unsicher, wird trotzdem sofort mit der besten
-                # Schätzung eingerichtet – die Frage erscheint zusätzlich, damit man das Ergebnis verfeinern kann.
-                unsicher = tuer_unsicher(v)
-                tuer = "auto"
+            # Ohne Tipp: aus dem Foto schätzen. Ist die Tür dort unsicher, wird trotzdem sofort mit der besten
+            # Schätzung eingerichtet – der Hinweis erscheint zusätzlich, damit man sie antippen und neu klicken kann.
+            unsicher = not tuer_stelle and tuer_unsicher(v)
             fortschritt(0.3, desc="Wähle und stelle die Möbel nach der Regelbasis …")
             r = zimmer_einrichten(foto, raumtyp, stil, budget, ausgabe_ordner=ordner, bewohner=bewohner,
                                   gewichte=gewichte, bekannte_breite=breite or None, ausgabe=False,
-                                  tuer=tuer, tuer_lage=tuer_lage or "nah", vermessung=v,
-                                  tuer_abstand=float(tuer_abstand or 0))
+                                  tuer="auto", vermessung=v, tuer_stelle=tuer_stelle or None)
     except gr.Error:
         raise
     except Exception as fehler:
@@ -136,57 +125,157 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tuer="aut
                  d["einkaufsliste.json"]] + ([d["3d.html"]] if os.path.exists(d.get("3d.html", "")) else [])
     ansicht = _ansicht_3d(d.get("3d.html"))
     if not demo and unsicher:
-        kopf = ("> ⚠ **Die Tür ist nur geschätzt** – der Vorschlag unten nutzt diese Vermutung.\n\n"
-                + tuer_frage_text(v) + "\n\n---\n" + kopf)
+        kopf = ("> ⚠ **Die Tür ist nur geschätzt** – tippe links im Foto oder im Grundriss auf die Tür und klick "
+                "nochmal.\n\n" + tuer_frage_text(v) + "\n\n---\n" + kopf)
         return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads,
-                gr.update(value="frage", elem_classes=["frage"]), ansicht)
+                gr.update(elem_classes=["frage"]), ansicht)
     return (r["foto"], r["bild_nummern"], d["grundriss.png"], kopf, r["liste_html"], downloads,
             gr.update(elem_classes=[]), ansicht)
 
 
-_VERMESSUNGEN: dict = {}     # Foto → Vermessung: Nach der Tür-Frage nicht alles neu rechnen (spart ~1 Minute)
+_VERMESSUNGEN: dict = {}     # Foto → (Vermessung, Erkennungen): Grundriss zum Antippen, Tür-Tipp und Analyse
+                             # nutzen dieselbe Vermessung – das Foto wird nur einmal gerechnet (spart ~1 Minute)
 
 
-def _vermessung(foto: str, raumtyp: str, breite, tiefe=None, foto_gegen=None):
-    """Vermessung aus dem Zwischenspeicher – jede Einrichtung bekommt eine eigene Kopie (Tür setzen ändert sie).
+def _vermessung_erk(foto: str, raumtyp: str, breite, tiefe=None, art: str = "einrichten", foto_gegen=None):
+    """(Vermessung, Erkennungen) aus dem Zwischenspeicher – jeder Aufruf bekommt eine eigene Kopie (die Tür
+    setzen ändert sie). art „verbessern“ rechnet wie foto_korrigieren (angeschnittene Möbel dürfen umziehen).
     foto_gegen: optionales zweites Foto aus der gegenüberliegenden Ecke (zwei_fotos.py)."""
     import copy
     from fengshui.foto3d import zimmer_aus_foto
-    schluessel = (foto, os.path.getmtime(foto), raumtyp, breite or None, tiefe or None,
-                  foto_gegen, os.path.getmtime(foto_gegen) if foto_gegen else None)
+    schluessel = (foto, os.path.getmtime(foto), art, raumtyp, breite or None, tiefe or None,
+                  foto_gegen or None, os.path.getmtime(foto_gegen) if foto_gegen else None)
     if schluessel not in _VERMESSUNGEN:
-        if len(_VERMESSUNGEN) >= 3:
+        if len(_VERMESSUNGEN) >= 4:
             _VERMESSUNGEN.pop(next(iter(_VERMESSUNGEN)))
         if foto_gegen:
             from fengshui.zwei_fotos import zimmer_aus_zwei_fotos
-            _VERMESSUNGEN[schluessel], _, _ = zimmer_aus_zwei_fotos(foto, foto_gegen, raumtyp, kamera_in_ecke=True,
-                                                                   bekannte_breite=breite or None,
-                                                                   bekannte_tiefe=tiefe or None)
+            v, erk, _ = zimmer_aus_zwei_fotos(foto, foto_gegen, raumtyp, kamera_in_ecke=True,
+                                              bekannte_breite=breite or None, bekannte_tiefe=tiefe or None)
+        elif art == "verbessern":
+            v, erk, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True, foto_von_tuer=True,
+                                        bekannte_breite=breite or None, bekannte_tiefe=tiefe or None,
+                                        randobjekte_fest=False)
         else:
-            _VERMESSUNGEN[schluessel], _, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True,
-                                                             bekannte_breite=breite or None,
-                                                             bekannte_tiefe=tiefe or None)
+            v, erk, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True, bekannte_breite=breite or None,
+                                        bekannte_tiefe=tiefe or None)
+        _VERMESSUNGEN[schluessel] = (v, erk)
     return copy.deepcopy(_VERMESSUNGEN[schluessel])
 
 
+def _vermessung(foto: str, raumtyp: str, breite, tiefe=None, foto_gegen=None):
+    return _vermessung_erk(foto, raumtyp, breite, tiefe, foto_gegen=foto_gegen)[0]
+
+
 def demo_ui(raumtyp, stil, budget, paar, pflanzen, fortschritt=gr.Progress()):
-    return einrichten_ui(None, raumtyp, stil, budget, paar, pflanzen, None, "auto", "nah", demo=True,
-                         fortschritt=fortschritt)
+    return einrichten_ui(None, raumtyp, stil, budget, paar, pflanzen, None, demo=True, fortschritt=fortschritt)
+
+
+# ====================================================================== 🚪 Tür antippen
+def _tuer_ansicht(v, stelle):
+    """Grundriss zum Antippen (mit der angetippten Tür) + Bestätigung in Worten."""
+    from fengshui.tuer_tippen import grundriss_zum_tippen, stelle_text
+    bild, info = grundriss_zum_tippen(v, stelle)
+    return gr.update(value=bild, visible=True), info, stelle, stelle_text(v, stelle)
+
+
+def _nichts():
+    return gr.update(), gr.update(), gr.update(), gr.update()
+
+
+def _tuer_ereignisse(art: str) -> dict:
+    """Event-Funktionen für einen Tab. Ausgaben jeweils: [Grundriss, Grundriss-Info, Tür-Stelle, Text]."""
+    from fengshui.tuer_tippen import stelle_aus_foto, stelle_aus_grundriss, stelle_in_tuer
+
+    def vorbereiten(foto, raumtyp, breite, tiefe, foto_gegen, fortschritt=gr.Progress()):
+        """Nach dem Hochladen: Zimmer vermessen (wird für die Analyse wiederverwendet) und Grundriss zeigen."""
+        if not foto:
+            return gr.update(value=None, visible=False), None, None, TUER_HINWEIS
+        try:
+            fortschritt(0.1, desc="Vermesse das Zimmer für den Grundriss (beim ersten Mal: Modelle laden) …")
+            v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
+        except Exception as fehler:
+            traceback.print_exc()
+            return (gr.update(value=None, visible=False), None, None,
+                    f"⚠ Grundriss zum Antippen nicht möglich ({fehler}). Die Tür wird aus dem Foto geschätzt.")
+        bild, info, stelle, text = _tuer_ansicht(v, None)
+        return bild, info, stelle, TUER_HINWEIS
+
+    def im_foto(foto, raumtyp, breite, tiefe, foto_gegen, evt: gr.SelectData):
+        if not foto or evt is None or evt.index is None:
+            return _nichts()
+        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
+        stelle = stelle_aus_foto(v, float(evt.index[0]), float(evt.index[1]))
+        if stelle is None:
+            gr.Warning("Dort ist keine Wand – tippe auf die Tür oder auf den Boden direkt davor.")
+            return _nichts()
+        return _tuer_ansicht(v, stelle)
+
+    def im_grundriss(foto, raumtyp, breite, tiefe, foto_gegen, info, evt: gr.SelectData):
+        if not foto or not info or evt is None or evt.index is None:
+            return _nichts()
+        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
+        return _tuer_ansicht(v, stelle_aus_grundriss(info, float(evt.index[0]), float(evt.index[1])))
+
+    def ich_stand_in_der_tuer(foto, raumtyp, breite, tiefe, foto_gegen, fortschritt=gr.Progress()):
+        if not foto:
+            raise gr.Error("Bitte zuerst ein Foto hochladen.")
+        fortschritt(0.1, desc="Vermesse das Zimmer …")
+        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
+        return _tuer_ansicht(v, stelle_in_tuer(v))
+
+    def zuruecksetzen(foto, raumtyp, breite, tiefe, foto_gegen):
+        if not foto:
+            return gr.update(value=None, visible=False), None, None, TUER_HINWEIS
+        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
+        bild, info, _, _ = _tuer_ansicht(v, None)
+        return bild, info, None, TUER_HINWEIS
+
+    return {"vorbereiten": vorbereiten, "im_foto": im_foto, "im_grundriss": im_grundriss,
+            "in_tuer": ich_stand_in_der_tuer, "zuruecksetzen": zuruecksetzen}
+
+
+def _tuer_bedienung(art: str):
+    """Tür-Bereich unter dem Foto: (Text, Knopf „in der Tür“, Knopf „zurücksetzen“, Grundriss, Info, Stelle)."""
+    text = gr.Markdown(TUER_HINWEIS)
+    with gr.Row():
+        in_tuer = gr.Button("🧍 Ich stand beim Foto in der Tür", size="sm")
+        weg = gr.Button("↺ Tür zurücksetzen", size="sm")
+    plan = gr.Image(label="Grundriss zum Antippen – grün = deine Tür", interactive=False, height=300,
+                    visible=False, elem_id=f"tuer-{art}")
+    info, stelle = gr.State(None), gr.State(None)
+    return text, in_tuer, weg, plan, info, stelle
+
+
+def _tuer_verdrahten(art, foto, raum, breite, tiefe, text, in_tuer, weg, plan, info, stelle, foto_gegen=None):
+    """foto_gegen: Feld fürs zweite Foto (nur „Leeres Zimmer einrichten“) – sonst immer None."""
+    f = _tuer_ereignisse(art)
+    gegen = foto_gegen if foto_gegen is not None else gr.State(None)
+    ein = [foto, raum, breite, tiefe, gegen]
+    aus = [plan, info, stelle, text]
+    foto.change(f["vorbereiten"], ein, aus)              # hochgeladen, eingefügt oder gelöscht
+    if foto_gegen is not None:
+        foto_gegen.change(f["vorbereiten"], ein, aus)    # zweites Foto: neue (genauere) Vermessung
+    foto.select(f["im_foto"], ein, aus)
+    plan.select(f["im_grundriss"], ein + [info], aus)
+    in_tuer.click(f["in_tuer"], ein, aus)
+    weg.click(f["zuruecksetzen"], ein, aus)
 
 
 # ====================================================================== 🪄 Zimmer verbessern
-def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer="frage", tuer_lage="nah", tuer_abstand=0,
-                  fortschritt=gr.Progress()):
+def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, fortschritt=gr.Progress()):
     if not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen.")
     from fengshui.foto_korrektur import foto_korrigieren
     ordner = _ordner()
     try:
         fortschritt(0.05, desc="Erkenne Möbel und vermesse das Zimmer (beim ersten Mal: Modelle laden) …")
+        vermessung = _vermessung_erk(foto, raumtyp, breite, tiefe, "verbessern")
+        fortschritt(0.4, desc="Suche eine bessere Anordnung …")
         r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=_ja(paar)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None,
-                             bekannte_tiefe=tiefe or None, foto_von_tuer=True, tuer=tuer or "frage",
-                             tuer_lage=tuer_lage or "nah", tuer_abstand=float(tuer_abstand or 0), zeigen=False)
+                             bekannte_tiefe=tiefe or None, foto_von_tuer=True, tuer="frage",
+                             vermessung=vermessung, tuer_stelle=tuer_stelle or None, zeigen=False)
     except Exception as fehler:
         raise _fehler(fehler) from fehler
     vorher, nachher = r["vorher"].score, r["nachher"].score
@@ -197,20 +286,22 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer="frage", tuer_lage=
     else:
         was = "Keine Änderung nötig – dein Zimmer passt schon gut."
     kopf = f"### {RAUM_NAMEN.get(r['raumtyp'], r['raumtyp'])} – Score **{vorher:.0f}** → **{nachher:.0f}**/100\n" + was
-    if (tuer or "frage") == "frage" and tuer_unsicher(r["vermessung"]):
-        kopf = ("> ⚠ **Die Tür ist nur geschätzt** – gib oben an, wo sie ist, und klick nochmal.\n\n"
-                + tuer_frage_text(r["vermessung"]) + "\n\n---\n" + kopf)
+    unsicher = not tuer_stelle and tuer_unsicher(r["vermessung"])
+    if unsicher:
+        kopf = ("> ⚠ **Die Tür ist nur geschätzt** – tippe links im Foto oder im Grundriss auf die Tür und klick "
+                "nochmal.\n\n" + tuer_frage_text(r["vermessung"]) + "\n\n---\n" + kopf)
     d = r["dateien"]
     return (r["korrigiert"], r["erklaerung"], d["vorher_nachher"], kopf, r["analyse"].text(),
             [d[k] for k in ("ansicht_3d", "korrigiert", "aenderungen", "vorher_nachher", "erkennung", "erkennungen",
                             "grundriss_code") if os.path.exists(d.get(k, ""))],
-            _ansicht_3d(d.get("ansicht_3d")))
+            _ansicht_3d(d.get("ansicht_3d")), gr.update(elem_classes=["frage"] if unsicher else []))
 
 
 # ====================================================================== Seite
 CSS = """
 .gradio-container {max-width: 1250px !important; margin: 0 auto;}
-#tuer.frage {outline: 3px solid #e9a23b; border-radius: 10px; box-shadow: 0 0 0 6px rgba(233,162,59,.18);}
+#tuer-einrichten.frage, #tuer-verbessern.frage {outline: 3px solid #e9a23b; border-radius: 10px;
+  box-shadow: 0 0 0 6px rgba(233,162,59,.18);}
 #kopf h1 {margin-bottom: 0;}
 #kopf p {opacity: .8;}
 .fsl {border-radius: 14px; overflow: hidden;}
@@ -240,10 +331,7 @@ def seite() -> gr.Blocks:
                     paar = gr.Radio(PERSONEN_AUSWAHL, value="1", label="Wie viele Personen schlafen im Bett?")
                     pflanzen = gr.Radio(PFLANZEN_AUSWAHL, value="nein", label="Pflanzen im Schlafzimmer? (Buch: nur "
                                         "wenn sie dir Ruhe geben)")
-                    tuer = gr.Dropdown(TUER_AUSWAHL, value="frage", label="Wo ist die Zimmertür? (aus Sicht des "
-                                       "Fotos – damit das Bett nicht vor der Tür steht)", elem_id="tuer")
-                    tuer_lage = gr.Radio(TUER_LAGE_AUSWAHL, value="nah", label="Wo an dieser Wand?")
-                    tuer_abstand = gr.Number(label=TUER_ABSTAND_TEXT, value=0, minimum=0, maximum=12, step=0.05)
+                    tuer_teile = _tuer_bedienung("einrichten")
                     with gr.Accordion("📷 Zweites Foto (optional) – genauer, und die Tür wird gesehen", open=False):
                         foto_gegen = gr.Image(type="filepath", label="Foto aus der gegenüberliegenden Ecke", height=200,
                                               sources=["upload", "clipboard"])
@@ -272,9 +360,11 @@ def seite() -> gr.Blocks:
             liste = gr.HTML()
             dateien = gr.File(label="Herunterladen (die HTML-Datei kann man auch verschicken)",
                               file_count="multiple")
-            aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, tuer, ansicht3d]
-            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tuer, tuer_lage, tiefe,
-                                      tuer_abstand, foto_gegen], aus)
+            plan, tuer_stelle = tuer_teile[3], tuer_teile[5]
+            _tuer_verdrahten("einrichten", foto, raum, breite, tiefe, *tuer_teile, foto_gegen=foto_gegen)
+            aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, plan, ansicht3d]
+            los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tiefe, tuer_stelle,
+                                      foto_gegen], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):
@@ -291,10 +381,7 @@ def seite() -> gr.Blocks:
                                        value=0, minimum=0, maximum=12)
                     gr.Markdown("<small>Breite **und** Tiefe angeben macht die Vermessung viel genauer – "
                                 "besonders bei Fotos aus WhatsApp & Co. (dort fehlen die Kameradaten).</small>")
-                    tuer2 = gr.Dropdown(TUER_AUSWAHL, value="frage", label="Wo ist die Zimmertür? (aus Sicht des "
-                                        "Fotos – wichtig für Bett, Sofa und Schreibtisch)")
-                    tuer_lage2 = gr.Radio(TUER_LAGE_AUSWAHL, value="nah", label="Wo an dieser Wand?")
-                    tuer_abstand2 = gr.Number(label=TUER_ABSTAND_TEXT, value=0, minimum=0, maximum=12, step=0.05)
+                    tuer_teile2 = _tuer_bedienung("verbessern")
                     los2 = gr.Button("🔍 Analysieren und verbessern", variant="primary")
                 with gr.Column(scale=2):
                     kopf2 = gr.Markdown("Hier erscheint das Ergebnis.")
@@ -307,8 +394,10 @@ def seite() -> gr.Blocks:
             vergleich = gr.Image(label="Vorher / Nachher mit Begründungen", interactive=False)
             analyse = gr.Textbox(label="Ausführliche Analyse (laut Buch)", lines=18, interactive=False)
             dateien2 = gr.File(label="Herunterladen", file_count="multiple")
-            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer2, tuer_lage2, tuer_abstand2],
-                       [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2, ansicht3d2])
+            plan2, tuer_stelle2 = tuer_teile2[3], tuer_teile2[5]
+            _tuer_verdrahten("verbessern", foto2, raum2, breite2, tiefe2, *tuer_teile2)
+            los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer_stelle2],
+                       [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2, ansicht3d2, plan2])
 
         gr.Markdown("<small>Feng Shui ist ein Gestaltungs-Regelwerk, keine wissenschaftlich belegte Wirkung. "
                     "Maße aus Fotos sind auf etwa ±10–20 cm genau – vor dem Kauf nachmessen. "
