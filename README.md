@@ -555,3 +555,15 @@ Küche, Bad, Studio), für leere und teilmöblierte Räume, Teilansichten und Gr
 **Foto-Modelle:** Standard-Backend `moge2` (MoGe-2), Mehrbild `depth-anything/DA3NESTED-GIANT-LARGE`, Segmentierung
 OneFormer (ADE20K). Ohne diese Pakete funktioniert alles außer `measure_photo()`; das alte Depth Anything V2 bleibt als
 Backend `da2_metric`. Genauigkeit auf echten Fotos ist noch nicht gemessen – dafür Fotos mit nachgemessenen Maßen sammeln.
+
+## Lizenzen der Modelle (wichtig vor einem Verkauf)
+
+Für ein Schulprojekt (Lehre/Forschung) ist alles erlaubt. Bevor die App an zahlende Kunden geht, muss das hier gelöst sein:
+
+| Teil | Modell | Lizenz | Für Kunden |
+|---|---|---|---|
+| Möbelerkennung | YOLOE (Ultralytics) | AGPL-3.0 | nur wenn die ganze App offen unter AGPL steht – sonst Lizenz kaufen |
+| Tiefe / Raummasse | Depth Anything V2 Metric Indoor **Base** | CC-BY-NC-4.0 | nein → auf **Small** (Apache-2.0) umstellen |
+| Fenster/Türen/Wände | SegFormer B2 ADE20K (NVIDIA) | NVIDIA Source Code License (nicht-kommerziell) | nein → durch frei lizenziertes Modell ersetzen |
+
+Alles läuft ohne Grafikkarte (CPU; auf Apple-Chips automatisch mit der eingebauten Grafik).
