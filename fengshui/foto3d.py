@@ -46,6 +46,10 @@ BODENMOEBEL = {"bett", "nachttisch", "schreibtisch", "sofa", "sessel", "couchtis
 NICHT_ALS_MOEBEL = {"stuhl"}       # Stühle gehören zum Tisch, nicht in die Möbelliste
 STANDARD_TUER_HOEHE = 2.0
 KLAPPE_MAX_HOEHE = 1.5            # m – niedrigere „Türen“ sind Kniestock-/Abstellraum-Klappen, keine Zimmertür
+# Zusätzliche Prüfung für Türen, die nur SegFormer gefunden hat (YOLOE-Türen bleiben wie bisher)
+SEG_TUER_HOEHE = (1.75, 2.7)      # m – Oberkante einer Zimmertür (Altbau bis ca. 2,6 m)
+SEG_TUER_BREITE = (0.45, 1.9)     # m – einflügelig bis zweiflügelig; breiter = Schrankfront
+SEG_TUER_BODEN = 0.3              # m – Unterkante höchstens so hoch (eine Tür steht auf dem Boden)
 KANTE_RELATIV = 0.04              # Tiefensprung je Rasterschritt, ab dem ein Pixel als Kante gilt
 HINDERNIS_WANDABSTAND = 0.25      # m – Wandpunkte weiter innen als das gehören zu einem Hindernis
 HINDERNIS_MIN_PUNKTE = 3          # so viele Punkte je 10-cm-Zelle (Rauschen der Tiefenschätzung ignorieren)
@@ -593,6 +597,20 @@ def kamerahoehe_ziel(gemessen: float) -> float:
     return rand + t * (STANDARD_KAMERAHOEHE - rand)
 
 
+def _seg_tuer_pruefen(oben: float, unten: float, breite: float, oben_im_bild: bool = True,
+                     unten_im_bild: bool = True, ganz_breit: bool = True) -> Optional[str]:
+    """Tür nur von SegFormer: passt sie in Metern zu einer Tür? None = ja, sonst der Grund.
+    Niedrige Türen (< KLAPPE_MAX_HOEHE) dürfen durch – sie werden danach zur Kniestock-Klappe.
+    Was der Bildrand abschneidet, wird nicht geprüft (seitlich angeschnitten: nur die Höchstbreite)."""
+    if unten_im_bild and unten > SEG_TUER_BODEN:
+        return f"hängt {unten:.2f} m über dem Boden (Schrank-/Oberschranktür?)"
+    if oben_im_bild and oben >= KLAPPE_MAX_HOEHE and not SEG_TUER_HOEHE[0] <= oben <= SEG_TUER_HOEHE[1]:
+        return f"{oben:.2f} m hoch – keine Zimmertür ({SEG_TUER_HOEHE[0]}–{SEG_TUER_HOEHE[1]} m)"
+    if breite > SEG_TUER_BREITE[1] or (ganz_breit and breite < SEG_TUER_BREITE[0]):
+        return f"{breite:.2f} m breit – keine Zimmertür ({SEG_TUER_BREITE[0]}–{SEG_TUER_BREITE[1]} m)"
+    return None
+
+
 def _hochkant(xy: np.ndarray, oben: float, min_verhaeltnis: float = 1.6) -> bool:
     """Ist die Tür deutlich höher als breit? Zimmertüren: 2,0 × 0,8–0,9 m (≈ 2,3). Kniestock- oder Schranktüren
     im Dachzimmer sind fast quadratisch (Dachzimmer-Foto: 1,14) – sie taugen nicht als Maßstab."""
@@ -660,7 +678,8 @@ def massstab_stimmen(hoehe: np.ndarray, kamerahoehe: float, erkennungen: list, m
         if sel.sum() < 30:
             continue
         h = hoehe[sel]
-        if e.typ == "tuer" and tuer_kalibrierung and not tuer_genutzt and not unten_ab:
+        if (e.typ == "tuer" and tuer_kalibrierung and not tuer_genutzt and not unten_ab
+                and not e.label.startswith("segformer")):   # nur YOLOE-Türen als Maßstab (SegFormer: nur Lage)
             oben = float(np.percentile(h, 99.5))
             unten = float(np.percentile(h, 2))
             if oben > 0.5 and unten < 0.3 and _hochkant(boden_xy[sel], oben):   # Zimmertür: steht auf dem Boden,
@@ -834,6 +853,11 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             br_ = float(np.clip(bis - von, 0.5, 3.0))
             oben = float(np.percentile(pts_h, 97))
             oben_im_bild = e.box[1] >= 3                 # Oberkante nicht abgeschnitten → Höhe messbar
+            if e.typ == "tuer" and e.label.startswith("segformer"):
+                e.verworfen = _seg_tuer_pruefen(oben, float(np.percentile(pts_h, 3)), float(bis - von),
+                                                oben_im_bild, e.box[3] <= H - 3, 3 <= e.box[0] and e.box[2] <= W - 3)
+                if e.verworfen:
+                    continue
             if e.typ == "tuer" and oben_im_bild and oben < KLAPPE_MAX_HOEHE:
                 # Dachzimmer: kleine Tür im Kniestock = Abstellraum-Klappe. Davor bleibt Platz frei (wie bei einer
                 # Schranktür), aber sie ist nicht der Eingang – sonst landet das Bett „gegenüber der Tür“ falsch.
@@ -1168,10 +1192,10 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: str = "yoloe-
     Image.fromarray(rgb).save(tmp, quality=95)
     erk, _ = erkenne(tmp, yolo_modell, conf)
     # Zweite Meinung für Fenster und Heizkörper: SegFormer (ADE20K) findet helle Fenster, die YOLOE übersieht
-    from .segment import erkennungen_aus_segmentierung, segmentiere
-    lab = segmentiere(rgb)
+    from . import segment
+    lab = segment.segmentiere(rgb)
     if lab is not None:
-        erk = list(erk) + erkennungen_aus_segmentierung(lab, erk)
+        erk = list(erk) + segment.erkennungen_aus_segmentierung(lab, erk, tueren=segment.TUEREN_UEBERNEHMEN)
     if raumtyp in (None, "", "auto"):
         from .foto import raumtyp_erkennen
         raumtyp = raumtyp_erkennen(erk)
