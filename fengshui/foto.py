@@ -86,6 +86,12 @@ WORLD_KLASSEN = {
     "knife": "messer",
     "trash can": "muell",
     "fireplace": "kamin",
+    # Ohne eigene Klasse landen E-Piano und Hocker als „desk“ in der Liste (Foto rotes Schlafzimmer, Dez. 2026:
+    # drei „Schreibtische“). Mit eigenem Prompt gewinnt die richtige Klasse: „keyboard stand“ 0.23, „stool“ 0.31.
+    "keyboard stand": "klavier",
+    "electronic keyboard": "klavier",
+    "piano": "klavier",
+    "stool": "stuhl",
 }
 
 # COCO-Klassen (normales YOLO)  ->  interner Typ
@@ -123,6 +129,7 @@ STANDARD_MASSE = {
     "pendelleuchte": (0.5, 0.5, 0.4), "herd": (0.6, 0.6, 0.9), "spuele": (0.8, 0.6, 0.9),
     "kuehlschrank": (0.6, 0.65, 1.8), "wc": (0.4, 0.65, 0.8), "badewanne": (0.75, 1.7, 0.6),
     "dusche": (0.9, 0.9, 2.0), "waschbecken": (0.6, 0.45, 0.85), "etagenbett": (0.95, 2.0, 1.6),
+    "klavier": (1.4, 0.5, 0.9),
 }
 
 
@@ -160,6 +167,34 @@ def erkenne(bild: str, modell: str = "yoloe-11s-seg.pt", conf: float = 0.2,
       eigener Pfad "best.pt"                   -> selbst trainiertes Modell (Labels = Typnamen oder WORLD_KLASSEN)
     Falls das Text-Prompt-Modell nicht lädt, wird automatisch auf yolo11n.pt (COCO) ausgewichen.
     """
+    m, zuordnung = _yolo_laden(modell)
+    res = m.predict(bild, conf=min(conf, TUER_HOCH_CONF), verbose=False)[0]   # Rest wird unten gefiltert
+    h, w = res.orig_shape
+    erg: list[Erkennung] = []
+    polys = res.masks.xy if getattr(res, "masks", None) is not None else None
+    for i, b in enumerate(res.boxes):
+        label = res.names[int(b.cls)]
+        typ = zuordnung.get(label, label if label in STANDARD_MASSE else None)
+        if typ is None:
+            continue
+        x1, y1, x2, y2 = (float(v) for v in b.xyxy[0].tolist())
+        schwelle = max(conf, MIN_CONF.get(typ, 0.0))
+        if typ == "tuer" and (y2 - y1) >= TUER_HOCH * h:
+            schwelle = min(schwelle, TUER_HOCH_CONF)     # raumhoher Rahmen: fast sicher eine Tür
+        if float(b.conf) < schwelle:
+            continue
+        poly = polys[i].round(1).tolist() if polys is not None and len(polys[i]) >= 3 else None
+        erg.append(Erkennung(typ, label, float(b.conf), (x1, y1, x2, y2), poly))
+    return _dedupe(erg, iou_dedupe), (w, h)
+
+
+_YOLO: dict = {}
+
+
+def _yolo_laden(modell: str):
+    """YOLO samt Text-Prompts nur einmal laden: Laden + Text-Encoder dauern ~10× länger als die Erkennung."""
+    if modell in _YOLO:
+        return _YOLO[modell]
     from ultralytics import YOLO
 
     prompts = list(WORLD_KLASSEN)
@@ -182,25 +217,8 @@ def erkenne(bild: str, modell: str = "yoloe-11s-seg.pt", conf: float = 0.2,
         print(f"⚠ {modell} konnte nicht geladen werden ({fehler.__class__.__name__}) – nutze yolo11n.pt (COCO).")
         m = YOLO("yolo11n.pt")
         zuordnung = {**COCO_KLASSEN, **WORLD_KLASSEN}
-
-    res = m.predict(bild, conf=min(conf, TUER_HOCH_CONF), verbose=False)[0]   # Rest wird unten gefiltert
-    h, w = res.orig_shape
-    erg: list[Erkennung] = []
-    polys = res.masks.xy if getattr(res, "masks", None) is not None else None
-    for i, b in enumerate(res.boxes):
-        label = res.names[int(b.cls)]
-        typ = zuordnung.get(label, label if label in STANDARD_MASSE else None)
-        if typ is None:
-            continue
-        x1, y1, x2, y2 = (float(v) for v in b.xyxy[0].tolist())
-        schwelle = max(conf, MIN_CONF.get(typ, 0.0))
-        if typ == "tuer" and (y2 - y1) >= TUER_HOCH * h:
-            schwelle = min(schwelle, TUER_HOCH_CONF)     # raumhoher Rahmen: fast sicher eine Tür
-        if float(b.conf) < schwelle:
-            continue
-        poly = polys[i].round(1).tolist() if polys is not None and len(polys[i]) >= 3 else None
-        erg.append(Erkennung(typ, label, float(b.conf), (x1, y1, x2, y2), poly))
-    return _dedupe(erg, iou_dedupe), (w, h)
+    _YOLO[modell] = (m, zuordnung)
+    return m, zuordnung
 
 
 def _iou(a, b) -> float:

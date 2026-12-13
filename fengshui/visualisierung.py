@@ -8,7 +8,7 @@ from .modell import Layout
 
 FARBEN = {
     "bett": "#c9b79c", "nachttisch": "#a89070", "schreibtisch": "#9fb7a0", "sofa": "#b8a3c9",
-    "sessel": "#cbb8dc", "couchtisch": "#d9cbb0", "schrank": "#8c8c8c", "kommode": "#a0a0a0",
+    "sessel": "#cbb8dc", "couchtisch": "#d9cbb0", "schrank": "#8c8c8c", "kommode": "#a0a0a0", "klavier": "#3a3a40",
     "regal": "#9a8478", "pflanze": "#5d9b5d", "spiegel": "#7fb3d5", "bild": "#e0a458",
     "wandregal": "#6d5a4e", "tv": "#333333", "esstisch": "#c2a278", "bank": "#bfae93",
     "konsole": "#b09a7e", "teppich": "#efe6d8", "stuhl": "#d4c4a8", "stehleuchte": "#f4d35e",

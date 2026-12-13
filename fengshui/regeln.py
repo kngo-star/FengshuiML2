@@ -289,6 +289,29 @@ def _vor_kante(m: Moebel, tiefe: float) -> g.Rect:
     return _zone_vorne(m, tiefe)
 
 
+NICHT_IN_DIE_MITTE = {"schreibtisch", "klavier", "tv", "aquarium"}
+
+
+@regel("H16", "Schreibtisch & Co. stehen nicht mitten im Raum",
+       "Schreibtisch, Klavier, Fernseher und Aquarium stehen an einer Wand. Einzige Ausnahme: der Schreibtisch in "
+       "der Kommandoposition – frei im Raum, aber mit der Wand direkt hinter dem Stuhl. Ein Tisch, der irgendwo in "
+       "der Mitte steht, ist im Weg und hat weder Halt noch Überblick. (Menschenverstand – Nutzer-Feedback Dez. 2026: "
+       "„Möbel stehen einfach in der Mitte“.)",
+       "Menschenverstand (Nutzer-Feedback Dez. 2026), Kap. 3 Kommandoposition", "hart", 6.0, herkunft="verstand")
+def _h16(layout):
+    bef = []
+    for m in _boden(layout):
+        if m.typ not in NICHT_IN_DIE_MITTE or m.gehoert_zu or g.an_wand(m, layout.raum, 0.2):
+            continue
+        if m.typ == "schreibtisch" and g.rueckenabstand(m, layout.raum) <= 0.9:
+            continue                     # Kommandoposition: Wand hinter dem Stuhl
+        x1, y1, x2, y2 = m.rechteck
+        d = min(x1, y1, layout.raum.breite - x2, layout.raum.tiefe - y2)
+        bef.append(Befund(min(1.0, 0.4 + d / 1.0), f"{m.name} steht mitten im Raum ({d:.2f} m von der nächsten Wand)",
+                          m.name))
+    return bef
+
+
 @regel("H08", "Schränke stehen an der Wand",
        "Schränke, Kommoden und Regale stehen mit der Rückseite an einer Wand – frei im Raum wirken sie wie ein "
        "Hindernis und kippen leichter. (Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",

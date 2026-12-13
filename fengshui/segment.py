@@ -44,11 +44,17 @@ def segmentiere(rgb: np.ndarray, modell: str = SEGMODELL) -> Optional[np.ndarray
         from PIL import Image
         from transformers import AutoImageProcessor, SegformerForSemanticSegmentation
         if _modell is None or _modell[0] != modell:
-            _modell = (modell, AutoImageProcessor.from_pretrained(modell),
-                       SegformerForSemanticSegmentation.from_pretrained(modell).eval())
-        _, proc, net = _modell
+            from .foto3d import rechengeraet
+            geraet = rechengeraet()
+            net = SegformerForSemanticSegmentation.from_pretrained(modell).eval()
+            try:
+                net = net.to(geraet)
+            except Exception:
+                geraet, net = "cpu", net.to("cpu")
+            _modell = (modell, AutoImageProcessor.from_pretrained(modell), net, geraet)
+        _, proc, net, geraet = _modell
         with torch.no_grad():
-            logits = net(**proc(images=Image.fromarray(rgb), return_tensors="pt")).logits
+            logits = net(**proc(images=Image.fromarray(rgb), return_tensors="pt").to(geraet)).logits.float().cpu()
         lab = torch.nn.functional.interpolate(logits, size=rgb.shape[:2], mode="bilinear", align_corners=False)
         return lab.argmax(1)[0].numpy().astype(np.uint8)
     except Exception:          # kein Netz, kein Modell, kein transformers: dann eben nur YOLOE

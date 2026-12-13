@@ -42,7 +42,7 @@ TIEFENMODELL = "depth-anything/Depth-Anything-V2-Metric-Indoor-Base-hf"
 
 WANDOBJEKTE_FOTO = {"tuer", "fenster", "spiegel", "bild", "wandregal", "uhr"}
 BODENMOEBEL = {"bett", "nachttisch", "schreibtisch", "sofa", "sessel", "couchtisch", "esstisch", "schrank",
-               "kommode", "regal", "pflanze", "kaktus", "tv", "aquarium", "stuhl"}
+               "kommode", "regal", "pflanze", "kaktus", "tv", "aquarium", "stuhl", "klavier"}
 NICHT_ALS_MOEBEL = {"stuhl"}       # Stühle gehören zum Tisch, nicht in die Möbelliste
 STANDARD_TUER_HOEHE = 2.0
 KLAPPE_MAX_HOEHE = 1.5            # m – niedrigere „Türen“ sind Kniestock-/Abstellraum-Klappen, keine Zimmertür
@@ -132,21 +132,45 @@ def kamera_aus_foto(pfad: str, fov_grad: Optional[float] = None) -> tuple["Kamer
 
 
 # ====================================================================== Tiefe
+_TIEFENNETZ: dict = {}
+
+
+def rechengeraet() -> str:
+    """GPU nutzen, wo es eine gibt: Apple-Chip (MPS) oder NVIDIA (CUDA) – sonst CPU."""
+    import torch
+    if torch.cuda.is_available():
+        return "cuda"
+    if getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def _tiefennetz(modell: str):
+    """Modell nur einmal laden (dauert länger als die Schätzung selbst) und danach im Speicher halten."""
+    if modell not in _TIEFENNETZ:
+        from transformers import AutoImageProcessor, AutoModelForDepthEstimation
+        geraet = rechengeraet()
+        net = AutoModelForDepthEstimation.from_pretrained(modell).eval()
+        try:
+            net = net.to(geraet)
+        except Exception:                                # z. B. MPS-Operator fehlt: dann CPU
+            geraet, net = "cpu", net.to("cpu")
+        _TIEFENNETZ[modell] = (AutoImageProcessor.from_pretrained(modell), net, geraet)
+    return _TIEFENNETZ[modell]
+
+
 def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL) -> np.ndarray:
     """Metrische Tiefe (Meter, Abstand entlang der Blickachse) für jedes Pixel."""
     import torch
     from PIL import Image
-    from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
-    geraet = "cuda" if torch.cuda.is_available() else "cpu"
-    proc = AutoImageProcessor.from_pretrained(modell)
-    net = AutoModelForDepthEstimation.from_pretrained(modell).to(geraet).eval()
+    proc, net, geraet = _tiefennetz(modell)
     eingabe = proc(images=Image.fromarray(rgb), return_tensors="pt").to(geraet)
     with torch.no_grad():
-        tiefe = net(**eingabe).predicted_depth            # (1, h, w)
+        tiefe = net(**eingabe).predicted_depth.float().cpu()          # (1, h, w)
     tiefe = torch.nn.functional.interpolate(tiefe.unsqueeze(1), size=rgb.shape[:2], mode="bicubic",
                                             align_corners=False)[0, 0]
-    return tiefe.clamp(min=0.05).cpu().numpy().astype(np.float32)
+    return tiefe.clamp(min=0.05).numpy().astype(np.float32)
 
 
 # ====================================================================== Masken
@@ -704,6 +728,87 @@ def massstab_stimmen(hoehe: np.ndarray, kamerahoehe: float, erkennungen: list, m
     return stimmen
 
 
+# Schrank/Regal: Man sieht nur die Front, oft am Bildrand – die gemessene Mitte liegt weit vor der Wand.
+SCHRANKARTIG = {"schrank", "regal", "kommode"}
+SCHRANK_WANDABSTAND = 1.0     # m – bis so weit vor einer Wand gilt ein Schrank noch als „an der Wand“
+AUF_MOEBEL_HOEHE = 0.6        # m – Unterkante einer Pflanze darüber: steht auf etwas
+BETT_LAENGE = 2.0
+BETT_KOPF_HOEHER = 0.12      # m – Kopfteil/Kissen ragen über die Matratze
+BETT_AN_WAND = 0.6           # m – so nah an einer Wand = steht dort an (Messrauschen der Tiefe)
+
+
+def bett_ausrichten(pts: np.ndarray, pts_h: np.ndarray, raum: Raum, kam_pos, blick, name: str,
+                    hoehe_m: float) -> Optional[Moebel]:
+    """Bett aus seinen 3D-Punkten: Längsachse, Kopfende und Lage an den Wänden.
+
+    Früher galt die Wand, die der Bettmitte am nächsten ist, als Kopfwand. Steht das Bett mit der Längsseite an
+    einer Wand (sehr häufig), lag das Kopfteil dann an der Längsseite – das Bett war um 90° gedreht.
+    Jetzt, in dieser Reihenfolge:
+      1. ein Ende ragt deutlich höher (Kopfteil) → dort ist der Kopf;
+      2. sonst Längsachse = längere sichtbare Ausdehnung; ist das Bett im Foto fast quadratisch (Tiefe verkürzt,
+         Fußende verdeckt), die Achse in Blickrichtung – man fotografiert ein Bett meist vom Fußende her;
+      3. Kopfende = Ende an einer Wand, sonst das Ende weg von der Kamera.
+    Gibt None zurück, wenn zu wenig vom Bett zu sehen ist."""
+    lo = np.percentile(pts, 2, axis=0)
+    hi = np.percentile(pts, 98, axis=0)
+    ausd = hi - lo
+    if ausd.max() < 0.8:
+        return None
+    L = (raum.breite, raum.tiefe)
+    matratze = float(np.median(pts_h))
+
+    def kennzahlen(ax, seite):              # Höhe am Ende, Wandabstand, Kameraabstand
+        rand = min(0.4, ausd[ax] / 3)
+        if seite == 0:
+            nah, wand_ab, pos = pts[:, ax] < lo[ax] + rand, lo[ax], lo[ax]
+        else:
+            nah, wand_ab, pos = pts[:, ax] > hi[ax] - rand, L[ax] - hi[ax], hi[ax]
+        h = float(np.percentile(pts_h[nah], 90)) if nah.sum() >= 5 else matratze
+        return h, float(wand_ab), abs(pos - kam_pos[ax])
+
+    enden = {(ax, sd): kennzahlen(ax, sd) for ax in (0, 1) for sd in (0, 1)}
+    hoechstes = max(enden, key=lambda k: enden[k][0])
+    rest = [enden[k][0] for k in enden if k != hoechstes]
+    if enden[hoechstes][0] - float(np.median(rest)) >= BETT_KOPF_HOEHER:
+        a, kopf = hoechstes
+    else:
+        if ausd.max() >= 1.15 * ausd.min():
+            a = int(np.argmax(ausd))
+        else:
+            a = int(np.argmax(np.abs(blick)))
+        e0, e1 = enden[(a, 0)], enden[(a, 1)]
+        if min(e0[1], e1[1]) < BETT_AN_WAND and abs(e0[1] - e1[1]) > 0.4:
+            kopf = 0 if e0[1] < e1[1] else 1
+        else:
+            kopf = 0 if e0[2] > e1[2] else 1
+    q = 1 - a
+
+    laenge = float(ausd[a]) if 1.85 <= ausd[a] <= 2.25 else BETT_LAENGE
+    breite = float(np.clip(ausd[q], 0.9, 2.0))
+    # Längslage: Das kameranahe Ende ist meist ganz zu sehen, das ferne oft verdeckt (Tiefe verkürzt).
+    # Darum vom nahen Ende aus messen; liegt das Kopfende dann nah an einer Wand, steht es dort an.
+    s_kopf = -1 if kopf == 0 else 1                  # Richtung vom Fuß zum Kopf entlang a
+    nah_ist_lo = abs(lo[a] - kam_pos[a]) <= abs(hi[a] - kam_pos[a])
+    mitte_a = (lo[a] + laenge / 2) if nah_ist_lo else (hi[a] - laenge / 2)
+    kopf_pos = mitte_a + s_kopf * laenge / 2
+    wand_kopf = 0.0 if kopf == 0 else L[a]
+    if abs(kopf_pos - wand_kopf) < BETT_AN_WAND:
+        mitte_a = wand_kopf - s_kopf * laenge / 2
+    fuss = (-s_kopf, 0) if a == 0 else (0, -s_kopf)
+    mitte_a = float(np.clip(mitte_a, laenge / 2, L[a] - laenge / 2))
+    # Längsseite an eine Wand, wenn eine nah ist
+    if lo[q] < BETT_AN_WAND and lo[q] <= L[q] - hi[q]:
+        mitte_q = breite / 2
+    elif L[q] - hi[q] < BETT_AN_WAND:
+        mitte_q = L[q] - breite / 2
+    else:
+        mitte_q = float(np.clip((lo[q] + hi[q]) / 2, breite / 2, L[q] - breite / 2))
+    mo = Moebel("bett", round(breite, 2), round(laenge, 2), round(hoehe_m, 2), name=name)
+    mo.rot = VEKTOR_ROT[fuss]
+    mo.x, mo.y = (mitte_a, mitte_q) if a == 0 else (mitte_q, mitte_a)
+    return mo
+
+
 def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennungen: list[Erkennung],
              raumtyp: str = "schlafzimmer", kamera_in_ecke: bool = True, foto_von_tuer: bool = False,
              tuer_kalibrierung: bool = True, masken: Optional[list[np.ndarray]] = None,
@@ -944,8 +1049,16 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             zaehler[e.typ] -= 1
             continue
         wand, abstand = naechste_wand(cx, cy)
-        an_wand = abstand < max(dx, dy) / 2 + 0.45
-        if an_wand:
+        an_wand = abstand < max(dx, dy) / 2 + (SCHRANK_WANDABSTAND if e.typ in SCHRANKARTIG else 0.45)
+        if e.typ in ("pflanze", "kaktus") and float(np.percentile(pts_h, 5)) > AUF_MOEBEL_HOEHE:
+            # Topfpflanze auf Fensterbank, Kommode oder Tisch: Deko, kein Bodenmöbel (sonst „Pflanze vor dem Fenster“)
+            zaehler[e.typ] -= 1
+            continue
+        bett = bett_ausrichten(pts, pts_h, raum, kam_pos, blick, name, hoehe_m) if e.typ == "bett" else None
+        if bett is not None:
+            mo = bett
+            an_wand = False
+        elif an_wand:
             normal = WAND_NORMALE[wand]
             rot_ = VEKTOR_ROT[normal]                  # Rückseite an der Wand
             entlang_mass = dx if wand in ("unten", "oben") else dy
@@ -974,7 +1087,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                 mo.breite, mo.tiefe = round(max(dy, 0.6 * b0), 2), round(max(dx, 0.8 * t0), 2)
                 mo.rot = 270 if zur_kamera[0] < 0 else 90
             mo.x, mo.y = float(cx), float(cy)
-        if e.typ == "bett":
+        if e.typ == "bett" and bett is None:
             # Bettlänge ist fast immer ~2 m: unplausible Werte korrigieren
             if not 1.85 <= mo.tiefe <= 2.25:
                 mo.tiefe = 2.0
@@ -983,7 +1096,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                     mo.x = mo.x if nx_ == 0 else (1.0 if wand == "links" else raum.breite - 1.0)
                     mo.y = mo.y if ny_ == 0 else (1.0 if wand == "unten" else raum.tiefe - 1.0)
         mo.x, mo.y = round(mo.x, 2), round(mo.y, 2)
-        if e.typ in ("couchtisch", "esstisch", "nachttisch", "schreibtisch") and _ist_rund(m):
+        if e.typ in ("couchtisch", "esstisch", "nachttisch") and _ist_rund(m):   # Schreibtische sind eckig
             mo.rund = True
         if _am_bildrand(m):
             mo.angeschnitten = True
