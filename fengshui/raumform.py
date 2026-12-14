@@ -328,6 +328,10 @@ def bildwinkel_aus_rechtem_winkel(rgb_form, tiefe: np.ndarray, kam, erkennungen:
     bester = max(gueltig, key=gueltig.get)
     if gueltig[bester] < WINKEL_MIN:
         return None
+    if any(grob.get(f, 0.0) is None for f in (bester - 5, bester + 5)):
+        # Bestwert direkt neben einem Winkel, bei dem gar keine zwei Wände mehr zu finden sind: Rand des
+        # Gültigkeitsbereichs, nicht verlässlich (rotes Schlafzimmer bei Nacht: 59° statt 70°, Raum 5,4 statt 4,4 m)
+        return None
     seiten = [gueltig.get(f) for f in (bester - 15, bester + 15) if f in grob]
     seiten = [a if a is not None else 0.0 for a in seiten]
     if not seiten or max(seiten) > gueltig[bester] - WINKEL_KONTRAST:

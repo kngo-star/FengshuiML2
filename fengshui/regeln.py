@@ -292,19 +292,36 @@ def _vor_kante(m: Moebel, tiefe: float) -> g.Rect:
 NICHT_IN_DIE_MITTE = {"schreibtisch", "klavier", "tv", "aquarium"}
 
 
-@regel("H16", "Schreibtisch & Co. stehen nicht mitten im Raum",
-       "Schreibtisch, Klavier, Fernseher und Aquarium stehen an einer Wand. Einzige Ausnahme: der Schreibtisch in "
-       "der Kommandoposition – frei im Raum, aber mit der Wand direkt hinter dem Stuhl. Ein Tisch, der irgendwo in "
-       "der Mitte steht, ist im Weg und hat weder Halt noch Überblick. (Menschenverstand – Nutzer-Feedback Dez. 2026: "
-       "„Möbel stehen einfach in der Mitte“.)",
-       "Menschenverstand (Nutzer-Feedback Dez. 2026), Kap. 3 Kommandoposition", "hart", 6.0, herkunft="verstand")
+# Welche Seite gehört an die Wand? Schreibtisch: die Tischkante gegenüber vom Stuhl (vorne – dorthin schaut man),
+# Klavier/Fernseher: die Rückseite. Aquarium: egal.
+WANDSEITE = {"schreibtisch": "vorne", "klavier": "hinten", "tv": "hinten"}
+
+
+@regel("H16", "Schreibtisch & Co. stehen richtig an der Wand",
+       "Schreibtisch, Klavier, Fernseher und Aquarium stehen an einer Wand – und zwar mit der langen Seite: der "
+       "Schreibtisch mit der Tischkante gegenüber vom Stuhl, Klavier und Fernseher mit der Rückseite. Ein Tisch, der "
+       "irgendwo in der Mitte steht oder nur mit der Schmalseite die Wand berührt, ist im Weg und wirkt zufällig. "
+       "(Menschenverstand – Nutzer-Feedback Dez. 2026: „Möbel stehen einfach in der Mitte“.)",
+       "Menschenverstand (Nutzer-Feedback Dez. 2026)", "hart", 6.0, herkunft="verstand")
 def _h16(layout):
     bef = []
     for m in _boden(layout):
-        if m.typ not in NICHT_IN_DIE_MITTE or m.gehoert_zu or g.an_wand(m, layout.raum, 0.1):
-            continue
-        # (Früher Ausnahme Kommandoposition „Wand hinter dem Stuhl“ – sah im Ergebnis aus wie „Tisch zufällig in der
-        # Mitte“, Nutzer-Feedback Dez. 2026. Jetzt: auch der Schreibtisch berührt eine Wand.)
+        if m.typ not in NICHT_IN_DIE_MITTE or m.gehoert_zu or m.fest:
+            continue                  # fest = bleibt (z. B. Fernseher hängt an der Wand) – Lage nicht änderbar
+        seite = WANDSEITE.get(m.typ)
+        if seite is None:
+            if g.an_wand(m, layout.raum, 0.1):
+                continue
+        else:
+            richtung = m.vorne if seite == "vorne" else m.hinten
+            if g.abstand_zur_wand(m, layout.raum, richtung) <= 0.1:
+                continue
+            if g.an_wand(m, layout.raum, 0.1):
+                # (Kinderzimmer-Test Dez. 2026: der Schreibtisch stand mit der Schmalseite an der Wand, der Stuhl
+                # quer davor – Regel erfüllt, sah aber falsch aus)
+                bef.append(Befund(0.6, f"{m.name} steht quer zur Wand (nur mit der Schmalseite oder dem Stuhl "
+                                       "zur Wand)", m.name))
+                continue
         x1, y1, x2, y2 = m.rechteck
         d = min(x1, y1, layout.raum.breite - x2, layout.raum.tiefe - y2)
         bef.append(Befund(min(1.0, 0.4 + d / 1.0), f"{m.name} steht mitten im Raum ({d:.2f} m von der nächsten Wand)",
@@ -491,7 +508,12 @@ def _k01(layout):
                                   f"{m.name} hat keine Wand im Rücken" + (" (Konsole hilft)" if konsole else ""), m.name))
         elif m.typ == "schreibtisch":
             s = min(1.0, max(0.0, d - 0.9) / 1.2)
-            if s > 0:
+            if s > 0 and g.abstand_zur_wand(m, layout.raum, m.vorne) <= 0.1:
+                # Tisch steht richtig an der Wand (H16) – dann ist offener Raum im Rücken normal; eine hohe Stuhllehne
+                # gibt den Halt. Sonst wäre ein Schreibtisch nie ohne Abzug (H16 und K01 widersprächen sich).
+                bef.append(Befund(min(s, 0.25), f"Hinter dir am {m.name} sind {d:.1f} m offener Raum (Tipp: Stuhl "
+                                                "mit hoher Lehne)", m.name))
+            elif s > 0:
                 bef.append(Befund(s, f"Hinter dir am {m.name} sind {d:.1f} m offener Raum", m.name))
     return bef
 
@@ -733,7 +755,7 @@ def _k12(layout):
         elif m.typ == "schreibtisch":
             d = g.abstand_zur_wand(m, layout.raum, m.vorne)
             if d < 0.3 and not layout.bewohner.viele_bildschirme:
-                bef.append(Befund(0.4, f"Am {m.name} schaust du direkt gegen die Wand (Tipp: tiefer Tisch, Bilder, Pinnwand)", m.name))
+                bef.append(Befund(0.2, f"Am {m.name} schaust du direkt gegen die Wand (Tipp: tiefer Tisch, Bilder, Pinnwand)", m.name))
     return bef
 
 

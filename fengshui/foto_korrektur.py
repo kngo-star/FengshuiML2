@@ -44,10 +44,15 @@ def _schrift(groesse: int):
             return ImageFont.load_default()
 
 
+BETT_BOX_HOEHE = 0.55   # m – Matratzenoberkante; so wird das Bett im Foto gezeichnet
+
+
 def _box_ecken(v: Vermessung, m) -> Optional[list[tuple[float, float]]]:
     """8 Bildpunkte der 3D-Box eines Möbels (unten 0–3, oben 4–7) oder None, falls hinter der Kamera."""
     x1, y1, x2, y2 = m.rechteck
     h = max(0.05, float(m.hoehe))
+    if m.typ == "bett":
+        h = min(h, BETT_BOX_HOEHE)  # Kopfteil-Höhe ließ „Bett hierhin“ wie einen großen Würfel aussehen
     if m.ist_wandobjekt:            # flaches Rechteck an der Wand, ca. Brust- bis Kopfhöhe
         unten = 0.8 if m.typ != "wandregal" else 1.4
         hs = (unten, unten + min(h, 1.2))

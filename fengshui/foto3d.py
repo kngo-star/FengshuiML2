@@ -183,11 +183,45 @@ def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL) -> np.ndarray:
 
 
 # ====================================================================== Masken
+MASKE_RAND = 0.0         # Anteil der Bildbreite – so viel Rand um Möbel zählt nicht als Boden/Wand (0 = aus;
+                         # die Masken aus foto._lauf sind schon großzügig genug)
+MASKE_MIN_TEIL = 0.15   # Teile einer Maske kleiner als 15 % des größten Teils fallen weg
+FENSTER_UEBER_HEIZKOERPER = 0.9   # m Brüstung, wenn ein Heizkörper darunter hängt
+TIEFEN_LUECKE = 0.35    # m – so ein Sprung in der Tiefe trennt Möbel und Hintergrund
+
+
+def _tiefen_cluster(z: np.ndarray, luecke: float = TIEFEN_LUECKE) -> np.ndarray:
+    """Maske für die Punkte, die mit dem Median ohne Tiefensprung > `luecke` zusammenhängen."""
+    if len(z) < 3:
+        return np.ones(len(z), bool)
+    ordnung = np.argsort(z)
+    zs = z[ordnung]
+    spruenge = np.nonzero(np.diff(zs) > luecke)[0]
+    mitte = len(zs) // 2
+    lo = spruenge[spruenge < mitte]
+    hi = spruenge[spruenge >= mitte]
+    a = (lo[-1] + 1) if len(lo) else 0
+    b = (hi[0] + 1) if len(hi) else len(zs)
+    ok = np.zeros(len(z), bool)
+    ok[ordnung[a:b]] = True
+    return ok
+
+
 def maske_aus_erkennung(e: Erkennung, W: int, H: int) -> np.ndarray:
     from PIL import Image, ImageDraw
     m = Image.new("L", (W, H), 0)
     d = ImageDraw.Draw(m)
-    if e.poly and len(e.poly) >= 3:
+    teile = [t for t in (getattr(e, "polys", ()) or ()) if len(t) >= 3]
+    if len(teile) > 1:
+        # kleine abgesprengte Teile weglassen: meist ein Stück vom Nachbarmöbel, das das Modell dazugenommen hat
+        # (Kinderzimmer: ein Stück Schreibtisch hing am Bett und machte es 1 m breiter)
+        import cv2
+        fl = [abs(cv2.contourArea(np.array(t, np.float32))) for t in teile]
+        teile = [t for t, f in zip(teile, fl) if f >= MASKE_MIN_TEIL * max(fl)]
+    if teile:
+        for t in teile:
+            d.polygon([tuple(p) for p in t], fill=1)
+    elif e.poly and len(e.poly) >= 3:
         d.polygon([tuple(p) for p in e.poly], fill=1)
     else:   # nur Box: innere 60 % nehmen, damit weniger Hintergrund drin ist
         x1, y1, x2, y2 = e.box
@@ -769,6 +803,39 @@ def massstab_stimmen(hoehe: np.ndarray, kamerahoehe: float, erkennungen: list, m
 
 # Schrank/Regal: Man sieht nur die Front, oft am Bildrand – die gemessene Mitte liegt weit vor der Wand.
 SCHRANKARTIG = {"schrank", "regal", "kommode"}
+VORNE_ZUR_WAND = {"schreibtisch"}   # Vorderseite (Blick der Person) zur Wand statt Rückseite
+
+
+def wand_rot(typ: str, wand: str) -> int:
+    """Drehung eines Möbels, das an `wand` steht: Rückseite an der Wand, Vorderseite in den Raum. Ausnahme
+    Schreibtisch: man sitzt auf der Raumseite und schaut zur Wand (Kinderzimmer-Test Dez. 2026: der Tisch war
+    verkehrt herum – Stuhlplatz „in der Wand“, Vorher-Score viel zu schlecht)."""
+    nx, ny = WAND_NORMALE[wand]
+    return VEKTOR_ROT[(-nx, -ny)] if typ in VORNE_ZUR_WAND else VEKTOR_ROT[(nx, ny)]
+
+
+def balkontuer_ueber_heizkoerper(raum, heizkoerper: list, hinweise: list) -> list[str]:
+    """Eine „Balkontür“, unter der ein Heizkörper hängt, ist ein Fenster – vor einer Tür hängt nie ein Heizkörper
+    (Kinderzimmer Dez. 2026: Fenster bis zum Heizkörper hinunter wurde als Balkontür erkannt). Ändert die Öffnungen,
+    entfernt den alten Glastür-Hinweis aus `hinweise` und gibt neue Hinweise zurück."""
+    neu = []
+    for o in raum.oeffnungen:
+        if o.typ != "balkontuer":
+            continue
+        for x1, y1, x2, y2 in heizkoerper:
+            a, b = (x1, x2) if o.wand in ("unten", "oben") else (y1, y2)
+            nah = {"unten": y1 < 0.5, "oben": y2 > raum.tiefe - 0.5, "links": x1 < 0.5,
+                   "rechts": x2 > raum.breite - 0.5}[o.wand]
+            if nah and a < o.von + o.breite and o.von < b:
+                o.typ = "fenster"
+                bruestung = max(o.bruestung, FENSTER_UEBER_HEIZKOERPER)
+                o.hoehe = max(0.6, o.hoehe - (bruestung - o.bruestung))
+                o.bruestung = bruestung
+                hinweise[:] = [h for h in hinweise if not (h.startswith("Glastür an Wand") and o.wand in h)]
+                neu.append(f"Unter dem Fenster an der Wand „{o.wand}“ hängt ein Heizkörper – also Fenster, keine "
+                           "Balkontür.")
+                break
+    return neu
 SCHRANK_WANDABSTAND = 1.0     # m – bis so weit vor einer Wand gilt ein Schrank noch als „an der Wand“
 AUF_MOEBEL_HOEHE = 0.6        # m – Unterkante einer Pflanze darüber: steht auf etwas
 TV_AN_DER_WAND = 0.7          # m – Unterkante eines Fernsehers darüber: hängt an der Wand
@@ -947,7 +1014,14 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
     for e, m in zip(erkennungen, masken):
         if e.typ not in ("teppich",):
             alle_masken |= m
-    frei = ~alle_masken[vv, uu]
+    # Optional einen Rand um die Möbel nicht als Boden/Wand nehmen (die Tiefenschätzung verwischt Möbelkanten über
+    # einige Pixel; mit pixelgenauen Masken verbogen diese Punkte Wände und Bildwinkel)
+    rand = int(round(max(W, H) * MASKE_RAND))
+    um = alle_masken
+    if rand > 0:
+        import cv2
+        um = cv2.dilate(alle_masken.astype(np.uint8), np.ones((2 * rand + 1, 2 * rand + 1), np.uint8)) > 0
+    frei = ~um[vv, uu]
 
     # ---------- 1. Boden
     unten = vv > H * 0.45
@@ -1051,9 +1125,11 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             continue
         pts_h = hoehe[sel]
         pts = raumkoord(xy[sel])
-        # Hintergrund, der durch die Maske "durchscheint", entfernen
+        # Hintergrund, der durch die Maske "durchscheint", entfernen: zusammenhängender Tiefenbereich um den Median
+        # (früher fest ±1 m – bei einem Bett, das vom Foto weg 2 m in den Raum reicht, fiel das Kopfende weg und
+        # das Bett lag quer)
         z = P[sel] @ e2
-        ok = np.abs(z - np.median(z)) < 1.0
+        ok = _tiefen_cluster(z)
         pts, pts_h = pts[ok], pts_h[ok]
         if len(pts) < 10:
             continue
@@ -1186,8 +1262,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             mo = bett
             an_wand = False
         elif an_wand:
-            normal = WAND_NORMALE[wand]
-            rot_ = VEKTOR_ROT[normal]                  # Rückseite an der Wand
+            rot_ = wand_rot(e.typ, wand)
             entlang_mass = dx if wand in ("unten", "oben") else dy
             quer_mass = dy if wand in ("unten", "oben") else dx
             # sichtbare Tiefe ist oft zu klein (Rückseite verdeckt) -> mit Standard auffüllen
@@ -1239,6 +1314,9 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             hinweise.append(f"{name} hängt an der Wand – bleibt, wo er ist.")
         moebel.append(mo)
         quelle[name] = idx
+
+    # ---------- 4b. Unter einem Fenster mit Heizkörper ist keine Tür
+    hinweise += balkontuer_ueber_heizkoerper(raum, heizkoerper, hinweise)
 
     # ---------- 5. Tür hinter der Kamera?
     if foto_von_tuer and not raum.zimmertueren:          # eine erkannte Balkontür ist nicht die Zimmertür

@@ -144,6 +144,7 @@ class Erkennung:
     klappe: bool = False                      # „Tür“, die sich als niedrige Abstellraum-Klappe herausgestellt hat
     verworfen: Optional[str] = None           # Grund, warum die Vermessung sie nicht übernommen hat (SegFormer-Tür)
     alternativen: tuple = ()                  # andere Typen, die das Modell an derselben Stelle sah: ((typ, conf), …)
+    polys: tuple = ()                         # alle Außenumrisse der Maske (ein Möbel kann in Teile zerfallen)
 
     def norm(self, w: int, h: int) -> tuple[float, float, float, float]:
         x1, y1, x2, y2 = self.box
@@ -210,7 +211,7 @@ def _lauf(m, zuordnung, rgb, groesse: int, spiegeln: bool, conf: float) -> list[
     H, W = rgb.shape[:2]
     bild = rgb[:, ::-1] if spiegeln else rgb
     res = m.predict(np.ascontiguousarray(bild[:, :, ::-1]), conf=conf, imgsz=groesse, verbose=False)[0]
-    polys = res.masks.xy if getattr(res, "masks", None) is not None else None
+    masken = res.masks.data.cpu().numpy() if getattr(res, "masks", None) is not None else None
     out = []
     for i, b in enumerate(res.boxes):
         label = res.names[int(b.cls)]
@@ -218,11 +219,36 @@ def _lauf(m, zuordnung, rgb, groesse: int, spiegeln: bool, conf: float) -> list[
         if typ is None:
             continue
         x1, y1, x2, y2 = (float(v) for v in b.xyxy[0].tolist())
-        poly = polys[i].round(1).tolist() if polys is not None and len(polys[i]) >= 3 else None
+        teile = _umrisse(masken[i] > 0.5, (H, W)) if masken is not None else []
         if spiegeln:
             x1, x2 = W - x2, W - x1
-            poly = [[round(W - x, 1), y] for x, y in poly] if poly else None
-        out.append(Erkennung(typ, label, float(b.conf), (x1, y1, x2, y2), poly))
+            teile = [[[round(W - x, 1), y] for x, y in t] for t in teile]
+        poly = max(teile, key=len) if teile else None
+        out.append(Erkennung(typ, label, float(b.conf), (x1, y1, x2, y2), poly, polys=tuple(teile)))
+    return out
+
+
+def _umrisse(maske, ziel: tuple = None, min_flaeche: float = 0.0002) -> list:
+    """Alle Außenumrisse einer Maske als Polygone, in Pixeln des Fotos (`ziel` = (H, W); die Maske hat die
+    Auflösung des Modell-Eingangs mit Rand). Früher: Ultralytics' masks.xy hängt die Teile einer zerfallenen Maske
+    zu EINEM Polygon zusammen – gefüllt gab das Löcher und dünne Striche (Bett im Kinderzimmer: nur Kopfteil und
+    vordere Matratze, die Bettdecke fehlte, Bett lag quer). Bewusst NICHT pixelgenau (retina_masks): die etwas
+    großzügigeren Masken halten die verwischten Möbelkanten der Tiefenkarte aus Boden und Wänden heraus – mit
+    pixelgenauen Masken wurde das rote Schlafzimmer 6,1 statt 4,5 m lang."""
+    import cv2
+    import numpy as np
+    h, w = maske.shape[:2]
+    k, _ = cv2.findContours(maske.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    out = []
+    for c in k:
+        if cv2.contourArea(c) < min_flaeche * h * w or len(c) < 3:
+            continue
+        c = c.reshape(-1, 2).astype(np.float32)
+        if ziel is not None and tuple(ziel[:2]) != (h, w):
+            from ultralytics.utils import ops
+            c = np.asarray(ops.scale_coords((h, w), c, ziel, normalize=False), dtype=float)
+        if len(c) >= 3:
+            out.append(np.asarray(c, dtype=float).round(1).tolist())
     return out
 
 
@@ -266,7 +292,7 @@ def fusionieren(laeufe: list[list[Erkennung]], iou: float = 0.5) -> list[Erkennu
         vertreter = max((e for k, e in g if e.typ == typ), key=lambda e: (e.poly is not None, e.conf))
         alt = tuple((t, round(c / n, 3)) for t, c in sorted(summe.items(), key=lambda x: -x[1]) if t != typ)
         out.append(Erkennung(typ, vertreter.label, round((mittel + maximum) / 2, 4), vertreter.box, vertreter.poly,
-                             alternativen=alt))
+                             alternativen=alt, polys=vertreter.polys))
     return out
 
 
@@ -383,7 +409,8 @@ def speichere_erkennungen(erk: list[Erkennung], groesse: tuple[int, int], pfad: 
 def lade_erkennungen(pfad: str) -> tuple[list[Erkennung], tuple[int, int]]:
     with open(pfad, encoding="utf-8") as f:
         d = json.load(f)
-    return [Erkennung(e["typ"], e["label"], e["conf"], tuple(e["box"]), e.get("poly"))
+    return [Erkennung(e["typ"], e["label"], e["conf"], tuple(e["box"]), e.get("poly"),
+                      polys=tuple(e.get("polys") or ()))
             for e in d["erkennungen"]], tuple(d["groesse"])
 
 
@@ -732,7 +759,8 @@ def korrekturen_anwenden(erk: list[Erkennung], korrekturen: Optional[dict]) -> l
         if neu is None or neu == e.typ:
             out.append(e)
         elif neu != "weg":
-            out.append(Erkennung(neu, f"{e.label} → von Hand: {neu}", max(e.conf, 0.95), e.box, e.poly))
+            out.append(Erkennung(neu, f"{e.label} → von Hand: {neu}", max(e.conf, 0.95), e.box, e.poly,
+                                 polys=e.polys))
     return out
 
 
@@ -775,8 +803,8 @@ def kram_maske(erk: list[Erkennung], w: int, h: int):
     import numpy as np
     m = np.zeros((h, w), np.uint8)
     for e in erk:
-        if e.typ in KLEINKRAM and e.poly:
-            cv2.fillPoly(m, [np.array(e.poly, np.int32)], 255)
+        if e.typ in KLEINKRAM and (e.polys or e.poly):
+            cv2.fillPoly(m, [np.array(t, np.int32) for t in (e.polys or [e.poly])], 255)
     return cv2.dilate(m, np.ones((15, 15), np.uint8)) > 0
 
 
