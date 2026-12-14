@@ -301,10 +301,10 @@ NICHT_IN_DIE_MITTE = {"schreibtisch", "klavier", "tv", "aquarium"}
 def _h16(layout):
     bef = []
     for m in _boden(layout):
-        if m.typ not in NICHT_IN_DIE_MITTE or m.gehoert_zu or g.an_wand(m, layout.raum, 0.2):
+        if m.typ not in NICHT_IN_DIE_MITTE or m.gehoert_zu or g.an_wand(m, layout.raum, 0.1):
             continue
-        if m.typ == "schreibtisch" and g.rueckenabstand(m, layout.raum) <= 0.9:
-            continue                     # Kommandoposition: Wand hinter dem Stuhl
+        # (Früher Ausnahme Kommandoposition „Wand hinter dem Stuhl“ – sah im Ergebnis aus wie „Tisch zufällig in der
+        # Mitte“, Nutzer-Feedback Dez. 2026. Jetzt: auch der Schreibtisch berührt eine Wand.)
         x1, y1, x2, y2 = m.rechteck
         d = min(x1, y1, layout.raum.breite - x2, layout.raum.tiefe - y2)
         bef.append(Befund(min(1.0, 0.4 + d / 1.0), f"{m.name} steht mitten im Raum ({d:.2f} m von der nächsten Wand)",
@@ -499,7 +499,7 @@ def _k01(layout):
 @regel("K02", "Kein Fenster im Rücken",
        "Nicht mit dem Rücken/Kopfteil an ein Fenster – besonders nicht an eines, das tiefer als die Hüfte reicht. "
        "Wenn unvermeidbar: Fensterbank höher als das Kopfteil, massives Kopfteil, schwere Vorhänge.",
-       "Kap. 3 Kommandoposition, Kap. 4 Schlafzimmer/Büro", "kommando", 2.5)
+       "Kap. 3 Kommandoposition, Kap. 4 Schlafzimmer/Büro", "kommando", 4.0)
 def _k02(layout):
     bef = []
     for m in _haupt(layout):
