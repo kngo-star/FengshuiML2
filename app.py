@@ -343,7 +343,7 @@ def moebel_vorbereiten(foto, raumtyp, breite, tiefe, art="einrichten"):
         benutzt = [v.erkennungen[i] for i in v.quelle.values() if i < len(v.erkennungen)]
         liste = moebel_liste(benutzt or erk)
         _, rgb = kamera_aus_foto(foto)
-        bild = zeichne_moebel_nummern(rgb, erk, os.path.join(_ordner(), "moebel_nummern.jpg"))
+        bild = zeichne_moebel_nummern(rgb, liste, os.path.join(_ordner(), "moebel_nummern.jpg"))   # gleiche Nummern
         ohne_fenster = not hat_fenster(v)
     except Exception:
         traceback.print_exc()
