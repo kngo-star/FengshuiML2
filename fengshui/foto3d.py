@@ -810,6 +810,9 @@ BODEN_HINTER_WAND = 0.3      # m – so viel Boden darf (Messrauschen) hinter ei
 BETT_LAENGE = 2.0
 BETT_KOPF_HOEHER = 0.12      # m – Kopfteil/Kissen ragen über die Matratze
 BETT_AN_WAND = 0.6           # m – so nah an einer Wand = steht dort an (Messrauschen der Tiefe)
+BETT_SEITE_AN_WAND = 0.95    # m – Längsseite so nah UND andere Seite mehr als doppelt so weit: an der Wand
+BETT_KOPF_AN_WAND = 1.4      # m – Kopfende so nah an einer Wand: steht dort an (ein Bett steht fast nie mit dem
+                             #     Kopfteil frei im Raum; Tiefe am fernen Ende ist oft zu kurz geschätzt)
 
 
 def bett_ausrichten(pts: np.ndarray, pts_h: np.ndarray, raum: Raum, kam_pos, blick, name: str,
@@ -867,14 +870,19 @@ def bett_ausrichten(pts: np.ndarray, pts_h: np.ndarray, raum: Raum, kam_pos, bli
     mitte_a = (lo[a] + laenge / 2) if nah_ist_lo else (hi[a] - laenge / 2)
     kopf_pos = mitte_a + s_kopf * laenge / 2
     wand_kopf = 0.0 if kopf == 0 else L[a]
-    if abs(kopf_pos - wand_kopf) < BETT_AN_WAND:
+    if abs(kopf_pos - wand_kopf) < BETT_KOPF_AN_WAND:
         mitte_a = wand_kopf - s_kopf * laenge / 2
     fuss = (-s_kopf, 0) if a == 0 else (0, -s_kopf)
     mitte_a = float(np.clip(mitte_a, laenge / 2, L[a] - laenge / 2))
     # Längsseite an eine Wand, wenn eine nah ist
-    if lo[q] < BETT_AN_WAND and lo[q] <= L[q] - hi[q]:
+    luecke_lo, luecke_hi = float(lo[q]), float(L[q] - hi[q])
+    klein = min(luecke_lo, luecke_hi)
+    # Eine Seite nah an der Wand, auf der anderen viel Platz: das Bett steht mit der Längsseite an der Wand.
+    # Die Tiefenschätzung lässt Möbel oft 0,5–0,8 m vor der Wand „schweben“ (rotes Schlafzimmer: 0,72 m).
+    an_seite = klein < BETT_AN_WAND or (klein < BETT_SEITE_AN_WAND and klein < 0.5 * max(luecke_lo, luecke_hi))
+    if an_seite and luecke_lo <= luecke_hi:
         mitte_q = breite / 2
-    elif L[q] - hi[q] < BETT_AN_WAND:
+    elif an_seite:
         mitte_q = L[q] - breite / 2
     else:
         mitte_q = float(np.clip((lo[q] + hi[q]) / 2, breite / 2, L[q] - breite / 2))
@@ -1452,6 +1460,7 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: Optional[str]
     if lab is not None:                                  # Raumform: Erker, Nischen, schräge Wände
         from .raumform import umriss_eintragen
         umriss_eintragen(v, lab)
+    himmelsrichtung_setzen(v, pfad)          # Kompass aus dem Foto, falls das Handy ihn gespeichert hat
     return v, erk, tiefe
 
 
@@ -1474,7 +1483,7 @@ def boden_skala_aus_massen(v: "Vermessung", bekannte_breite: Optional[float],
 def als_python_code(lay: Layout) -> str:
     r = lay.raum
     z = ["raum = Raum(", f'    name="{r.name}", breite={r.breite}, tiefe={r.tiefe}, hoehe={r.hoehe},',
-         f'    raumtyp="{r.raumtyp}", nord_wand=None,   # <- Himmelsrichtung bitte ergänzen', "    oeffnungen=["]
+         f'    raumtyp="{r.raumtyp}", nord_wand={r.nord_wand!r},   # Wand nach Norden (None = unbekannt)', "    oeffnungen=["]
     for o in r.oeffnungen:
         extra = f", bruestung={o.bruestung}" if o.ist_fenster else ""
         z.append(f'        Oeffnung("{o.typ}", wand="{o.wand}", von={o.von}, breite={o.breite}{extra}),')
@@ -1547,3 +1556,54 @@ def schreibe_mein_zimmer(v: Vermessung, pfad: str = "mein_zimmer.py", profil: Op
           f"PROFIL = {repr(profil or {})}", ""]
     with open(pfad, "w", encoding="utf-8") as f:
         f.write("\n".join(z))
+
+
+# ====================================================================== Himmelsrichtung
+# Feng Shui braucht die Himmelsrichtung (welche Wand nach Norden zeigt). Handys speichern beim Fotografieren die
+# Kompassrichtung der Kamera im Foto (EXIF „GPSImgDirection“), wenn die Kamera Zugriff auf den Standort hat.
+# Sonst kann man sie in der App angeben (Kompass-App: wohin zeigt das Handy beim Foto?).
+BLICKRICHTUNGEN = {"Norden": 0.0, "Nordosten": 45.0, "Osten": 90.0, "Südosten": 135.0, "Süden": 180.0,
+                   "Südwesten": 225.0, "Westen": 270.0, "Nordwesten": 315.0}
+_WAND_NORMALE_AUSSEN = {"oben": (0.0, 1.0), "unten": (0.0, -1.0), "rechts": (1.0, 0.0), "links": (-1.0, 0.0)}
+
+
+def kompass_aus_foto(pfad: str) -> Optional[float]:
+    """Kompassrichtung der Kamera beim Foto in Grad (0 = Norden, 90 = Osten) aus den EXIF-Daten, sonst None."""
+    try:
+        from PIL import Image
+        gps = Image.open(pfad).getexif().get_ifd(0x8825)
+        wert = gps.get(17)                                  # GPSImgDirection
+        if wert is None:
+            return None
+        grad = float(wert[0]) / float(wert[1]) if isinstance(wert, tuple) else float(wert)
+        return grad % 360.0
+    except Exception:
+        return None
+
+
+def nord_wand_aus_blick(blick, kompass_grad: float) -> str:
+    """Welche Wand zeigt nach Norden? blick = Blickrichtung der Kamera im Grundriss (x rechts, y oben),
+    kompass_grad = Richtung, in die die Kamera zeigte (im Uhrzeigersinn ab Norden)."""
+    w = math.radians(kompass_grad)
+    bx, by = blick
+    # Norden = Blickrichtung um kompass_grad GEGEN den Uhrzeigersinn gedreht
+    nx, ny = bx * math.cos(w) - by * math.sin(w), bx * math.sin(w) + by * math.cos(w)
+    return max(_WAND_NORMALE_AUSSEN, key=lambda k: nx * _WAND_NORMALE_AUSSEN[k][0] + ny * _WAND_NORMALE_AUSSEN[k][1])
+
+
+def himmelsrichtung_setzen(v: "Vermessung", foto: Optional[str] = None, blickrichtung: Optional[str] = None) -> Optional[str]:
+    """Setzt raum.nord_wand aus der Angabe in der App (hat Vorrang) oder aus dem Foto. Gibt die Nordwand zurück."""
+    grad, quelle = None, ""
+    if blickrichtung in BLICKRICHTUNGEN:
+        grad, quelle = BLICKRICHTUNGEN[blickrichtung], f"deiner Angabe (Blick nach {blickrichtung})"
+    elif foto:
+        grad = kompass_aus_foto(foto)
+        quelle = f"dem Kompass im Foto ({grad:.0f}°)" if grad is not None else ""
+    if grad is None:
+        return None
+    wand = nord_wand_aus_blick(v.kamera_blick, grad)
+    v.layout.raum.nord_wand = wand
+    text = f"Himmelsrichtung aus {quelle}: Die Wand „{wand}“ zeigt nach Norden."
+    if text not in v.hinweise:
+        v.hinweise = [h for h in v.hinweise if not h.startswith("Himmelsrichtung aus")] + [text]
+    return wand

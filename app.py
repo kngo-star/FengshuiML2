@@ -85,7 +85,8 @@ def _fehler(fehler: Exception) -> gr.Error:
 
 # ====================================================================== 🛋 Leeres Zimmer einrichten
 def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, tuer_stelle=None, foto_gegen=None,
-                  raumform=None, moebel_tabelle=None, moebel_schluessel=None, demo=False, fortschritt=gr.Progress()):
+                  raumform=None, moebel_tabelle=None, moebel_schluessel=None, blickrichtung=None, demo=False,
+                  fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
@@ -106,6 +107,7 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
                 fortschritt(0.05, desc="Vermesse das Zimmer aus zwei Fotos (dauert etwa doppelt so lange) …")
             v = _vermessung(foto, raumtyp, breite, tiefe, foto_gegen,
                             korrekturen=_korrekturen(moebel_tabelle, moebel_schluessel))
+            himmelsrichtung_setzen(v, foto, blickrichtung)
             from fengshui.raumform_wahl import anwenden as raumform_anwenden
             raumform_anwenden(v, raumform)                # Raumform, die du unter dem Foto angetippt hast
             # Ohne Tipp: aus dem Foto schätzen. Ist die Tür dort unsicher, wird trotzdem sofort mit der besten
@@ -145,6 +147,21 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
 
 _VERMESSUNGEN: dict = {}     # Foto → (Vermessung, Erkennungen): Grundriss zum Antippen, Tür-Tipp und Analyse
                              # nutzen dieselbe Vermessung – das Foto wird nur einmal gerechnet (spart ~1 Minute)
+
+
+def himmelsrichtung_setzen(v, foto, blickrichtung):
+    from fengshui.foto3d import himmelsrichtung_setzen as setzen
+    return setzen(v, foto, None if blickrichtung in (None, "", AUTO_RICHTUNG) else blickrichtung)
+
+
+AUTO_RICHTUNG = "automatisch (Kompass im Foto)"
+
+
+def _richtung_auswahl():
+    from fengshui.foto3d import BLICKRICHTUNGEN
+    return gr.Dropdown([AUTO_RICHTUNG] + list(BLICKRICHTUNGEN), value=AUTO_RICHTUNG,
+                       label="🧭 Wohin hast du beim Foto geschaut? (Kompass-App)",
+                       info="Für die Himmelsrichtungs-Regeln. Handyfotos mit Standort haben das schon gespeichert.")
 
 
 def _vermessung_erk(foto: str, raumtyp: str, breite, tiefe=None, art: str = "einrichten", foto_gegen=None,
@@ -362,7 +379,7 @@ def raumform_gewaehlt(optionen, text, evt: gr.SelectData):
 
 # ====================================================================== 🪄 Zimmer verbessern
 def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstellen="gross",
-                  moebel_tabelle=None, moebel_schluessel=None, fortschritt=gr.Progress()):
+                  moebel_tabelle=None, moebel_schluessel=None, blickrichtung=None, fortschritt=gr.Progress()):
     if not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen.")
     from fengshui.foto_korrektur import foto_korrigieren
@@ -371,6 +388,7 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstel
         fortschritt(0.05, desc="Erkenne Möbel und vermesse das Zimmer (beim ersten Mal: Modelle laden) …")
         vermessung = _vermessung_erk(foto, raumtyp, breite, tiefe, "verbessern",
                                      korrekturen=_korrekturen(moebel_tabelle, moebel_schluessel))
+        himmelsrichtung_setzen(vermessung[0], foto, blickrichtung)
         fortschritt(0.4, desc="Suche eine bessere Anordnung …")
         r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=_ja(paar)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None,
@@ -438,6 +456,7 @@ def seite() -> gr.Blocks:
                                               allow_preview=False, visible=False, elem_id="raumform")
                     form_optionen, form_wahl = gr.State(None), gr.State(None)
                     moebel_text, moebel_bild, moebel_tab, moebel_keys = _moebel_bedienung()
+                    richtung = _richtung_auswahl()
                     with gr.Accordion("📷 Zweites Foto (optional) – genauer, und die Tür wird gesehen", open=False):
                         foto_gegen = gr.Image(type="filepath", label="Foto aus der gegenüberliegenden Ecke", height=200,
                                               sources=["upload", "clipboard"])
@@ -476,7 +495,7 @@ def seite() -> gr.Blocks:
             form_galerie.select(raumform_gewaehlt, [form_optionen, form_text], [form_wahl, form_text])
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, plan, ansicht3d]
             los.click(einrichten_ui, [foto, raum, stil, budget, paar, pflanzen, breite, tiefe, tuer_stelle,
-                                      foto_gegen, form_wahl, moebel_tab, moebel_keys], aus)
+                                      foto_gegen, form_wahl, moebel_tab, moebel_keys, richtung], aus)
             demo.click(demo_ui, [raum, stil, budget, paar, pflanzen], aus)
 
         with gr.Tab("🪄 Zimmer verbessern"):
@@ -495,6 +514,7 @@ def seite() -> gr.Blocks:
                                 "besonders bei Fotos aus WhatsApp & Co. (dort fehlen die Kameradaten).</small>")
                     tuer_teile2 = _tuer_bedienung("verbessern")
                     moebel_text2, moebel_bild2, moebel_tab2, moebel_keys2 = _moebel_bedienung()
+                    richtung2 = _richtung_auswahl()
                     umstellen2 = gr.Radio([("Komplett neu ordnen", "gross"), ("Nur wenig verschieben", "wenig")],
                                           value="gross", label="Wie viel darf umgestellt werden?")
                     los2 = gr.Button("🔍 Analysieren und verbessern", variant="primary")
@@ -514,7 +534,7 @@ def seite() -> gr.Blocks:
                 ereignis2.then(lambda f, r, b, t: moebel_vorbereiten(f, r, b, t, "verbessern"),
                                [foto2, raum2, breite2, tiefe2], [moebel_bild2, moebel_tab2, moebel_text2, moebel_keys2])
             los2.click(verbessern_ui, [foto2, raum2, paar2, breite2, tiefe2, tuer_stelle2, umstellen2, moebel_tab2,
-                                       moebel_keys2],
+                                       moebel_keys2, richtung2],
                        [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2, ansicht3d2, plan2])
 
         gr.Markdown("<small>Feng Shui ist ein Gestaltungs-Regelwerk, keine wissenschaftlich belegte Wirkung. "

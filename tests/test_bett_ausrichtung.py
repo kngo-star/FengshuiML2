@@ -46,3 +46,22 @@ def test_schreibtisch_mitten_im_raum_ist_hart_verboten():
     assert e.befunde["H16"]
     t.y = 4.0 - 0.3                                       # an der Wand: in Ordnung
     assert not bewerte(Layout(raum, [t], Bewohner())).befunde["H16"]
+
+
+def test_bett_schwebt_nicht_vor_der_wand():
+    """Rotes Schlafzimmer (Originalfoto): Bettpunkte 0,72 m vor der linken Wand, auf der anderen Seite 1,76 m frei,
+    Kopfende 1,3 m vor der Fensterwand – im Foto steht das Bett an beiden Wänden. Früher: Bett mitten im Raum."""
+    raum = Raum("R", 4.44, 4.06)
+    pts = _punkte(1.62, 3.14, 1.76, 3.34)
+    h = np.full(len(pts), 0.5)
+    b = bett_ausrichten(pts, h, raum, (0.3, 0.71), (0.92, 0.39), "Bett", 0.56)
+    assert b.rot == 270
+    assert abs(b.rechteck[2] - raum.breite) < 0.01 and abs(b.rechteck[3] - raum.tiefe) < 0.01
+
+
+def test_freistehendes_doppelbett_bleibt_mittig():
+    raum = Raum("R", 4.0, 4.5)
+    pts = _punkte(1.2, 2.8, 2.3, 4.4)                     # Kopf an der oberen Wand, links/rechts je 1,2 m frei
+    h = np.where(pts[:, 1] > 4.1, 1.0, 0.45)
+    b = bett_ausrichten(pts, h, raum, (2.0, 0.3), (0.0, 1.0), "Bett", 1.0)
+    assert b.rot == 180 and 1.7 < b.x < 2.3
