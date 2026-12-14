@@ -143,6 +143,7 @@ class Erkennung:
     poly: Optional[list] = None               # Umriss [[x, y], …] in Pixeln (nur Segmentierungsmodelle wie YOLOE)
     klappe: bool = False                      # „Tür“, die sich als niedrige Abstellraum-Klappe herausgestellt hat
     verworfen: Optional[str] = None           # Grund, warum die Vermessung sie nicht übernommen hat (SegFormer-Tür)
+    alternativen: tuple = ()                  # andere Typen, die das Modell an derselben Stelle sah: ((typ, conf), …)
 
     def norm(self, w: int, h: int) -> tuple[float, float, float, float]:
         x1, y1, x2, y2 = self.box
@@ -263,7 +264,9 @@ def fusionieren(laeufe: list[list[Erkennung]], iou: float = 0.5) -> list[Erkennu
         mittel = sum(je_lauf.values()) / n
         maximum = max(je_lauf.values())
         vertreter = max((e for k, e in g if e.typ == typ), key=lambda e: (e.poly is not None, e.conf))
-        out.append(Erkennung(typ, vertreter.label, round((mittel + maximum) / 2, 4), vertreter.box, vertreter.poly))
+        alt = tuple((t, round(c / n, 3)) for t, c in sorted(summe.items(), key=lambda x: -x[1]) if t != typ)
+        out.append(Erkennung(typ, vertreter.label, round((mittel + maximum) / 2, 4), vertreter.box, vertreter.poly,
+                             alternativen=alt))
     return out
 
 
@@ -680,8 +683,20 @@ KORREKTUR_TYPEN = {
     "schrank": "schrank", "kleiderschrank": "schrank", "kommode": "kommode", "regal": "regal", "nachttisch": "nachttisch",
     "schreibtisch": "schreibtisch", "pult": "schreibtisch", "klavier": "klavier", "pflanze": "pflanze", "tv": "tv",
     "fernseher": "tv", "couchtisch": "couchtisch", "stehleuchte": "stehleuchte", "stehlampe": "stehleuchte",
-    "spiegel": "spiegel", "teppich": "teppich",
+    "spiegel": "spiegel", "teppich": "teppich", "stuhl/hocker": "stuhl", "tischlampe": "tischleuchte",
+    "tischleuchte": "tischleuchte", "bild": "bild", "etagenbett": "etagenbett", "aquarium": "aquarium",
+    "sideboard": "kommode", "wardrobe": "schrank",
 }
+
+
+UNSICHER_CONF = 0.5     # darunter fragt die App nach („❓ bitte prüfen“)
+
+
+def ist_unsicher(e: Erkennung) -> bool:
+    """Unsicher = geringe Sicherheit ODER ein anderer Typ war an derselben Stelle fast genauso stark."""
+    if e.conf < UNSICHER_CONF:
+        return True
+    return bool(e.alternativen) and e.alternativen[0][1] >= 0.6 * e.conf
 
 
 def ist_moebel(typ: str) -> bool:
@@ -733,12 +748,65 @@ def zeichne_moebel_nummern(rgb, erk: list[Erkennung], ziel: str) -> str:
         schrift = ImageFont.load_default()
     farben = [(230, 57, 70), (42, 157, 143), (233, 196, 106), (69, 123, 157), (244, 162, 97), (131, 56, 236)]
     for i, e in enumerate(moebel_liste(erk), 1):
-        f = farben[(i - 1) % len(farben)]
+        unsicher = ist_unsicher(e)
+        f = (255, 140, 0) if unsicher else farben[(i - 1) % len(farben)]
         x1, y1, x2, y2 = e.box
-        d.rectangle([x1, y1, x2, y2], outline=f, width=st)
-        text = f"{i} {e.typ}"
+        d.rectangle([x1, y1, x2, y2], outline=f, width=st * (2 if unsicher else 1))
+        text = f"{i} {e.typ}" + (" ?" if unsicher else "")
         tb = d.textbbox((x1, y1), text, font=schrift)
         d.rectangle([x1, y1, tb[2] + 8, tb[3] + 6], fill=f)
         d.text((x1 + 4, y1 + 2), text, fill="white", font=schrift)
     img.save(ziel, quality=90)
     return ziel
+
+
+# ------------------------------------------------------------------ Aufräumen vor der Erkennung
+# Kleider, Kartons und Kram verdecken Möbel und den Boden. Getestet (Dez. 2026, rotes Schlafzimmer, 12 % des Bildes
+# Kram): Kram per LaMa wegretuschiert -> der Kleiderschrank am Bildrand wird gefunden, den das Modell im
+# unaufgeräumten Foto nie sah. Aber: im fast aufgeräumten möblierten Schlafzimmer (1 % Kram) ging dafür eine
+# Kommode verloren. Darum: nur bei viel Kram, und nur als ZUSATZ – Möbel aus dem aufgeräumten Bild kommen dazu,
+# wo das Original nichts hat; nichts aus dem Original fällt weg.
+AUFRAEUMEN_AB = 0.05        # Anteil des Bildes mit Kram, ab dem aufgeräumt wird
+AUFRAEUMEN_CONF = 0.3
+
+
+def kram_maske(erk: list[Erkennung], w: int, h: int):
+    import cv2
+    import numpy as np
+    m = np.zeros((h, w), np.uint8)
+    for e in erk:
+        if e.typ in KLEINKRAM and e.poly:
+            cv2.fillPoly(m, [np.array(e.poly, np.int32)], 255)
+    return cv2.dilate(m, np.ones((15, 15), np.uint8)) > 0
+
+
+def aufgeraeumt_erkennen(pfad: str, erk: list[Erkennung], conf: float = 0.2) -> list[Erkennung]:
+    """Zusätzliche Möbel aus einer aufgeräumten Kopie des Fotos (Kram wegretuschiert). Leer, wenn kaum Kram."""
+    import os
+    import tempfile
+    import numpy as np
+    from PIL import Image
+    rgb = np.asarray(Image.open(pfad).convert("RGB"))
+    h, w = rgb.shape[:2]
+    maske = kram_maske(erk, w, h)
+    if maske.mean() < AUFRAEUMEN_AB:
+        return []
+    try:
+        from .foto_korrektur import _lama
+        sauber = _lama(rgb, maske)
+    except Exception as fehler:               # kein LaMa (offline): dann eben ohne
+        print(f"⚠ Aufräumen übersprungen ({fehler.__class__.__name__}).")
+        return []
+    tmp = os.path.join(tempfile.gettempdir(), "fengshui_aufgeraeumt.jpg")
+    Image.fromarray(sauber).save(tmp, quality=95)
+    neu, _ = erkenne(tmp, conf=conf, zweite_meinung=None)
+    extra = []
+    for e in neu:
+        if not ist_moebel(e.typ) or e.conf < AUFRAEUMEN_CONF:
+            continue
+        if any(_iou(e.box, k.box) > 0.3 or _enthalten(e.box, k.box) > 0.6 or _enthalten(k.box, e.box) > 0.6
+               for k in erk if ist_moebel(k.typ) or k.typ in OEFFNUNGEN):
+            continue
+        e.label = e.label + " (aufgeräumt)"
+        extra.append(e)
+    return extra

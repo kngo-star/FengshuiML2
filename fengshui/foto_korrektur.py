@@ -375,12 +375,13 @@ def _diagnose_speichern(pfad: str, rgb: np.ndarray, erk: list, v: Vermessung, da
 # Mindestgewinn je Änderung. „gross“: Nutzer wollen eine echte Neuanordnung sehen, keine 30-cm-Schubser
 # (Feedback Dez. 2026: „nicht nur minimal Bewegung“).
 UMSTELLEN = {
-    "gross": {"preis_pro_meter": 0.15, "preis_drehung": 0.2, "grundpreis": 0.3, "min_gewinn": 0.8},
+    "gross": {"preis_pro_meter": 0.15, "preis_drehung": 0.2, "grundpreis": 0.3, "min_gewinn": 0.8, "neu_planen": True},
     "wenig": {"preis_pro_meter": 1.0, "preis_drehung": 1.0, "grundpreis": 2.0, "min_gewinn": 3.0},
 }
 # Strafe für Möbel in Bereiche, die das Foto nicht zeigt (dort könnte etwas stehen): beim kompletten Neuordnen
 # nur ein Abschlag, sonst darf das Bett nie an die Wand neben der Kamera – auch wenn sie dort frei ist.
 UNSICHTBAR_GEWICHT = {"gross": 4.0, "wenig": 40.0}
+HINDERNIS_GEWICHT = 20.0      # je Möbel × Anteil auf einem Hindernis (Heizkörper, Pfosten …)
 
 
 def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "ausgabe",
@@ -432,8 +433,17 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
     aufwand = UMSTELLEN.get(umstellen, UMSTELLEN["wenig"])
     if umstellen == "wenig":
         aufwand = dict(aufwand, preis_pro_meter=preis_pro_meter)
-    neu, e_neu, aenderungen, e_ist = korrigiere(ist, gewichte, **aufwand, ausgabe=False,
-                                                zusatzkosten=lambda lay: v.unsichtbar_strafe(lay, UNSICHTBAR_GEWICHT.get(umstellen, 40.0)))
+    def zusatzkosten(lay):
+        # nicht gesehene Bereiche + feste Hindernisse aus dem Foto (Heizkörper samt Freiraum, Pfosten, Nischen):
+        # ohne Letzteres stellte „Zimmer verbessern“ das Bett vor den Heizkörper
+        k = v.unsichtbar_strafe(lay, UNSICHTBAR_GEWICHT.get(umstellen, 40.0))
+        for m in lay.moebel:
+            if m.ist_wandobjekt or m.ist_deckenobjekt or m.typ in ("teppich",):
+                continue
+            k += HINDERNIS_GEWICHT * v.hindernis_anteil(m.rechteck)
+        return k
+
+    neu, e_neu, aenderungen, e_ist = korrigiere(ist, gewichte, **aufwand, ausgabe=False, zusatzkosten=zusatzkosten)
     korr, erkl, legende = korrigiere_foto(rgb, v, neu, aenderungen)
     from .analyse import analysiere
     from .foto import foto_empfehlungen

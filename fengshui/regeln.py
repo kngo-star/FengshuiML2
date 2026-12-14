@@ -520,6 +520,30 @@ def _k02(layout):
     return bef
 
 
+@regel("K18", "Bett nicht längs unter dem Fenster",
+       "Auch mit der Längsseite gehört das Bett nicht direkt unter ein Fenster oder vor eine Balkontür: Zugluft, "
+       "Kälte, und das Chi strömt am Schläfer vorbei hinaus. Besser an eine feste Wand.",
+       "Menschenverstand (Erweiterung von SZ-20 „Nicht ans Fenster“ auf die Längsseite)", "kommando", 1.0,
+       herkunft="verstand")
+def _k18(layout):
+    bef = []
+    for m in _haupt(layout):
+        if m.typ != "bett":
+            continue
+        x1, y1, x2, y2 = m.rechteck
+        r = layout.raum
+        seiten = {"links": (x1, y1, y2), "rechts": (r.breite - x2, y1, y2), "unten": (y1, x1, x2),
+                  "oben": (r.tiefe - y2, x1, x2)}
+        hinten = VEKTOR_WAND[m.hinten]
+        for wand, (abstand, a, b) in seiten.items():
+            if wand == hinten or abstand > 0.35:
+                continue                       # Kopfende prüft K02
+            for f in g.oeffnungen_an_wand(r, wand, a, b, nur=("fenster", "balkontuer")):
+                s = 1.0 if f.typ == "balkontuer" or f.bruestung < 0.6 else 0.6
+                bef.append(Befund(s, f"{m.name} steht längs vor dem Fenster/der Balkontür an der Wand „{wand}“", m.name))
+    return bef
+
+
 @regel("K03", "Tür im Blick",
        "Von Bett, Sofa und Schreibtisch aus soll man die Zimmertür sehen, ohne sich umzudrehen. "
        "Am Schreibtisch ist seitlich zur Tür noch ok – aber nie mit dem Rücken zur Tür.",
