@@ -165,9 +165,16 @@ def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL) -> np.ndarray:
     from PIL import Image
 
     proc, net, geraet = _tiefennetz(modell)
-    eingabe = proc(images=Image.fromarray(rgb), return_tensors="pt").to(geraet)
-    with torch.no_grad():
-        tiefe = net(**eingabe).predicted_depth.float().cpu()          # (1, h, w)
+    try:
+        with torch.no_grad():
+            tiefe = net(**proc(images=Image.fromarray(rgb), return_tensors="pt").to(geraet)).predicted_depth.float().cpu()
+    except Exception:
+        if geraet == "cpu":
+            raise
+        net = net.to("cpu")
+        _TIEFENNETZ[modell] = (proc, net, "cpu")
+        with torch.no_grad():
+            tiefe = net(**proc(images=Image.fromarray(rgb), return_tensors="pt")).predicted_depth.float().cpu()
     tiefe = torch.nn.functional.interpolate(tiefe.unsqueeze(1), size=rgb.shape[:2], mode="bicubic",
                                             align_corners=False)[0, 0]
     return tiefe.clamp(min=0.05).numpy().astype(np.float32)
