@@ -166,3 +166,76 @@ def test_zimmer_verbessern_mit_korrektur():
     neu = {m["name"]: m for m in d["vorschlag"]["moebel"]}
     assert heute["Bett"]["rot"] == 270 and "Schrank" in heute
     assert (neu["Schrank"]["x"], neu["Schrank"]["y"]) == (heute["Schrank"]["x"], heute["Schrank"]["y"])
+
+
+def _mit_erkennungen():
+    """Aminas Fall mit Erkennungs-Boxen, wie aus dem Foto (Bett = Box 0, Schreibtisch = Box 1)."""
+    from fengshui.foto import Erkennung
+    v = _aminas_fall()
+    v.erkennungen = [Erkennung("bett", "bed", 0.9, (500, 400, 900, 800)),
+                     Erkennung("schreibtisch", "desk", 0.8, (50, 300, 250, 600))]
+    v.quelle = {"Bett": 0, "Schreibtisch": 1}
+    return v
+
+
+def test_korrektur_findet_moebel_ueber_die_box_auch_mit_neuem_namen():
+    """Wird in der Möbelliste ② aus dem Bett ein anderes Möbel (neuer Name), bleibt die Drehung trotzdem dran."""
+    v = _mit_erkennungen()
+    k = gk.drehen(v, None, "Bett", -90)
+    k = gk.entfernen(k, "Schreibtisch", v)
+    assert k["boxen"] == {"Bett": "500,400,900,800", "Schreibtisch": "50,300,250,600"}
+    neu = copy.deepcopy(v)                                # neue Vermessung: andere Namen, gleiche Boxen
+    neu.layout.nach_name("Bett").name = "Tagesbett"
+    neu.layout.nach_name("Schreibtisch").name = "Kommode"
+    neu.quelle = {"Tagesbett": 0, "Kommode": 1}
+    gk.anwenden(neu, k)
+    assert [m.name for m in neu.layout.moebel] == ["Tagesbett", "Sofa"]
+    assert neu.layout.nach_name("Tagesbett").rot == 270
+    # Box nicht mehr da (in der Liste auf „weg“ gestellt): nicht aus Versehen ein anderes Möbel gleichen Namens drehen
+    ohne = copy.deepcopy(v)
+    ohne.erkennungen[0].box = (1, 2, 3, 4)
+    gk.anwenden(ohne, k)
+    assert ohne.layout.nach_name("Bett").rot == 0
+
+
+def test_moebelliste_vorschau():
+    from fengshui.foto import box_schluessel
+    v = _mit_erkennungen()
+    gk.moebelliste_anwenden(v, {box_schluessel(v.erkennungen[0]): "weg",
+                                box_schluessel(v.erkennungen[1]): "klavier"})
+    assert [(m.name, m.typ) for m in v.layout.moebel] == [("Klavier", "klavier"), ("Sofa", "sofa")]
+    assert v.quelle == {"Bett": 0, "Klavier": 1}
+
+
+def test_eingezeichnet_ersetzt_nur_dieselbe_art_und_gibt_beim_loeschen_zurueck():
+    v = _aminas_fall()
+    v.layout.moebel.append(Moebel("schrank", 0.3, 1.4, 2.1, "Schrank", x=0.75, y=3.4, rot=180))   # Streifen
+    k, name = gk.hinzufuegen(v, None, "schrank", (0.0, 4.1), (1.2, 2.0))
+    assert name == "Schrank 2" and gk.ersetzte(k, name) == ["Schrank"] and "Schreibtisch" not in k["weg"]
+    namen = {m.name for m in _angewendet(v, k).layout.moebel}
+    assert "Schrank" not in namen and "Schreibtisch" in namen, "Schreibtisch liegt halb drin, ist aber kein Schrank"
+    assert "ersetzt Schrank aus dem Foto" in " ".join(gk.beschreibung(k))
+    assert "Schrank entfernt" not in gk.beschreibung(k)
+    k = gk.entfernen(k, name)
+    assert {"Schrank", "Schreibtisch"} <= {m.name for m in _angewendet(v, k).layout.moebel}
+
+
+def test_zu_tief_eingezeichneter_schrank_gibt_einen_hinweis():
+    v = _aminas_fall()
+    k, name = gk.hinzufuegen(v, None, "schrank", (0.0, 4.1), (1.21, 2.0))     # wie in Aminas Bericht: 1,21 m tief
+    assert "1.21 m tief" in gk.ungewoehnlich(k, name)
+    k, name = gk.hinzufuegen(v, k, "schrank", (3.4, 4.1), (2.8, 3.0))
+    assert gk.ungewoehnlich(k, name) is None
+
+
+def test_harte_strafe_zaehlt_jeden_verstoss():
+    """Überlappen zwei feste Schränke schon (unvermeidbar), muss eine weitere Überlappung trotzdem mehr kosten –
+    sonst stellte der Optimierer den Couchtisch in den Schrank (Aminas Bericht)."""
+    from fengshui.bewertung import bewerte
+    v = _aminas_fall()
+    lay = v.layout
+    lay.moebel += [Moebel("schrank", 2.0, 1.2, 2.1, "Schrank", x=0.6, y=3.1, rot=90, fest=True),
+                   Moebel("schrank", 0.3, 1.4, 2.1, "Schrank 2", x=0.98, y=3.4, rot=180, fest=True)]
+    ohne = bewerte(lay).harte_strafe
+    lay.moebel.append(Moebel("couchtisch", 0.6, 0.6, 0.45, "Couchtisch", x=1.0, y=2.8))
+    assert bewerte(lay).harte_strafe > ohne + 1

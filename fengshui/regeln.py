@@ -289,6 +289,46 @@ def _vor_kante(m: Moebel, tiefe: float) -> g.Rect:
     return _zone_vorne(m, tiefe)
 
 
+NICHT_IN_DIE_MITTE = {"schreibtisch", "klavier", "tv", "aquarium"}
+
+
+# Welche Seite gehört an die Wand? Schreibtisch: die Tischkante gegenüber vom Stuhl (vorne – dorthin schaut man),
+# Klavier/Fernseher: die Rückseite. Aquarium: egal.
+WANDSEITE = {"schreibtisch": "vorne", "klavier": "hinten", "tv": "hinten"}
+
+
+@regel("H16", "Schreibtisch & Co. stehen richtig an der Wand",
+       "Schreibtisch, Klavier, Fernseher und Aquarium stehen an einer Wand – und zwar mit der langen Seite: der "
+       "Schreibtisch mit der Tischkante gegenüber vom Stuhl, Klavier und Fernseher mit der Rückseite. Ein Tisch, der "
+       "irgendwo in der Mitte steht oder nur mit der Schmalseite die Wand berührt, ist im Weg und wirkt zufällig. "
+       "(Menschenverstand – Nutzer-Feedback Dez. 2026: „Möbel stehen einfach in der Mitte“.)",
+       "Menschenverstand (Nutzer-Feedback Dez. 2026)", "hart", 6.0, herkunft="verstand")
+def _h16(layout):
+    bef = []
+    for m in _boden(layout):
+        if m.typ not in NICHT_IN_DIE_MITTE or m.gehoert_zu or m.fest:
+            continue                  # fest = bleibt (z. B. Fernseher hängt an der Wand) – Lage nicht änderbar
+        seite = WANDSEITE.get(m.typ)
+        if seite is None:
+            if g.an_wand(m, layout.raum, 0.1):
+                continue
+        else:
+            richtung = m.vorne if seite == "vorne" else m.hinten
+            if g.abstand_zur_wand(m, layout.raum, richtung) <= 0.1:
+                continue
+            if g.an_wand(m, layout.raum, 0.1):
+                # (Kinderzimmer-Test Dez. 2026: der Schreibtisch stand mit der Schmalseite an der Wand, der Stuhl
+                # quer davor – Regel erfüllt, sah aber falsch aus)
+                bef.append(Befund(0.6, f"{m.name} steht quer zur Wand (nur mit der Schmalseite oder dem Stuhl "
+                                       "zur Wand)", m.name))
+                continue
+        x1, y1, x2, y2 = m.rechteck
+        d = min(x1, y1, layout.raum.breite - x2, layout.raum.tiefe - y2)
+        bef.append(Befund(min(1.0, 0.4 + d / 1.0), f"{m.name} steht mitten im Raum ({d:.2f} m von der nächsten Wand)",
+                          m.name))
+    return bef
+
+
 @regel("H08", "Schränke stehen an der Wand",
        "Schränke, Kommoden und Regale stehen mit der Rückseite an einer Wand – frei im Raum wirken sie wie ein "
        "Hindernis und kippen leichter. (Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",
@@ -468,7 +508,12 @@ def _k01(layout):
                                   f"{m.name} hat keine Wand im Rücken" + (" (Konsole hilft)" if konsole else ""), m.name))
         elif m.typ == "schreibtisch":
             s = min(1.0, max(0.0, d - 0.9) / 1.2)
-            if s > 0:
+            if s > 0 and g.abstand_zur_wand(m, layout.raum, m.vorne) <= 0.1:
+                # Tisch steht richtig an der Wand (H16) – dann ist offener Raum im Rücken normal; eine hohe Stuhllehne
+                # gibt den Halt. Sonst wäre ein Schreibtisch nie ohne Abzug (H16 und K01 widersprächen sich).
+                bef.append(Befund(min(s, 0.25), f"Hinter dir am {m.name} sind {d:.1f} m offener Raum (Tipp: Stuhl "
+                                                "mit hoher Lehne)", m.name))
+            elif s > 0:
                 bef.append(Befund(s, f"Hinter dir am {m.name} sind {d:.1f} m offener Raum", m.name))
     return bef
 
@@ -476,7 +521,7 @@ def _k01(layout):
 @regel("K02", "Kein Fenster im Rücken",
        "Nicht mit dem Rücken/Kopfteil an ein Fenster – besonders nicht an eines, das tiefer als die Hüfte reicht. "
        "Wenn unvermeidbar: Fensterbank höher als das Kopfteil, massives Kopfteil, schwere Vorhänge.",
-       "Kap. 3 Kommandoposition, Kap. 4 Schlafzimmer/Büro", "kommando", 2.5)
+       "Kap. 3 Kommandoposition, Kap. 4 Schlafzimmer/Büro", "kommando", 4.0)
 def _k02(layout):
     bef = []
     for m in _haupt(layout):
@@ -494,6 +539,30 @@ def _k02(layout):
             else:
                 s = 0.3
             bef.append(Befund(s, f"{m.name} hat ein Fenster ({f.wand}, Brüstung {f.bruestung:.2f} m) im Rücken", m.name))
+    return bef
+
+
+@regel("K18", "Bett nicht längs unter dem Fenster",
+       "Auch mit der Längsseite gehört das Bett nicht direkt unter ein Fenster oder vor eine Balkontür: Zugluft, "
+       "Kälte, und das Chi strömt am Schläfer vorbei hinaus. Besser an eine feste Wand.",
+       "Menschenverstand (Erweiterung von SZ-20 „Nicht ans Fenster“ auf die Längsseite)", "kommando", 1.0,
+       herkunft="verstand")
+def _k18(layout):
+    bef = []
+    for m in _haupt(layout):
+        if m.typ != "bett":
+            continue
+        x1, y1, x2, y2 = m.rechteck
+        r = layout.raum
+        seiten = {"links": (x1, y1, y2), "rechts": (r.breite - x2, y1, y2), "unten": (y1, x1, x2),
+                  "oben": (r.tiefe - y2, x1, x2)}
+        hinten = VEKTOR_WAND[m.hinten]
+        for wand, (abstand, a, b) in seiten.items():
+            if wand == hinten or abstand > 0.35:
+                continue                       # Kopfende prüft K02
+            for f in g.oeffnungen_an_wand(r, wand, a, b, nur=("fenster", "balkontuer")):
+                s = 1.0 if f.typ == "balkontuer" or f.bruestung < 0.6 else 0.6
+                bef.append(Befund(s, f"{m.name} steht längs vor dem Fenster/der Balkontür an der Wand „{wand}“", m.name))
     return bef
 
 
@@ -686,7 +755,7 @@ def _k12(layout):
         elif m.typ == "schreibtisch":
             d = g.abstand_zur_wand(m, layout.raum, m.vorne)
             if d < 0.3 and not layout.bewohner.viele_bildschirme:
-                bef.append(Befund(0.4, f"Am {m.name} schaust du direkt gegen die Wand (Tipp: tiefer Tisch, Bilder, Pinnwand)", m.name))
+                bef.append(Befund(0.2, f"Am {m.name} schaust du direkt gegen die Wand (Tipp: tiefer Tisch, Bilder, Pinnwand)", m.name))
     return bef
 
 

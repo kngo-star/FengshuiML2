@@ -992,9 +992,9 @@ def tuer_frage_text(v) -> str:
         vermutung += (" Die kleine Tür (" + ", ".join(f"ca. {o.hoehe:.1f} m hoch" for o in klappen) +
                       ") habe ich als **Abstellraum-/Kniestock-Klappe** gewertet, nicht als Zimmertür.")
     return ("### 📍 Wo ist die Zimmertür?\n" + vermutung + " Die Tür bestimmt, wo das Bett hin darf.\n\n"
-            "Bitte bei **„Wo ist die Zimmertür?“** auswählen – standest du beim Foto in der Tür, nimm "
-            "**„ich stand beim Foto in der Tür“**. Noch genauer: bei **„Abstand der Tür zur Ecke“** die Meter "
-            "eintragen. Dann nochmal auf **Zimmer einrichten** klicken. („schätzen lassen“ nimmt die Vermutung.)")
+            "Tippe links **im Foto auf die Tür** oder **im Grundriss auf die Wand mit der Tür** – standest du beim "
+            "Foto in der Tür, klick **„🧍 Ich stand beim Foto in der Tür“**. Dann nochmal auf den grünen Knopf. "
+            "Ohne Tipp rechne ich mit der Vermutung.")
 
 
 def tuer_orte_waende(v) -> dict[str, str]:

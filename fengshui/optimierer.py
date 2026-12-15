@@ -569,8 +569,13 @@ def _gruende(mit: Ergebnis, ohne: Ergebnis, name: str = "", vorher: Optional[Erg
 def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterationen: int = 2500,
                neustarts: int = 3, preis_pro_meter: float = 1.0, preis_drehung: float = 1.0,
                seed: Optional[int] = None, ausgabe: bool = True, zusatzkosten=None,
-               grundpreis: float = 2.0, min_weg: float = 0.30, min_gewinn: float = 3.0):
+               grundpreis: float = 2.0, min_weg: float = 0.30, min_gewinn: float = 3.0,
+               neu_planen: bool = False):
     """Verbessert die JETZIGE Einrichtung mit möglichst wenig Umstellen.
+
+    neu_planen: zusätzlich das Zimmer mit denselben Möbeln von Grund auf neu planen (wie beim Einrichten:
+    Plan wie ein Mensch + Suche) und diese Pläne als Startpunkte nehmen. Für „Komplett neu ordnen“ – sonst findet
+    die Suche, die vom jetzigen Zustand ausgeht, eine gute ganz andere Anordnung oft nicht.
 
     zusatzkosten: optionale Funktion Layout -> Kosten (z. B. "nicht in unbekannte Bereiche stellen").
 
@@ -621,6 +626,13 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
                     pos += 0.1
         if not verbessert:
             break
+    if neu_planen:
+        for lay, _ in optimiere(ist, iterationen=iterationen, neustarts=max(2, neustarts), gewichte=gewichte,
+                                seed=seed, anzahl_ergebnisse=3, ausgabe=False, zusatzkosten=zusatzkosten):
+            e_p = bewerte(lay, gewichte)
+            k_p = kosten(lay, e_p)
+            if k_p < k_best_g - 1e-6:
+                bestes_g, k_best_g, e_best_g = lay.kopie(), k_p, e_p
     start = bestes_g.kopie()
     e_start = bewerte(start, gewichte)
 

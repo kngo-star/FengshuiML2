@@ -86,6 +86,12 @@ WORLD_KLASSEN = {
     "knife": "messer",
     "trash can": "muell",
     "fireplace": "kamin",
+    # Ohne eigene Klasse landen E-Piano und Hocker als „desk“ in der Liste (Foto rotes Schlafzimmer, Dez. 2026:
+    # drei „Schreibtische“). Mit eigenem Prompt gewinnt die richtige Klasse: „keyboard stand“ 0.23, „stool“ 0.31.
+    "keyboard stand": "klavier",
+    "electronic keyboard": "klavier",
+    "piano": "klavier",
+    "stool": "stuhl",
 }
 
 # COCO-Klassen (normales YOLO)  ->  interner Typ
@@ -100,7 +106,8 @@ COCO_KLASSEN = {
 # Klassen, die oft verwechselt werden (Kamin -> TV, Tischlampe -> Hängelampe …), brauchen mehr Sicherheit
 # Deckenleuchten: runde Wasserzeichen von Stockfotos (123RF) werden als "ceiling lamp" mit 0.45–0.52 erkannt
 MIN_CONF = {"messer": 0.35, "muell": 0.3, "kamin": 0.35, "tv": 0.35, "pendelleuchte": 0.6, "ventilator": 0.4, "aquarium": 0.4, "uhr": 0.35,
-            "kaktus": 0.4, "handy": 0.35, "tuer": 0.3, "fenster": 0.25}
+            "kaktus": 0.4, "handy": 0.35, "tuer": 0.3, "fenster": 0.25,
+            "spiegel": 0.3}   # Spiegel: Zettel/Poster an der Wand werden mit ~0.2 als „mirror“ erkannt
 
 # Raumhohe Türrahmen (oft am Bildrand angeschnitten) erkennt YOLOE nur mit geringer Sicherheit (~0.2).
 # Ein Objekt, das als "door" erkannt wird UND fast die ganze Bildhöhe einnimmt, ist trotzdem fast immer eine Tür.
@@ -123,6 +130,7 @@ STANDARD_MASSE = {
     "pendelleuchte": (0.5, 0.5, 0.4), "herd": (0.6, 0.6, 0.9), "spuele": (0.8, 0.6, 0.9),
     "kuehlschrank": (0.6, 0.65, 1.8), "wc": (0.4, 0.65, 0.8), "badewanne": (0.75, 1.7, 0.6),
     "dusche": (0.9, 0.9, 2.0), "waschbecken": (0.6, 0.45, 0.85), "etagenbett": (0.95, 2.0, 1.6),
+    "klavier": (1.4, 0.5, 0.9),
 }
 
 
@@ -135,6 +143,8 @@ class Erkennung:
     poly: Optional[list] = None               # Umriss [[x, y], …] in Pixeln (nur Segmentierungsmodelle wie YOLOE)
     klappe: bool = False                      # „Tür“, die sich als niedrige Abstellraum-Klappe herausgestellt hat
     verworfen: Optional[str] = None           # Grund, warum die Vermessung sie nicht übernommen hat (SegFormer-Tür)
+    alternativen: tuple = ()                  # andere Typen, die das Modell an derselben Stelle sah: ((typ, conf), …)
+    polys: tuple = ()                         # alle Außenumrisse der Maske (ein Möbel kann in Teile zerfallen)
 
     def norm(self, w: int, h: int) -> tuple[float, float, float, float]:
         x1, y1, x2, y2 = self.box
@@ -149,17 +159,171 @@ class FotoHinweis:
 
 
 # ------------------------------------------------------------------ Erkennung
-def erkenne(bild: str, modell: str = "yoloe-11s-seg.pt", conf: float = 0.2,
-            iou_dedupe: float = 0.6) -> tuple[list[Erkennung], tuple[int, int]]:
+# Hauptmodell: YOLOE-26x (Ultralytics, 2026). Getestet Dez. 2026 auf dem roten Schlafzimmer: findet Schrank (0.58),
+# Hocker (0.81), E-Piano (0.63), Nachttisch (0.85), wo YOLOE-11s nur „desk“ ×3 sah. CPU: ~1,5 s statt 0,3 s.
+# Wird beim ersten Start von GitHub geladen (164 MB, dazu Text-Encoder mobileclip2_b.ts).
+YOLO_MODELL = "yoloe-26x-seg.pt"
+# Zweite Meinung (klein, 0,2 s): findet manche Möbel, die das große Modell übersieht (z. B. Kommode im möblierten
+# Schlafzimmer 0.50 vs. nichts). Wird nur übernommen, wo das Hauptmodell nichts hat.
+ZWEITE_MEINUNG = "yoloe-11s-seg.pt"
+ZWEITE_MEINUNG_CONF = 0.4
+ERSATZ_MODELLE = ("yoloe-11s-seg.pt", "yolo11n.pt")     # falls das Hauptmodell nicht geladen werden kann
+
+
+def erkenne(bild: str, modell: str = YOLO_MODELL, conf: float = 0.2,
+            iou_dedupe: float = 0.6, zweite_meinung: Optional[str] = ZWEITE_MEINUNG) -> tuple[list[Erkennung], tuple[int, int]]:
     """Führt YOLO auf einem Foto aus. Gibt (Erkennungen, (Breite, Höhe)) zurück.
 
     modell:
-      "yoloe-11s-seg.pt" / "yoloe-11m-seg.pt"  -> YOLOE, Text-Prompts (Standard, empfohlen)
+      "yoloe-26x-seg.pt" / "yoloe-26l-seg.pt"  -> YOLOE-26, Text-Prompts (Standard, am genauesten)
+      "yoloe-11s-seg.pt" / "yoloe-11m-seg.pt"  -> YOLOE-11, Text-Prompts (schneller, ungenauer)
       "yolov8s-world.pt"                       -> YOLO-World, Text-Prompts (braucht CLIP-Download)
       "yolo11n.pt" / "yolov8n.pt" usw.         -> COCO-Modell (80 feste Klassen, kein Schrank/Spiegel/Fenster)
       eigener Pfad "best.pt"                   -> selbst trainiertes Modell (Labels = Typnamen oder WORLD_KLASSEN)
     Falls das Text-Prompt-Modell nicht lädt, wird automatisch auf yolo11n.pt (COCO) ausgewichen.
     """
+    erg, groesse = _erkenne_mit(bild, modell, conf)
+    if zweite_meinung and zweite_meinung != modell and _YOLO_NAME.get(modell) != zweite_meinung:
+        try:
+            extra, _ = _erkenne_mit(bild, zweite_meinung, max(conf, ZWEITE_MEINUNG_CONF), VARIANTEN_SCHNELL)
+        except Exception:
+            extra = []
+        for e in extra:
+            if e.typ in KLEINKRAM or e.typ in OEFFNUNGEN or e.typ not in STANDARD_MASSE:
+                continue
+            if any(_iou(e.box, k.box) > 0.3 or _enthalten(e.box, k.box) > 0.6 or _enthalten(k.box, e.box) > 0.6
+                   for k in erg):
+                continue
+            e.label = e.label + " (2. Meinung)"
+            erg.append(e)
+    return _dedupe(erg, iou_dedupe), groesse
+
+
+# Test-Time-Augmentation: Das gleiche Foto in mehreren Größen und gespiegelt. Einzelne Läufe schwanken stark
+# (rotes Schlafzimmer, YOLOE-26x: Schrank 0.19 / 0.27 / 0.50 / gar nicht, E-Piano mal „desk“, mal „piano“).
+# Zusammengeführt zählt, was über die Varianten hinweg stabil ist.
+VARIANTEN = ((640, False), (640, True), (960, False), (960, True))
+VARIANTEN_SCHNELL = ((640, False),)          # für kleine Modelle / Zweitmeinung
+
+
+def _lauf(m, zuordnung, rgb, groesse: int, spiegeln: bool, conf: float) -> list[Erkennung]:
+    import numpy as np
+    H, W = rgb.shape[:2]
+    bild = rgb[:, ::-1] if spiegeln else rgb
+    res = m.predict(np.ascontiguousarray(bild[:, :, ::-1]), conf=conf, imgsz=groesse, verbose=False)[0]
+    masken = res.masks.data.cpu().numpy() if getattr(res, "masks", None) is not None else None
+    out = []
+    for i, b in enumerate(res.boxes):
+        label = res.names[int(b.cls)]
+        typ = zuordnung.get(label, label if label in STANDARD_MASSE else None)
+        if typ is None:
+            continue
+        x1, y1, x2, y2 = (float(v) for v in b.xyxy[0].tolist())
+        teile = _umrisse(masken[i] > 0.5, (H, W)) if masken is not None else []
+        if spiegeln:
+            x1, x2 = W - x2, W - x1
+            teile = [[[round(W - x, 1), y] for x, y in t] for t in teile]
+        poly = max(teile, key=len) if teile else None
+        out.append(Erkennung(typ, label, float(b.conf), (x1, y1, x2, y2), poly, polys=tuple(teile)))
+    return out
+
+
+def _umrisse(maske, ziel: tuple = None, min_flaeche: float = 0.0002) -> list:
+    """Alle Außenumrisse einer Maske als Polygone, in Pixeln des Fotos (`ziel` = (H, W); die Maske hat die
+    Auflösung des Modell-Eingangs mit Rand). Früher: Ultralytics' masks.xy hängt die Teile einer zerfallenen Maske
+    zu EINEM Polygon zusammen – gefüllt gab das Löcher und dünne Striche (Bett im Kinderzimmer: nur Kopfteil und
+    vordere Matratze, die Bettdecke fehlte, Bett lag quer). Bewusst NICHT pixelgenau (retina_masks): die etwas
+    großzügigeren Masken halten die verwischten Möbelkanten der Tiefenkarte aus Boden und Wänden heraus – mit
+    pixelgenauen Masken wurde das rote Schlafzimmer 6,1 statt 4,5 m lang."""
+    import cv2
+    import numpy as np
+    h, w = maske.shape[:2]
+    k, _ = cv2.findContours(maske.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    out = []
+    for c in k:
+        if cv2.contourArea(c) < min_flaeche * h * w or len(c) < 3:
+            continue
+        c = c.reshape(-1, 2).astype(np.float32)
+        if ziel is not None and tuple(ziel[:2]) != (h, w):
+            from ultralytics.utils import ops
+            c = np.asarray(ops.scale_coords((h, w), c, ziel, normalize=False), dtype=float)
+        if len(c) >= 3:
+            out.append(np.asarray(c, dtype=float).round(1).tolist())
+    return out
+
+
+def _ist_moebel(typ: str) -> bool:
+    return typ in STANDARD_MASSE and typ not in KLEINKRAM and typ not in ("teppich",)
+
+
+def fusionieren(laeufe: list[list[Erkennung]], iou: float = 0.5) -> list[Erkennung]:
+    """Erkennungen mehrerer Läufe zusammenführen. Gleiches Ding = Boxen überlappen (IoU) – bei Möbeln auch über
+    die Typgrenze, denn genau da schwankt das Modell (E-Piano: desk/piano/electronic keyboard). Der Typ ist der mit
+    der größten Summe an Sicherheit, die Sicherheit das Mittel aus Durchschnitt (fehlt = 0) und Maximum."""
+    n = len(laeufe)
+    gruppen: list[list[tuple[int, Erkennung]]] = []
+    for k, lauf in enumerate(laeufe):
+        for e in sorted(lauf, key=lambda x: -x.conf):
+            beste, best_iou = None, iou
+            for g in gruppen:
+                ref = max((x for _, x in g), key=lambda x: x.conf)
+                gleiche_art = ref.typ == e.typ or (_ist_moebel(ref.typ) and _ist_moebel(e.typ))
+                if not gleiche_art:
+                    continue
+                w = _iou(ref.box, e.box)
+                if w > best_iou:
+                    beste, best_iou = g, w
+            if beste is None:
+                gruppen.append([(k, e)])
+            else:
+                beste.append((k, e))
+    out = []
+    for g in gruppen:
+        summe: dict[str, float] = {}
+        for _, e in g:
+            summe[e.typ] = summe.get(e.typ, 0.0) + e.conf
+        typ = max(summe, key=summe.get)
+        je_lauf = {}
+        for k, e in g:
+            if e.typ == typ:
+                je_lauf[k] = max(je_lauf.get(k, 0.0), e.conf)
+        mittel = sum(je_lauf.values()) / n
+        maximum = max(je_lauf.values())
+        vertreter = max((e for k, e in g if e.typ == typ), key=lambda e: (e.poly is not None, e.conf))
+        alt = tuple((t, round(c / n, 3)) for t, c in sorted(summe.items(), key=lambda x: -x[1]) if t != typ)
+        out.append(Erkennung(typ, vertreter.label, round((mittel + maximum) / 2, 4), vertreter.box, vertreter.poly,
+                             alternativen=alt, polys=vertreter.polys))
+    return out
+
+
+def _erkenne_mit(bild: str, modell: str, conf: float,
+                 varianten=VARIANTEN) -> tuple[list[Erkennung], tuple[int, int]]:
+    import numpy as np
+    from PIL import Image, ImageOps
+    m, zuordnung = _yolo_laden(modell)
+    rgb = np.asarray(ImageOps.exif_transpose(Image.open(bild)).convert("RGB"))
+    h, w = rgb.shape[:2]
+    roh = min(conf, TUER_HOCH_CONF) * (0.6 if len(varianten) > 1 else 1.0)   # Rest wird unten gefiltert
+    laeufe = [_lauf(m, zuordnung, rgb, g, sp, roh) for g, sp in varianten]
+    erg: list[Erkennung] = []
+    for e in (fusionieren(laeufe) if len(laeufe) > 1 else laeufe[0]):
+        x1, y1, x2, y2 = e.box
+        schwelle = max(conf, MIN_CONF.get(e.typ, 0.0))
+        if e.typ == "tuer" and (y2 - y1) >= TUER_HOCH * h:
+            schwelle = min(schwelle, TUER_HOCH_CONF)     # raumhoher Rahmen: fast sicher eine Tür
+        if e.conf >= schwelle:
+            erg.append(e)
+    return erg, (w, h)
+
+
+_YOLO: dict = {}
+_YOLO_NAME: dict = {}          # gewünschtes Modell -> tatsächlich geladenes (nach Ersatz)
+
+
+def _yolo_laden(modell: str):
+    """YOLO samt Text-Prompts nur einmal laden: Laden + Text-Encoder dauern ~10× länger als die Erkennung."""
+    if modell in _YOLO:
+        return _YOLO[modell]
     from ultralytics import YOLO
 
     prompts = list(WORLD_KLASSEN)
@@ -178,29 +342,18 @@ def erkenne(bild: str, modell: str = "yoloe-11s-seg.pt", conf: float = 0.2,
         else:
             m = YOLO(modell)
             zuordnung = {**COCO_KLASSEN, **WORLD_KLASSEN}
-    except Exception as fehler:          # z.B. kein Internet für Text-Encoder
-        print(f"⚠ {modell} konnte nicht geladen werden ({fehler.__class__.__name__}) – nutze yolo11n.pt (COCO).")
-        m = YOLO("yolo11n.pt")
-        zuordnung = {**COCO_KLASSEN, **WORLD_KLASSEN}
-
-    res = m.predict(bild, conf=min(conf, TUER_HOCH_CONF), verbose=False)[0]   # Rest wird unten gefiltert
-    h, w = res.orig_shape
-    erg: list[Erkennung] = []
-    polys = res.masks.xy if getattr(res, "masks", None) is not None else None
-    for i, b in enumerate(res.boxes):
-        label = res.names[int(b.cls)]
-        typ = zuordnung.get(label, label if label in STANDARD_MASSE else None)
-        if typ is None:
-            continue
-        x1, y1, x2, y2 = (float(v) for v in b.xyxy[0].tolist())
-        schwelle = max(conf, MIN_CONF.get(typ, 0.0))
-        if typ == "tuer" and (y2 - y1) >= TUER_HOCH * h:
-            schwelle = min(schwelle, TUER_HOCH_CONF)     # raumhoher Rahmen: fast sicher eine Tür
-        if float(b.conf) < schwelle:
-            continue
-        poly = polys[i].round(1).tolist() if polys is not None and len(polys[i]) >= 3 else None
-        erg.append(Erkennung(typ, label, float(b.conf), (x1, y1, x2, y2), poly))
-    return _dedupe(erg, iou_dedupe), (w, h)
+    except Exception as fehler:          # z.B. kein Internet für Download oder Text-Encoder
+        kette = (YOLO_MODELL,) + ERSATZ_MODELLE
+        i = kette.index(modell) if modell in kette else -1
+        if i + 1 >= len(kette):
+            raise
+        ersatz = kette[i + 1]
+        print(f"⚠ {modell} konnte nicht geladen werden ({fehler.__class__.__name__}) – nutze {ersatz}.")
+        m, zuordnung = _yolo_laden(ersatz)
+        _YOLO_NAME[modell] = _YOLO_NAME.get(ersatz, ersatz)
+    _YOLO[modell] = (m, zuordnung)
+    _YOLO_NAME.setdefault(modell, modell)
+    return m, zuordnung
 
 
 def _iou(a, b) -> float:
@@ -220,6 +373,7 @@ def _enthalten(a, b) -> float:
 
 
 OEFFNUNGEN = {"fenster", "tuer"}
+ENTHALTEN_DOPPELT = OEFFNUNGEN | {"heizkoerper"}
 
 
 def _dedupe(erg: list[Erkennung], schwelle: float) -> list[Erkennung]:
@@ -230,11 +384,21 @@ def _dedupe(erg: list[Erkennung], schwelle: float) -> list[Erkennung]:
     behalten: list[Erkennung] = []
     for e in erg:
         doppelt = any(e.typ == k.typ and (_iou(e.box, k.box) > schwelle or
-                                          (e.typ in OEFFNUNGEN and _enthalten(e.box, k.box) > 0.7))
+                                          (e.typ in ENTHALTEN_DOPPELT and _enthalten(e.box, k.box) > 0.7))
                       for k in behalten)
-        if not doppelt:
+        # Ein schwächeres Möbel fast ganz in einem stärkeren ANDEREN Möbel ist meist dasselbe Ding unter falschem
+        # Namen (E-Piano zusätzlich als „desk“ 0.28 im „electronic keyboard“ 0.51).
+        verdeckt = e.typ in STANDARD_MASSE and e.typ not in KLEINKRAM and any(
+            k.typ != e.typ and k.typ in STANDARD_MASSE and k.typ not in KLEINKRAM and k.typ not in ("bett", "teppich")
+            and k.conf > e.conf and _enthalten(e.box, k.box) > 0.75 for k in behalten)
+        if not doppelt and not verdeckt:
             behalten.append(e)
-    return behalten
+    # Sammelboxen: eine Box, die zwei andere Möbel fast ganz umschließt, ist die Gruppe („desk“ über Tisch + Piano)
+    moebel = [e for e in behalten if e.typ in STANDARD_MASSE and e.typ not in KLEINKRAM and e.typ != "teppich"]
+    sammel = {id(e) for e in moebel
+              if sum(1 for k in moebel if k is not e and k.conf >= e.conf * 0.5 and _enthalten(k.box, e.box) > 0.8) >= 2
+              and e.typ not in ("bett", "sofa", "esstisch", "schrank")}
+    return [e for e in behalten if id(e) not in sammel]
 
 
 def speichere_erkennungen(erk: list[Erkennung], groesse: tuple[int, int], pfad: str) -> None:
@@ -245,7 +409,8 @@ def speichere_erkennungen(erk: list[Erkennung], groesse: tuple[int, int], pfad: 
 def lade_erkennungen(pfad: str) -> tuple[list[Erkennung], tuple[int, int]]:
     with open(pfad, encoding="utf-8") as f:
         d = json.load(f)
-    return [Erkennung(e["typ"], e["label"], e["conf"], tuple(e["box"]), e.get("poly"))
+    return [Erkennung(e["typ"], e["label"], e["conf"], tuple(e["box"]), e.get("poly"),
+                      polys=tuple(e.get("polys") or ()))
             for e in d["erkennungen"]], tuple(d["groesse"])
 
 
@@ -533,3 +698,143 @@ def text_bericht(erk: list[Erkennung], hinweise: list[FotoHinweis]) -> str:
     for x in sorted(hinweise, key=lambda x: reihenfolge[x.stufe]):
         z.append(f"  {x.stufe} [{x.regel}] {x.text}")
     return "\n".join(z)
+
+
+# ------------------------------------------------------------------ Erkennung von Hand korrigieren
+# Die Möbelerkennung irrt sich bei manchen Fotos hartnäckig (E-Piano als Schreibtisch, Schrank am Bildrand übersehen).
+# Darum zeigt die App vor dem Ergebnis die erkannten Möbel nummeriert und lässt sie korrigieren.
+KORREKTUR_TYPEN = {
+    "weg": "weg", "löschen": "weg", "loeschen": "weg", "nichts": "weg", "falsch": "weg", "entfernen": "weg", "-": "weg",
+    "tisch": "esstisch", "esstisch": "esstisch", "piano": "klavier", "e-piano": "klavier", "keyboard": "klavier",
+    "hocker": "stuhl", "stuhl": "stuhl", "sessel": "sessel", "sofa": "sofa", "couch": "sofa", "bett": "bett",
+    "schrank": "schrank", "kleiderschrank": "schrank", "kommode": "kommode", "regal": "regal", "nachttisch": "nachttisch",
+    "schreibtisch": "schreibtisch", "pult": "schreibtisch", "klavier": "klavier", "pflanze": "pflanze", "tv": "tv",
+    "fernseher": "tv", "couchtisch": "couchtisch", "stehleuchte": "stehleuchte", "stehlampe": "stehleuchte",
+    "spiegel": "spiegel", "teppich": "teppich", "stuhl/hocker": "stuhl", "tischlampe": "tischleuchte",
+    "tischleuchte": "tischleuchte", "bild": "bild", "etagenbett": "etagenbett", "aquarium": "aquarium",
+    "sideboard": "kommode", "wardrobe": "schrank",
+}
+
+
+UNSICHER_CONF = 0.5     # darunter fragt die App nach („❓ bitte prüfen“)
+
+
+def ist_unsicher(e: Erkennung) -> bool:
+    """Unsicher = geringe Sicherheit ODER ein anderer Typ war an derselben Stelle fast genauso stark."""
+    if e.conf < UNSICHER_CONF:
+        return True
+    return bool(e.alternativen) and e.alternativen[0][1] >= 0.6 * e.conf
+
+
+def ist_moebel(typ: str) -> bool:
+    return typ in STANDARD_MASSE and typ not in KLEINKRAM and typ != "teppich"
+
+
+def moebel_liste(erk: list[Erkennung]) -> list[Erkennung]:
+    """Die Möbel unter den Erkennungen, von links nach rechts – diese Reihenfolge = Nummern in der App."""
+    return sorted((e for e in erk if ist_moebel(e.typ)), key=lambda e: (e.box[0] + e.box[2]) / 2)
+
+
+def box_schluessel(e: Erkennung) -> str:
+    return ",".join(str(int(round(v))) for v in e.box)
+
+
+def korrektur_typ(text: str) -> Optional[str]:
+    """Eingabe der Person („E-Piano“, „weg“, „Schrank“) -> interner Typ, „weg“ oder None (unbekannt)."""
+    t = (text or "").strip().lower()
+    if not t:
+        return None
+    if t in KORREKTUR_TYPEN:
+        return KORREKTUR_TYPEN[t]
+    return t if t in STANDARD_MASSE else None
+
+
+def korrekturen_anwenden(erk: list[Erkennung], korrekturen: Optional[dict]) -> list[Erkennung]:
+    """korrekturen: {box_schluessel: neuer Typ | "weg"}. Korrigierte Möbel gelten als sicher erkannt."""
+    if not korrekturen:
+        return erk
+    out = []
+    for e in erk:
+        neu = korrekturen.get(box_schluessel(e))
+        if neu is None or neu == e.typ:
+            out.append(e)
+        elif neu != "weg":
+            out.append(Erkennung(neu, f"{e.label} → von Hand: {neu}", max(e.conf, 0.95), e.box, e.poly,
+                                 polys=e.polys))
+    return out
+
+
+def zeichne_moebel_nummern(rgb, erk: list[Erkennung], ziel: str) -> str:
+    """Foto mit den nummerierten Möbeln (gleiche Nummern wie in der Tabelle der App)."""
+    from PIL import Image, ImageDraw, ImageFont
+    img = Image.fromarray(rgb).convert("RGB")
+    d = ImageDraw.Draw(img)
+    st = max(2, img.width // 300)
+    try:
+        schrift = ImageFont.load_default(size=max(14, img.width // 45))
+    except TypeError:
+        schrift = ImageFont.load_default()
+    farben = [(230, 57, 70), (42, 157, 143), (233, 196, 106), (69, 123, 157), (244, 162, 97), (131, 56, 236)]
+    for i, e in enumerate(moebel_liste(erk), 1):
+        unsicher = ist_unsicher(e)
+        f = (255, 140, 0) if unsicher else farben[(i - 1) % len(farben)]
+        x1, y1, x2, y2 = e.box
+        d.rectangle([x1, y1, x2, y2], outline=f, width=st * (2 if unsicher else 1))
+        text = f"{i} {e.typ}" + (" ?" if unsicher else "")
+        tb = d.textbbox((x1, y1), text, font=schrift)
+        d.rectangle([x1, y1, tb[2] + 8, tb[3] + 6], fill=f)
+        d.text((x1 + 4, y1 + 2), text, fill="white", font=schrift)
+    img.save(ziel, quality=90)
+    return ziel
+
+
+# ------------------------------------------------------------------ Aufräumen vor der Erkennung
+# Kleider, Kartons und Kram verdecken Möbel und den Boden. Getestet (Dez. 2026, rotes Schlafzimmer, 12 % des Bildes
+# Kram): Kram per LaMa wegretuschiert -> der Kleiderschrank am Bildrand wird gefunden, den das Modell im
+# unaufgeräumten Foto nie sah. Aber: im fast aufgeräumten möblierten Schlafzimmer (1 % Kram) ging dafür eine
+# Kommode verloren. Darum: nur bei viel Kram, und nur als ZUSATZ – Möbel aus dem aufgeräumten Bild kommen dazu,
+# wo das Original nichts hat; nichts aus dem Original fällt weg.
+AUFRAEUMEN_AB = 0.05        # Anteil des Bildes mit Kram, ab dem aufgeräumt wird
+AUFRAEUMEN_CONF = 0.3
+
+
+def kram_maske(erk: list[Erkennung], w: int, h: int):
+    import cv2
+    import numpy as np
+    m = np.zeros((h, w), np.uint8)
+    for e in erk:
+        if e.typ in KLEINKRAM and (e.polys or e.poly):
+            cv2.fillPoly(m, [np.array(t, np.int32) for t in (e.polys or [e.poly])], 255)
+    return cv2.dilate(m, np.ones((15, 15), np.uint8)) > 0
+
+
+def aufgeraeumt_erkennen(pfad: str, erk: list[Erkennung], conf: float = 0.2) -> list[Erkennung]:
+    """Zusätzliche Möbel aus einer aufgeräumten Kopie des Fotos (Kram wegretuschiert). Leer, wenn kaum Kram."""
+    import os
+    import tempfile
+    import numpy as np
+    from PIL import Image
+    rgb = np.asarray(Image.open(pfad).convert("RGB"))
+    h, w = rgb.shape[:2]
+    maske = kram_maske(erk, w, h)
+    if maske.mean() < AUFRAEUMEN_AB:
+        return []
+    try:
+        from .foto_korrektur import _lama
+        sauber = _lama(rgb, maske)
+    except Exception as fehler:               # kein LaMa (offline): dann eben ohne
+        print(f"⚠ Aufräumen übersprungen ({fehler.__class__.__name__}).")
+        return []
+    tmp = os.path.join(tempfile.gettempdir(), "fengshui_aufgeraeumt.jpg")
+    Image.fromarray(sauber).save(tmp, quality=95)
+    neu, _ = erkenne(tmp, conf=conf, zweite_meinung=None)
+    extra = []
+    for e in neu:
+        if not ist_moebel(e.typ) or e.conf < AUFRAEUMEN_CONF:
+            continue
+        if any(_iou(e.box, k.box) > 0.3 or _enthalten(e.box, k.box) > 0.6 or _enthalten(k.box, e.box) > 0.6
+               for k in erk if ist_moebel(k.typ) or k.typ in OEFFNUNGEN):
+            continue
+        e.label = e.label + " (aufgeräumt)"
+        extra.append(e)
+    return extra

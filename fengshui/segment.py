@@ -44,14 +44,30 @@ def segmentiere(rgb: np.ndarray, modell: str = SEGMODELL) -> Optional[np.ndarray
         from PIL import Image
         from transformers import AutoImageProcessor, SegformerForSemanticSegmentation
         if _modell is None or _modell[0] != modell:
-            _modell = (modell, AutoImageProcessor.from_pretrained(modell),
-                       SegformerForSemanticSegmentation.from_pretrained(modell).eval())
-        _, proc, net = _modell
-        with torch.no_grad():
-            logits = net(**proc(images=Image.fromarray(rgb), return_tensors="pt")).logits
+            from .foto3d import rechengeraet
+            geraet = rechengeraet()
+            net = SegformerForSemanticSegmentation.from_pretrained(modell).eval()
+            try:
+                net = net.to(geraet)
+            except Exception:
+                geraet, net = "cpu", net.to("cpu")
+            _modell = (modell, AutoImageProcessor.from_pretrained(modell), net, geraet)
+        _, proc, net, geraet = _modell
+        try:
+            with torch.no_grad():
+                logits = net(**proc(images=Image.fromarray(rgb), return_tensors="pt").to(geraet)).logits.float().cpu()
+        except Exception as fehler:          # z. B. Apple-GPU (MPS) kann eine Operation nicht: dann CPU
+            if geraet == "cpu":
+                raise
+            print(f"⚠ SegFormer auf {geraet} fehlgeschlagen ({fehler.__class__.__name__}) – rechne auf der CPU.")
+            net = net.to("cpu")
+            _modell = (modell, proc, net, "cpu")
+            with torch.no_grad():
+                logits = net(**proc(images=Image.fromarray(rgb), return_tensors="pt")).logits.float().cpu()
         lab = torch.nn.functional.interpolate(logits, size=rgb.shape[:2], mode="bilinear", align_corners=False)
         return lab.argmax(1)[0].numpy().astype(np.uint8)
-    except Exception:          # kein Netz, kein Modell, kein transformers: dann eben nur YOLOE
+    except Exception as fehler:   # kein Netz, kein Modell, kein transformers: dann eben nur YOLOE
+        print(f"⚠ SegFormer nicht verfügbar ({fehler.__class__.__name__}: {fehler}) – Fenster nur aus YOLOE.")
         return None
 
 

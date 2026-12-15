@@ -19,7 +19,7 @@ from fengshui.foto import (erkenne, foto_empfehlungen, speichere_erkennungen, te
 
 FOTO = "mein_zimmer.jpg"
 RAUMTYP = "schlafzimmer"          # schlafzimmer | buero | wohnzimmer | esszimmer | kinderzimmer | studio
-MODELL = "yoloe-11s-seg.pt"       # YOLOE mit Text-Prompts (erkennt Schrank, Spiegel, Fenster …)
+from fengshui.foto import YOLO_MODELL as MODELL   # YOLOE-26x mit Text-Prompts
                                   # Alternativen: "yoloe-11m-seg.pt" (genauer), "yolov8s-world.pt", "yolo11n.pt" (nur COCO)
 CONF = 0.2                        # Mindest-Sicherheit; höher = weniger, aber sicherere Erkennungen
 OPTIMIEREN = False                # True: erkannte Möbel + Raummaße aus mein_zimmer.py -> Optimierer
