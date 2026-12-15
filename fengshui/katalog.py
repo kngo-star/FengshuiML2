@@ -70,6 +70,8 @@ class Produkt:
     shop: Optional[str] = None
     variante: Optional[str] = None
     link: str = ""
+    kleiner: Optional[str] = None    # nächstkleineres Stück derselben Art (Produkt-ID) – wenn der Raum zu eng ist
+    plaetze: Optional[int] = None    # nur kleine Tische: so viele Stühle passen rundherum
 
     def preis(self, budget: str = "mittel") -> float:
         return float(self.preis_chf[BUDGETS.index(budget)])
@@ -98,7 +100,8 @@ def lade_produkte(pfad: str = PRODUKTE_DATEI) -> dict[str, Produkt]:
             id=d["id"], typ=d["typ"], name=d["name"], masse=tuple(d["masse"]), material=d.get("material", ""),
             element=d.get("element", ""), preis_chf=tuple(d["preis_chf"]), suche=d["suche"],
             buch=tuple(d.get("buch", ())), warum=d.get("warum", ""), rund=bool(d.get("rund", False)),
-            shop=d.get("shop") or None, variante=d.get("variante") or None, link=d.get("link", "") or "")
+            shop=d.get("shop") or None, variante=d.get("variante") or None, link=d.get("link", "") or "",
+            kleiner=d.get("kleiner") or None, plaetze=d.get("plaetze"))
     return produkte
 
 

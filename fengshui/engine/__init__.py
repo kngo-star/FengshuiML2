@@ -18,14 +18,14 @@ Aufbau
   adapter.py      Brücke zum alten Datenmodell (fengshui/modell.py)
 """
 from .evaluator import Evaluation, evaluate
-from .models import Furniture, Layout, Opening, OpeningKind, Profile, Room, RuleKind, ScanFlags
+from .models import Furniture, FurnitureStatus, Layout, Opening, OpeningKind, Profile, Room, RuleKind, ScanFlags
 from .planner import PlanResult, Planner, plan_room
 from .rules import Config, RuleDefinition, load_config
 from .uncertainty import Outcome, apply_answers, plan_with_uncertainty, questions_for
 from .preferences import apply_preferences, preference_questions
 from .space import SpaceReport, analyse_space
 
-__all__ = ["Room", "Opening", "OpeningKind", "Furniture", "Profile", "Layout", "ScanFlags", "RuleKind",
+__all__ = ["Room", "Opening", "OpeningKind", "Furniture", "FurnitureStatus", "Profile", "Layout", "ScanFlags", "RuleKind",
            "RuleDefinition", "Config", "load_config", "evaluate", "Evaluation", "Planner", "PlanResult", "plan_room",
            "plan_with_uncertainty", "questions_for", "apply_answers", "Outcome", "preference_questions",
            "apply_preferences", "analyse_space", "SpaceReport"]

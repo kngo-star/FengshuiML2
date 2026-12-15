@@ -26,8 +26,10 @@ def to_legacy_layout(layout: Layout):
     return m.Layout(raum, moebel, bew)
 
 
-def from_legacy_layout(legacy, flags: Optional[ScanFlags] = None, existing_from_fixed: bool = False) -> Layout:
-    """`existing_from_fixed=True`: nur feste Möbel (fest=True) gelten als Bestand, der Rest als neu geplant."""
+def from_legacy_layout(legacy, flags: Optional[ScanFlags] = None, existing_from_fixed: bool = False,
+                       status: Optional[str] = None) -> Layout:
+    """`existing_from_fixed=True`: nur feste Möbel (fest=True) gelten als Bestand, der Rest als neu geplant.
+    `status`: was mit dem übrigen Bestand passieren darf („movable“/„replaceable“); fest=True bleibt immer „fixed“."""
     raum = legacy.raum
     ops = []
     for o in raum.oeffnungen:
@@ -39,7 +41,8 @@ def from_legacy_layout(legacy, flags: Optional[ScanFlags] = None, existing_from_
                            height=o.hoehe, is_main=(o.typ == "tuer" and o.haupttuer)))
     room = Room(raum.raumtyp, raum.breite, raum.tiefe, raum.hoehe, ops, raum.name, flags or ScanFlags())
     furn = [Furniture(mo.typ, mo.breite, mo.tiefe, mo.hoehe, mo.x, mo.y, mo.rot, mo.name,
-                      existing=mo.fest if existing_from_fixed else True, fixed=True, parent=mo.gehoert_zu)
+                      existing=mo.fest if existing_from_fixed else True, fixed=True, parent=mo.gehoert_zu,
+                      status=("fixed" if mo.fest else status) if status else None)
             for mo in legacy.moebel]
     prof = Profile(couple=legacy.bewohner.paar, plants_ok_in_bedroom=legacy.bewohner.pflanzen_sind_freunde)
     return Layout(room, furn, prof)

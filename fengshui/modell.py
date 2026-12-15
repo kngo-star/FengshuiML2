@@ -50,6 +50,9 @@ DECKENOBJEKTE = {"pendelleuchte", "ventilator", "windspiel", "mobile"}
 LAMPEN = {"stehleuchte", "tischleuchte", "pendelleuchte"}
 # Hauptmöbel, für die die Kommandoposition gilt (Buch: Bett, Schreibtisch, Sofa)
 KOMMANDO_MOEBEL = {"bett", "schreibtisch", "sofa"}
+# Möbel, die mit der VORDERSEITE an der Wand stehen: Am Schreibtisch sitzt man auf der Raumseite und schaut zur Wand
+# (harte Regel H16). Alle anderen stehen mit der Rückseite an der Wand.
+VORNE_ZUR_WAND = {"schreibtisch"}
 
 
 @dataclass
@@ -201,6 +204,9 @@ class Moebel:
     seite: Optional[str] = None        # bei gehoert_zu: "links" | "rechts" | "vorne" | "hinten"
     abstand: float = 0.02              # bei gehoert_zu: Lücke zum Elternmöbel (Couchtisch z.B. 0.45)
     angeschnitten: bool = False        # im Foto vom Bildrand abgeschnitten – Maße geschätzt, im Foto nicht verschiebbar
+    haengt: bool = False               # hängt an der Wand (Fernseher) – belegt keinen Boden
+    unsicher: tuple = ()               # was das Foto nicht entscheiden konnte: "richtung", "breite" … → Rückfrage
+    notiz: str = ""                    # wie Maß/Lage zustande kamen (für Diagnose und Prüfliste)
 
     def __post_init__(self):
         if not self.name:
@@ -229,7 +235,7 @@ class Moebel:
 
     @property
     def ist_wandobjekt(self) -> bool:
-        return self.typ in WANDOBJEKTE
+        return self.typ in WANDOBJEKTE or self.haengt
 
     @property
     def ist_deckenobjekt(self) -> bool:

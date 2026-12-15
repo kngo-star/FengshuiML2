@@ -203,7 +203,8 @@
     "OR-06"
    ],
    "warum": "Ein einziger grosser Schrank mit geschlossenen Türen statt mehrerer kleiner: weniger Ecken, mehr Ruhe. Gross genug wählen, damit er nicht vollgestopft ist.",
-   "link": ""
+   "link": "",
+   "kleiner": "schrank-100"
   },
   {
    "id": "schrank-200",
@@ -228,7 +229,8 @@
     "OR-06"
    ],
    "warum": "Ein einziger grosser Schrank mit geschlossenen Türen statt mehrerer kleiner: weniger Ecken, mehr Ruhe. Gross genug wählen, damit er nicht vollgestopft ist.",
-   "link": ""
+   "link": "",
+   "kleiner": "schrank-150"
   },
   {
    "id": "kommode-100",
@@ -277,7 +279,8 @@
     "EI5-03"
    ],
    "warum": "Ein niedriges Sideboard an der Wand: Stauraum im unteren Drittel und eine gute Basis für Lampe und Bild.",
-   "link": ""
+   "link": "",
+   "kleiner": "kommode-100"
   },
   {
    "id": "regal-niedrig",
@@ -350,7 +353,8 @@
     "BU-04"
    ],
    "warum": "Helle, matte Oberfläche in Naturfarbe: spiegelnde Tische bringen zu viel Unruhe. Der Tisch steht so, dass du die Tür siehst und eine Wand im Rücken hast.",
-   "link": ""
+   "link": "",
+   "kleiner": "schreibtisch-100"
   },
   {
    "id": "schreibtisch-140",
@@ -374,7 +378,8 @@
     "BU-04"
    ],
    "warum": "Helle, matte Oberfläche in Naturfarbe: spiegelnde Tische bringen zu viel Unruhe. Der Tisch steht so, dass du die Tür siehst und eine Wand im Rücken hast.",
-   "link": ""
+   "link": "",
+   "kleiner": "schreibtisch-120"
   },
   {
    "id": "schreibtisch-160",
@@ -398,7 +403,8 @@
     "BU-04"
    ],
    "warum": "Helle, matte Oberfläche in Naturfarbe: spiegelnde Tische bringen zu viel Unruhe. Der Tisch steht so, dass du die Tür siehst und eine Wand im Rücken hast.",
-   "link": ""
+   "link": "",
+   "kleiner": "schreibtisch-140"
   },
   {
    "id": "stuhl-buero",
@@ -470,7 +476,8 @@
     "WZ-10"
    ],
    "warum": "Ein Hauptsofa mit kräftiger Lehne ist der Anker des Wohnzimmers. Es steht mit dem Rücken zur Wand und mit Blick zur Tür.",
-   "link": ""
+   "link": "",
+   "kleiner": "sofa-2"
   },
   {
    "id": "sessel",
@@ -498,6 +505,30 @@
    "link": ""
   },
   {
+   "id": "couchtisch-rund-50",
+   "typ": "couchtisch",
+   "name": "Couchtisch rund, 50 cm, Holz",
+   "masse": [
+    0.5,
+    0.5,
+    0.42
+   ],
+   "material": "holz",
+   "element": "holz",
+   "preis_chf": [
+    40,
+    110,
+    260
+   ],
+   "suche": "Couchtisch rund 50 cm {holz}",
+   "buch": [
+    "WZ-14"
+   ],
+   "warum": "Kleiner runder Couchtisch für enge Räume: bleibt die Mitte der Sitzgruppe, ohne den Weg zu verstellen.",
+   "rund": true,
+   "link": ""
+  },
+  {
    "id": "couchtisch-rund",
    "typ": "couchtisch",
    "name": "Couchtisch rund, 80 cm, Holz",
@@ -519,7 +550,8 @@
    ],
    "warum": "Der Couchtisch ist die Mitte der Sitzgruppe. Rund, damit keine Ecke auf jemanden zeigt. Am besten steht etwas Lebendiges darauf (Blumen, Obst).",
    "rund": true,
-   "link": ""
+   "link": "",
+   "kleiner": "couchtisch-rund-50"
   },
   {
    "id": "tv-lowboard",
@@ -545,6 +577,32 @@
    "link": ""
   },
   {
+   "id": "esstisch-rund-80",
+   "typ": "esstisch",
+   "name": "Esstisch rund, 80 cm, Holz (für 2 Personen)",
+   "masse": [
+    0.8,
+    0.8,
+    0.75
+   ],
+   "material": "holz",
+   "element": "erde",
+   "preis_chf": [
+    90,
+    220,
+    520
+   ],
+   "suche": "Esstisch rund 80 cm {holz}",
+   "buch": [
+    "EZ-12",
+    "EZ-03"
+   ],
+   "warum": "Für kleine Räume: rund, also ohne Ecken, mit zwei Stühlen einander gegenüber – so bleibt rundherum Platz.",
+   "rund": true,
+   "link": "",
+   "plaetze": 2
+  },
+  {
    "id": "esstisch-rund-110",
    "typ": "esstisch",
    "name": "Esstisch rund, 110 cm, Holz (für 4 Personen)",
@@ -567,7 +625,8 @@
    ],
    "warum": "Ein runder Tisch hat keine Ecken und keinen 'Chefplatz'. Holz statt Glas. Er steht frei in der Raummitte.",
    "rund": true,
-   "link": ""
+   "link": "",
+   "kleiner": "esstisch-rund-80"
   },
   {
    "id": "esstisch-rund-130",
@@ -592,7 +651,8 @@
    ],
    "warum": "Ein runder Tisch hat keine Ecken und keinen 'Chefplatz'. Holz statt Glas. Er steht frei in der Raummitte.",
    "rund": true,
-   "link": ""
+   "link": "",
+   "kleiner": "esstisch-rund-110"
   },
   {
    "id": "stuhl-ess",
@@ -1332,7 +1392,8 @@
    ],
    "warum": "Bei vielen Türen und Fenstern braucht die Sitzgruppe eine starke Mitte: ein großer, runder Couchtisch verankert sie.",
    "rund": true,
-   "link": ""
+   "link": "",
+   "kleiner": "couchtisch-rund"
   },
   {
    "id": "bild-gross",

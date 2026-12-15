@@ -38,6 +38,7 @@ from .modell import DECKENOBJEKTE, FLACH, VEKTOR_WAND, WANDOBJEKTE, Bewohner, La
 from .optimierer import begruende, kinder_platzieren, optimiere
 
 BETTGROESSEN = ["bett-90", "bett-120", "bett-140", "bett-160", "bett-180"]
+MAX_KLEINER = 3           # so viele andere Stücke (Tisch, Schrank, Sofa …) dürfen eine Stufe kleiner werden (katalog: kleiner)
 MAX_BETT_KLEINER = 2      # höchstens zwei Größen schmaler (160 → 120), dann lieber Stücke weglassen
 WAND_STRAFE = 200.0       # Möbel steckt laut Foto in einer Wand/einem Pfosten: praktisch verboten
 KAMERA_FREI = 0.7         # m – um den Fotostandort bleibt alles frei (dort stand man; ein Möbel verdeckt sonst das Bild)
@@ -284,6 +285,23 @@ def _braucht_boden(p: Produkt) -> bool:
     return p.typ != "zubehoer" and p.typ not in WANDOBJEKTE | DECKENOBJEKTE | FLACH
 
 
+def _eine_stufe_kleiner(wuensche: list[Wunsch], problem: set, produkte: dict) -> Optional[str]:
+    """Ein Möbel, das (oder dessen Anhängsel) eine harte Regel verletzt, gegen das nächstkleinere Stück tauschen.
+    Gibt den Hinweistext zurück, None = nichts zu verkleinern. Das Bett hat seine eigene Regel (BETTGROESSEN)."""
+    for w in sorted(wuensche, key=lambda w: w.prio):
+        p = produkte[w.pid]
+        if not p.kleiner or p.kleiner not in produkte or not (_abhaengige(wuensche, w.name) & problem):
+            continue
+        neu = produkte[p.kleiner]
+        w.pid = neu.id
+        if neu.plaetze:
+            stuehle = [x for x in wuensche if x.gehoert_zu == w.name and produkte[x.pid].typ == "stuhl"]
+            for x in stuehle[neu.plaetze:]:
+                wuensche.remove(x)
+        return f"{w.name} eine Stufe kleiner gewählt ({neu.name} statt {p.name}) – sonst passt es hier nicht."
+    return None
+
+
 def _abhaengige(wuensche: list[Wunsch], name: str) -> set[str]:
     weg = {name}
     geaendert = True
@@ -415,7 +433,8 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
     weggelassen: list[str] = []
     lay, erg = None, None
     bett_kleiner = 0
-    for runde in range(max_runden + MAX_BETT_KLEINER):
+    stuecke_kleiner = 0
+    for runde in range(max_runden + MAX_BETT_KLEINER + MAX_KLEINER):
         moebel = [m.kopie() for m in bestand]
         for w in wuensche:
             p = produkte[w.pid]
@@ -458,6 +477,13 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
             hinweise.append("Der Raum ist sehr klein: Nicht alle praktischen Regeln (z. B. 60 cm Laufweg) "
                             "lassen sich erfüllen. Bitte den Grundriss prüfen.")
             break
+        # Erst kleiner, dann weglassen: Ragt ein Stuhl aus dem Raum, hilft ein kleinerer Tisch – nicht der Verzicht auf
+        # Sideboard, Pflanze und Bild (so blieb ein kleines Esszimmer fast leer und war trotzdem nicht machbar).
+        enger = _eine_stufe_kleiner(wuensche, {b.moebel for b in harte}, produkte) if stuecke_kleiner < MAX_KLEINER else None
+        if enger:
+            stuecke_kleiner += 1
+            hinweise.append(enger)
+            continue
         # Platz schaffen: zuerst Stücke, die auf dem Boden stehen – Bilder, Leuchten auf Tischen und Teppiche
         # brauchen keinen Boden; sie wegzulassen macht den Raum nur leerer, nicht machbarer.
         boden = [w for w in kandidaten if _braucht_boden(produkte[w.pid])]

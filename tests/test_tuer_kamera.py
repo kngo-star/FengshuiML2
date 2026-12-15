@@ -141,8 +141,10 @@ def test_konsolen_frage_mit_abstand():
     assert frage_tuer_konsole(v, ask=lambda _: "") == ("auto", "nah", 0.0)
 
 
-def test_app_bietet_standort_und_abstand_an():
+def test_app_bietet_standort_und_tuer_tippen_an():
+    """Seit der Oberfläche vom Dezember: Tür antippen oder „ich stand in der Tür“ statt Wand + Abstand eintippen."""
     pytest.importorskip("gradio")
     import app
-    assert ("ich stand beim Foto in der Tür", "in_tuer") in app.TUER_AUSWAHL
-    assert "Abstand Ecke" in app.TUER_ABSTAND_TEXT
+    knoepfe = {str(getattr(b, "value", "")) for b in app.seite().blocks.values()}
+    assert any("Ich stand beim Foto in der Tür" in k for k in knoepfe)
+    assert "Grundriss" in app.TUER_HINWEIS and "hinter dir" in app.TUER_HINWEIS

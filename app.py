@@ -86,7 +86,7 @@ def _fehler(fehler: Exception) -> gr.Error:
 # ====================================================================== 🛋 Leeres Zimmer einrichten
 def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, tuer_stelle=None, foto_gegen=None,
                   raumform=None, moebel_tabelle=None, moebel_schluessel=None, blickrichtung=None, fenster_lage=None,
-                  demo=False, fortschritt=gr.Progress()):
+                  option=None, demo=False, fortschritt=gr.Progress()):
     unsicher = False
     if not demo and not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen – oder „Demo-Zimmer ausprobieren“ klicken.")
@@ -113,7 +113,8 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
             raumform_anwenden(v, raumform)                # Raumform, die du unter dem Foto angetippt hast
             # Ohne Tipp: aus dem Foto schätzen. Ist die Tür dort unsicher, wird trotzdem sofort mit der besten
             # Schätzung eingerichtet – der Hinweis erscheint zusätzlich, damit man sie antippen und neu klicken kann.
-            unsicher = not tuer_stelle and tuer_unsicher(v)
+            _antworten_uebernehmen(v, option, tuer_stelle)      # angetippte Zimmer-Option (Tür + Raumgröße)
+            unsicher = not tuer_stelle and not option and tuer_unsicher(v)
             fortschritt(0.3, desc="Wähle und stelle die Möbel nach der Regelbasis …")
             r = zimmer_einrichten(foto, raumtyp, stil, budget, ausgabe_ordner=ordner, bewohner=bewohner,
                                   gewichte=gewichte, bekannte_breite=breite or None, ausgabe=False,
@@ -301,7 +302,8 @@ def _tuer_verdrahten(art, foto, raum, breite, tiefe, text, in_tuer, weg, plan, i
 
 # ====================================================================== 🪑 Erkannte Möbel prüfen
 MOEBEL_KOPF = ["Nr", "Erkannt als", "Sicher?", "Richtig ist", "Vielleicht auch"]
-DEUTSCH = {"bett": "Bett", "schreibtisch": "Schreibtisch", "stuhl": "Stuhl/Hocker", "schrank": "Schrank",
+DEUTSCH = {"bett": "Bett", "schreibtisch": "Schreibtisch", "stuhl": "Stuhl", "hocker": "Hocker",
+           "beistelltisch": "Beistelltisch", "schrank": "Schrank",
            "kommode": "Kommode", "regal": "Regal", "nachttisch": "Nachttisch", "klavier": "Klavier",
            "sofa": "Sofa", "sessel": "Sessel", "couchtisch": "Couchtisch", "esstisch": "Tisch", "tv": "TV",
            "pflanze": "Pflanze", "stehleuchte": "Stehlampe", "spiegel": "Spiegel", "tischleuchte": "Tischlampe",
@@ -324,7 +326,8 @@ def moebel_text(liste) -> str:
         t += (f"**Bei {len(unsicher)} Möbel{'n' if len(unsicher) > 1 else ''} bin ich unsicher "
               f"(❓ Nr. {', '.join(map(str, unsicher))}, orange im Foto).** ")
     t += ("Ist etwas falsch, tippe in **„Richtig ist“** und schreib das richtige Möbel (*Klavier*, *Schrank*, "
-          "*Hocker* …) oder **weg**. Stimmt alles: einfach weiter zu ③.")
+          "*Hocker* …) oder **weg**. Fehlt ein Möbel oder stimmt ein Maß nicht? Unter „🔎 Diagnose“ steht, was die KI "
+          "gesehen und was der Code daraus gemacht hat. Stimmt alles: einfach weiter zu ③.")
     return t
 
 
@@ -387,6 +390,66 @@ def _moebel_bedienung():
     return text, bild, tabelle, gr.State(None), fenster
 
 
+# ====================================================================== ❓ Rückfragen (rueckfragen.py)
+def rueckfragen_vorbereiten(foto, raumtyp, breite, tiefe, personen, pflanzen, art="einrichten", foto_gegen=None):
+    """Nach der Vermessung nur das fragen, was das Foto nicht entscheiden kann: Bettgröße/Kopfende, Tür und Raum
+    außerhalb des Bilds (3 eingerichtete Optionen zum Antippen). Dazu die Diagnose: KI-Befund → Code-Ergebnis."""
+    weg = gr.update(visible=False)
+    leer = (weg, gr.update(visible=False, value="automatisch"), gr.update(visible=False, value="automatisch"),
+            weg, gr.update(value=None, visible=False), None, None, "")
+    if not foto:
+        return leer
+    try:
+        from fengshui import rueckfragen as rf
+        v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
+        frage = rf.bett_frage(v) if art == "verbessern" else None
+        optionen = []
+        if rf.scan_flags(v).missing_door or rf.scan_flags(v).partial_view:
+            optionen = rf.zimmer_optionen(v, raumtyp, 2 if _ja(personen) else 1, _ja(pflanzen) or None,
+                                          ordner=_ordner())
+        text = rf.optionen_text(v, optionen)
+        diagnose = v.protokoll.text() if v.protokoll else ""
+    except Exception:
+        traceback.print_exc()
+        return leer
+    return (gr.update(value=frage or "", visible=bool(frage)),
+            gr.update(visible=bool(frage), value="automatisch"), gr.update(visible=bool(frage), value="automatisch"),
+            gr.update(value=text, visible=bool(text)),
+            gr.update(value=[(o.bild, o.unterschrift) for o in optionen], visible=bool(optionen), selected_index=None),
+            [o.wahl for o in optionen], None, diagnose)
+
+
+def option_gewaehlt(optionen, text, evt: gr.SelectData):
+    """Ausgaben: [Option, Text, Tür-Stelle] – die zuletzt gegebene Antwort gilt, ein früherer Tür-Tipp entfällt."""
+    if not optionen or evt is None or evt.index is None:
+        return gr.update(), gr.update(), gr.update()
+    o = optionen[int(evt.index)]
+    return o, gr.update(value=(text or "").split("\n\n✔ Gewählt:")[0] + f"\n\n✔ Gewählt: **{o['titel']}** – gilt beim "
+                                                                      "nächsten Klick auf den grünen Knopf."), None
+
+
+def _antworten_uebernehmen(v, option, tuer_stelle, bett_groesse=None, bett_kopf=None):
+    """Antworten in die Vermessung schreiben. Eine angetippte Tür ist genauer als eine gewählte Option."""
+    from fengshui import rueckfragen as rf
+    rf.bett_setzen(v, bett_groesse, bett_kopf)
+    if option and not tuer_stelle:
+        rf.option_anwenden(v, option)
+
+
+def _rueckfragen_bedienung(mit_bett: bool):
+    """Bett-Frage + Optionen-Galerie: (Text, Größe, Kopfende, Optionen-Text, Galerie, Optionen, Wahl)."""
+    from fengshui.rueckfragen import AUTO, KOPF_LAGEN, bettgroessen
+    bett_text = gr.Markdown(visible=False)
+    with gr.Row(visible=mit_bett):
+        groesse = gr.Dropdown([AUTO] + bettgroessen(), value=AUTO, visible=False, label="Matratze (Breite × Länge, cm)")
+        kopf = gr.Dropdown([AUTO] + list(KOPF_LAGEN), value=AUTO, visible=False,
+                           label="Kopfende – wo? (von dir aus gesehen)")
+    opt_text = gr.Markdown(visible=False)
+    galerie = gr.Gallery(show_label=False, columns=3, height=260, allow_preview=False, visible=False,
+                         object_fit="contain")
+    return bett_text, groesse, kopf, opt_text, galerie, gr.State(None), gr.State(None)
+
+
 # ====================================================================== 📐 Raumform nachfragen
 RAUMFORM_TEXT = ("**📐 Wie sieht der Raum wirklich aus?** Das Foto zeigt nicht alle Ecken (gestrichelt = nicht "
                  "gesehen). Tippe die passende Form an – sonst gilt die erste.")
@@ -419,8 +482,8 @@ def raumform_gewaehlt(optionen, text, evt: gr.SelectData):
 
 # ====================================================================== 🪄 Zimmer verbessern
 def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstellen="gross",
-                  moebel_tabelle=None, moebel_schluessel=None, blickrichtung=None, fenster_lage=None,
-                  fortschritt=gr.Progress()):
+                  moebel_tabelle=None, moebel_schluessel=None, blickrichtung=None, fenster_lage=None, pflanzen=None,
+                  bett_groesse=None, bett_kopf=None, option=None, fortschritt=gr.Progress()):
     if not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen.")
     from fengshui.foto_korrektur import foto_korrigieren
@@ -431,8 +494,10 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstel
                                      korrekturen=_korrekturen(moebel_tabelle, moebel_schluessel))
         himmelsrichtung_setzen(vermessung[0], foto, blickrichtung)
         _fenster_setzen(vermessung[0], fenster_lage)
+        _antworten_uebernehmen(vermessung[0], option, tuer_stelle, bett_groesse, bett_kopf)
         fortschritt(0.4, desc="Suche eine bessere Anordnung …")
-        r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner, bewohner=Bewohner(paar=_ja(paar)),
+        r = foto_korrigieren(foto, raumtyp, ausgabe_ordner=ordner,
+                             bewohner=Bewohner(paar=_ja(paar), pflanzen_sind_freunde=_ja(pflanzen)),
                              gewichte=Personalisierung().gewichte, bekannte_breite=breite or None,
                              bekannte_tiefe=tiefe or None, foto_von_tuer=True, tuer="frage",
                              vermessung=vermessung, tuer_stelle=tuer_stelle or None, zeigen=False,
@@ -447,14 +512,18 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstel
     else:
         was = "Keine Änderung nötig – dein Zimmer passt schon gut."
     kopf = f"### {RAUM_NAMEN.get(r['raumtyp'], r['raumtyp'])} – Score **{vorher:.0f}** → **{nachher:.0f}**/100\n" + was
-    unsicher = not tuer_stelle and tuer_unsicher(r["vermessung"])
+    from fengshui.einrichten import platz_hinweise
+    eng = platz_hinweise(r["layout_neu"])
+    if eng:
+        kopf += "\n\n**📏 Wenig Platz**\n" + "\n".join(f"- {h}" for h in eng)
+    unsicher = not tuer_stelle and not option and tuer_unsicher(r["vermessung"])
     if unsicher:
         kopf = ("> ⚠ **Die Tür ist nur geschätzt** – tippe links im Foto oder im Grundriss auf die Tür und klick "
                 "nochmal.\n\n" + tuer_frage_text(r["vermessung"]) + "\n\n---\n" + kopf)
     d = r["dateien"]
     return (r["korrigiert"], r["erklaerung"], d["vorher_nachher"], kopf, r["analyse"].text(),
             [d[k] for k in ("ansicht_3d", "korrigiert", "aenderungen", "vorher_nachher", "erkennung", "erkennungen",
-                            "grundriss_code") if os.path.exists(d.get(k, ""))],
+                            "grundriss_code", "diagnose") if os.path.exists(d.get(k, ""))],
             _ansicht_3d(d.get("ansicht_3d")), gr.update(elem_classes=["frage"] if unsicher else []))
 
 
@@ -469,6 +538,7 @@ CSS = """
 .fsl a.knopf, .fsl a.knopf:visited {color: #fff !important; text-decoration: none !important;}
 .fsl .mehr a {margin: 0 2px;}
 #knopf-los {font-size: 17px;}
+.diagnose textarea {font-family: ui-monospace, Menlo, monospace; font-size: 12.5px;}
 """
 
 
@@ -477,6 +547,7 @@ THEMA = gr.themes.Soft(primary_hue="emerald", neutral_hue="stone",
 
 
 SCHRITT = "### {}"
+DIAGNOSE_TITEL = "🔎 Diagnose: Was hat die KI gesehen – und was hat der Code daraus gemacht?"
 LEER_ERGEBNIS = ("### Ergebnis\nLade links ein Foto hoch. Ich zeige dir dann hier, was ich erkannt habe – du "
                  "prüfst es kurz, und mit dem grünen Knopf kommt das Ergebnis.")
 ANALYSE_LAEUFT = "### ② Prüfen\n⏳ Ich schaue mir das Foto an (Möbel, Wände, Fenster) – das dauert 20–60 Sekunden …"
@@ -525,6 +596,8 @@ def seite() -> gr.Blocks:
                     umstellen2 = gr.Radio([("Komplett neu ordnen", "gross"), ("Nur wenig verschieben", "wenig")],
                                           value="gross", label="Wie viel darf umgestellt werden?")
                     paar2 = gr.Radio(PERSONEN_AUSWAHL, value="1", label="Wie viele schlafen im Bett?")
+                    pflanzen2 = gr.Radio(PFLANZEN_AUSWAHL, value="nein", label="Pflanzen im Schlafzimmer?",
+                                         info="Laut Buch nur, wenn sie dir Ruhe geben")
                     with gr.Accordion("⚙️ Genauer machen (optional)", open=False):
                         raum2 = gr.Dropdown([("automatisch erkennen", "auto")] + RAUM_AUSWAHL, value="auto",
                                             label="Raumtyp")
@@ -537,6 +610,8 @@ def seite() -> gr.Blocks:
                     los2 = gr.Button("✨ Zimmer verbessern", variant="primary", size="lg")
                 with gr.Column(scale=2):
                     pruef2, moebel_bild2, moebel_tab2, moebel_keys2, fenster2 = _moebel_bedienung()
+                    (bett_text2, bett_gr2, bett_kopf2, opt_text2, opt_galerie2, optionen2,
+                     option2) = _rueckfragen_bedienung(True)
                     kopf2 = gr.Markdown(LEER_ERGEBNIS)
                     with gr.Row():
                         korrigiert = gr.Image(label="Nachher: Möbel an der neuen Stelle", interactive=False,
@@ -547,6 +622,8 @@ def seite() -> gr.Blocks:
             vergleich = gr.Image(label="Vorher / Nachher mit Begründungen", interactive=False, visible=False)
             with gr.Accordion("📖 Ausführliche Analyse (laut Buch)", open=False):
                 analyse = gr.Textbox(show_label=False, lines=18, interactive=False)
+            with gr.Accordion(DIAGNOSE_TITEL, open=False):
+                diagnose2 = gr.Textbox(show_label=False, lines=24, interactive=False, elem_classes=["diagnose"])
             dateien2 = gr.File(label="Herunterladen", file_count="multiple")
             plan2, tuer_stelle2 = tuer_teile2[3], tuer_teile2[5]
             foto2.change(_status_laeuft, [foto2], [pruef2])
@@ -554,9 +631,14 @@ def seite() -> gr.Blocks:
                 ereignis2.then(lambda f, r, b, t: moebel_vorbereiten(f, r, b, t, "verbessern"),
                                [foto2, raum2, breite2, tiefe2],
                                [moebel_bild2, moebel_tab2, pruef2, moebel_keys2, fenster2]
-                               ).then(_status_bereit, [foto2], [kopf2])
+                               ).then(lambda *a: rueckfragen_vorbereiten(*a, art="verbessern"),
+                                      [foto2, raum2, breite2, tiefe2, paar2, pflanzen2],
+                                      [bett_text2, bett_gr2, bett_kopf2, opt_text2, opt_galerie2, optionen2, option2,
+                                       diagnose2]
+                                      ).then(_status_bereit, [foto2], [kopf2])
+            opt_galerie2.select(option_gewaehlt, [optionen2, opt_text2], [option2, opt_text2, tuer_stelle2])
             los2.click(_sichtbar_machen(verbessern_ui, 3), [foto2, raum2, paar2, breite2, tiefe2, tuer_stelle2, umstellen2, moebel_tab2,
-                                       moebel_keys2, richtung2, fenster2],
+                                       moebel_keys2, richtung2, fenster2, pflanzen2, bett_gr2, bett_kopf2, option2],
                        [korrigiert, aenderungen, vergleich, kopf2, analyse, dateien2, ansicht3d2, plan2])
 
         with gr.Tab("🛋 Leeres Zimmer einrichten"):
@@ -595,6 +677,8 @@ def seite() -> gr.Blocks:
                     demo = gr.Button("Kein Foto? Demo-Zimmer ausprobieren", size="sm")
                 with gr.Column(scale=2):
                     moebel_text, moebel_bild, moebel_tab, moebel_keys, fenster1 = _moebel_bedienung()
+                    (bett_text1, bett_gr1, bett_kopf1, opt_text1, opt_galerie1, optionen1,
+                     option1) = _rueckfragen_bedienung(False)
                     kopf = gr.Markdown(LEER_ERGEBNIS)
                     with gr.Row():
                         vorher_bild = gr.Image(label="Vorher", interactive=False, height=330, visible=False)
@@ -605,6 +689,8 @@ def seite() -> gr.Blocks:
             liste = gr.HTML()
             dateien = gr.File(label="Herunterladen (die HTML-Datei kann man auch verschicken)",
                               file_count="multiple")
+            with gr.Accordion(DIAGNOSE_TITEL, open=False):
+                diagnose1 = gr.Textbox(show_label=False, lines=24, interactive=False, elem_classes=["diagnose"])
             plan, tuer_stelle = tuer_teile[3], tuer_teile[5]
             foto.change(_status_laeuft, [foto], [moebel_text])
             for ereignis in _tuer_verdrahten("einrichten", foto, raum, breite, tiefe, *tuer_teile,
@@ -613,11 +699,17 @@ def seite() -> gr.Blocks:
                               [form_galerie, form_text, form_optionen, form_wahl])
                 ereignis.then(moebel_vorbereiten, [foto, raum, breite, tiefe],
                               [moebel_bild, moebel_tab, moebel_text, moebel_keys, fenster1]
-                              ).then(_status_bereit, [foto], [kopf])
+                              ).then(lambda f, r, b, t, pa, pf, g: rueckfragen_vorbereiten(f, r, b, t, pa, pf,
+                                                                                           "einrichten", g),
+                                     [foto, raum, breite, tiefe, paar, pflanzen, foto_gegen],
+                                     [bett_text1, bett_gr1, bett_kopf1, opt_text1, opt_galerie1, optionen1, option1,
+                                      diagnose1]
+                                     ).then(_status_bereit, [foto], [kopf])
+            opt_galerie1.select(option_gewaehlt, [optionen1, opt_text1], [option1, opt_text1, tuer_stelle])
             form_galerie.select(raumform_gewaehlt, [form_optionen, form_text], [form_wahl, form_text])
             aus = [vorher_bild, nachher_bild, grundriss, kopf, liste, dateien, plan, ansicht3d]
             los.click(_sichtbar_machen(einrichten_ui, 3), [foto, raum, stil, budget, paar, pflanzen, breite, tiefe, tuer_stelle,
-                                      foto_gegen, form_wahl, moebel_tab, moebel_keys, richtung, fenster1], aus)
+                                      foto_gegen, form_wahl, moebel_tab, moebel_keys, richtung, fenster1, option1], aus)
             demo.click(_sichtbar_machen(demo_ui, 3), [raum, stil, budget, paar, pflanzen], aus)
 
         gr.Markdown("<small>Feng Shui ist ein Gestaltungs-Regelwerk, keine wissenschaftlich belegte Wirkung. "

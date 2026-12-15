@@ -371,6 +371,11 @@ def _diagnose_speichern(pfad: str, rgb: np.ndarray, erk: list, v: Vermessung, da
             f.write("# Vermessener Grundriss aus dem Foto (automatisch erzeugt)\n"
                     "from fengshui.modell import Bewohner, Layout, Moebel, Oeffnung, Raum\n\n")
             f.write(als_python_code(v.layout) + "\nlayout = Layout(raum, moebel, Bewohner())\n")
+        if v.protokoll is not None:
+            from .diagnose import protokoll_erstellen         # neu: Antworten der Person können Maße geändert haben
+            v.protokoll = protokoll_erstellen(v, erk, v.protokoll.modelle, v.protokoll.knapp)
+            v.protokoll.speichern(dateien["diagnose"])
+            v.protokoll.speichern(dateien["diagnose"].replace(".txt", ".json"))
     except Exception as fehler:                         # Diagnose darf den eigentlichen Lauf nie abbrechen
         print(f"Hinweis: Diagnose-Dateien konnten nicht gespeichert werden ({fehler}).")
 
@@ -465,6 +470,7 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
                "erkennung": os.path.join(ausgabe_ordner, f"{stamm}_erkennung.jpg"),
                "erkennungen": os.path.join(ausgabe_ordner, f"{stamm}_erkennungen.json"),
                "grundriss_code": os.path.join(ausgabe_ordner, f"{stamm}_grundriss.py"),
+               "diagnose": os.path.join(ausgabe_ordner, f"{stamm}_diagnose.txt"),
                "ansicht_3d": os.path.join(ausgabe_ordner, f"{stamm}_3d.html")}
     _diagnose_speichern(pfad, rgb, erk, v, dateien)
     Image.fromarray(korr).save(dateien["korrigiert"], quality=92)

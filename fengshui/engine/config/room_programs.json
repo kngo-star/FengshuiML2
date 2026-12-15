@@ -59,7 +59,7 @@
     "wohnzimmer": {
       "slots": [
         {"slot": "sofa", "priority": 1, "choices": [{"item": "sofa_3", "min_area": 16}, {"item": "sofa_2", "min_area": 0}], "choices_if": [{"when": {"profile_min.occupants_n": 3}, "choices": [{"item": "sofa_3", "min_area": 12}, {"item": "sofa_2", "min_area": 0}]}], "reason": "Sofa mit Rücken zur Wand und Tür im Blick (WZ-Regeln, K01/K03)"},
-        {"slot": "couchtisch", "priority": 1, "choices": [{"item": "couchtisch_rund"}], "attach": {"to": "sofa", "side": "front", "gap": 0.45}, "reason": "runder Couchtisch als Anker des Sitzkreises (W02, WZ-14)"},
+        {"slot": "couchtisch", "priority": 1, "choices": [{"item": "couchtisch_rund"}, {"item": "couchtisch_50"}], "attach": {"to": "sofa", "side": "front", "gap": 0.45}, "reason": "runder Couchtisch als Anker des Sitzkreises (W02, WZ-14)"},
         {"slot": "teppich", "priority": 2, "choices": [{"item": "teppich_160x230", "min_area": 14}, {"item": "teppich_140x200", "min_area": 0}], "attach": {"to": "sofa", "side": "under", "shift": 0.75}, "reason": "Teppich verbindet die Sitzgruppe"},
         {"slot": "sessel", "priority": 2, "choices": [{"item": "sessel"}], "reason": "Sessel schließen den Sitzkreis und schauen zum Sofa (S06)"},
         {"slot": "tv", "priority": 2, "when": {"profile.has_tv": true}, "choices": [{"item": "tv_lowboard"}], "reason": "TV vom Sofa aus sichtbar, aber nicht Mittelpunkt (S05/S07)"},
@@ -77,7 +77,7 @@
     },
     "esszimmer": {
       "slots": [
-        {"slot": "esstisch", "priority": 1, "choices": [{"item": "esstisch_130", "min_area": 16}, {"item": "esstisch_110", "min_area": 9}, {"item": "esstisch_90", "min_area": 0}], "choices_if": [{"when": {"profile_min.occupants_n": 5}, "choices": [{"item": "esstisch_130", "min_area": 0}, {"item": "esstisch_110", "min_area": 0}]}], "reason": "runder Esstisch frei in der Mitte (S04, E01); Größe passend zur Personenzahl (EZ-13)"},
+        {"slot": "esstisch", "priority": 1, "choices": [{"item": "esstisch_130", "min_area": 16}, {"item": "esstisch_110", "min_area": 9}, {"item": "esstisch_90", "min_area": 0}, {"item": "esstisch_70", "min_area": 0}], "choices_if": [{"when": {"profile_min.occupants_n": 5}, "choices": [{"item": "esstisch_130", "min_area": 0}, {"item": "esstisch_110", "min_area": 0}]}], "reason": "runder Esstisch frei in der Mitte (S04, E01); Größe passend zur Personenzahl (EZ-13)"},
         {"slot": "stuhl_1", "priority": 1, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 0, "count": 4}, "count_if": [{"when": {"profile_min.occupants_n": 5}, "count": 6}], "reason": "gerade Zahl gleicher Stühle (E02)"},
         {"slot": "stuhl_2", "priority": 1, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 1, "count": 4}, "count_if": [{"when": {"profile_min.occupants_n": 5}, "count": 6}], "reason": "gerade Zahl gleicher Stühle (E02)"},
         {"slot": "stuhl_3", "priority": 1, "choices": [{"item": "stuhl"}], "attach": {"to": "esstisch", "required": true, "side": "around", "index": 2, "count": 4}, "count_if": [{"when": {"profile_min.occupants_n": 5}, "count": 6}], "reason": "gerade Zahl gleicher Stühle (E02)"},
@@ -132,7 +132,7 @@
         {"slot": "nachttisch_links", "priority": 2, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "left", "gap": 0.02}, "reason": "Nachttisch (K17)"},
         {"slot": "nachttisch_rechts", "priority": 3, "choices": [{"item": "nachttisch"}], "attach": {"to": "bett", "side": "right", "gap": 0.02}, "reason": "Nachttisch-Paar (K17)"},
         {"slot": "sofa", "priority": 1, "choices": [{"item": "sofa_2"}], "reason": "Sitzbereich vorne, aktiver Teil (ST1)"},
-        {"slot": "couchtisch", "priority": 2, "choices": [{"item": "couchtisch_rund"}], "attach": {"to": "sofa", "side": "front", "gap": 0.45}, "reason": "Couchtisch als Anker (W02)"},
+        {"slot": "couchtisch", "priority": 2, "choices": [{"item": "couchtisch_rund"}, {"item": "couchtisch_50"}], "attach": {"to": "sofa", "side": "front", "gap": 0.45}, "reason": "Couchtisch als Anker (W02)"},
         {"slot": "schrank", "priority": 1, "choices": [{"item": "schrank_150", "min_area": 20}, {"item": "schrank_100", "min_area": 0}], "reason": "geschlossener Stauraum (OR-Regeln)"},
         {"slot": "schreibtisch", "priority": 3, "when": {"profile.works_from_home": true}, "choices": [{"item": "schreibtisch_100"}], "reason": "Arbeiten vorne, Schlafen hinten (C05)"},
         {"slot": "stuhl", "priority": 3, "choices": [{"item": "buerostuhl"}], "attach": {"to": "schreibtisch", "side": "back", "required": true}, "reason": "Stuhl zum Schreibtisch"},

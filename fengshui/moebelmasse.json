@@ -1,0 +1,40 @@
+{
+  "_doc": "Reale Möbelmaße in METERN. Einzige Quelle für Größengrenzen der Foto-Vermessung (foto3d.py). breite = quer zur Blickrichtung des Möbels, tiefe = in Blickrichtung (Bett: LÄNGE vom Kopf zum Fuß), hoehe = über dem Boden. Je Maß [klein, typisch, groß].",
+  "quellen": {
+    "sunrgbd": "Mittlere 3D-Boxen der SUN-RGB-D-Annotationen, aus facebookresearch/votenet, sunrgbd/model_util_sunrgbd.py (type_mean_size: Tiefe/Länge, Breite, Höhe)",
+    "norm": "Übliche Handelsmaße DACH (Matratzen 80/90/100/120/140/160/180/200 × 200 cm, Tischhöhe 72–76 cm, Kleiderschrank ca. 60 cm tief)"
+  },
+  "bett": {
+    "matratzenbreiten": [0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0],
+    "seltene_breiten": {"0.8": 0.04, "1.0": 0.03, "1.2": 0.03, "2.0": 0.05},
+    "typische_breite": 1.4,
+    "typische_breite_kind": 0.9,
+    "laenge": 2.0,
+    "laenge_grenzen": [1.9, 2.2],
+    "rahmen_max": 0.12,
+    "kinderbetten": [[0.7, 1.4], [0.8, 1.6]],
+    "kinderbett_max_laenge": 1.72,
+    "liegehoehe": [0.25, 0.5, 0.75]
+  },
+  "typen": {
+    "bett":         {"breite": [0.8, 1.4, 2.12],  "tiefe": [1.9, 2.0, 2.2],   "hoehe": [0.25, 0.5, 0.75], "sunrgbd": [2.114, 1.620, 0.927]},
+    "etagenbett":   {"breite": [0.8, 0.95, 1.5],  "tiefe": [1.9, 2.0, 2.2],   "hoehe": [1.3, 1.6, 2.0]},
+    "nachttisch":   {"breite": [0.3, 0.45, 0.7],  "tiefe": [0.28, 0.4, 0.55], "hoehe": [0.3, 0.5, 0.75], "sunrgbd": [0.501, 0.632, 0.683]},
+    "hocker":       {"breite": [0.28, 0.4, 0.6],  "tiefe": [0.28, 0.4, 0.6],  "hoehe": [0.3, 0.46, 0.8]},
+    "beistelltisch":{"breite": [0.3, 0.45, 0.8],  "tiefe": [0.3, 0.45, 0.8],  "hoehe": [0.3, 0.5, 0.8]},
+    "stuhl":        {"breite": [0.38, 0.45, 0.7], "tiefe": [0.4, 0.5, 0.7],   "hoehe": [0.7, 0.9, 1.3], "sunrgbd": [0.592, 0.553, 0.827]},
+    "schreibtisch": {"breite": [0.7, 1.2, 2.0],   "tiefe": [0.45, 0.6, 0.9],  "hoehe": [0.6, 0.75, 1.2], "sunrgbd": [0.695, 1.346, 0.736]},
+    "couchtisch":   {"breite": [0.5, 1.0, 1.5],   "tiefe": [0.4, 0.6, 1.0],   "hoehe": [0.25, 0.42, 0.55]},
+    "esstisch":     {"breite": [0.7, 1.4, 2.4],   "tiefe": [0.65, 0.9, 1.3],  "hoehe": [0.65, 0.75, 1.0], "sunrgbd": [0.791, 1.280, 0.718]},
+    "sofa":         {"breite": [1.3, 2.0, 3.2],   "tiefe": [0.75, 0.9, 1.2],  "hoehe": [0.6, 0.85, 1.1], "sunrgbd": [0.924, 1.867, 0.845]},
+    "sessel":       {"breite": [0.6, 0.8, 1.1],   "tiefe": [0.6, 0.8, 1.1],   "hoehe": [0.6, 0.9, 1.2]},
+    "schrank":      {"breite": [0.5, 1.5, 3.0],   "tiefe": [0.45, 0.6, 0.7],  "hoehe": [1.4, 2.1, 2.6]},
+    "kommode":      {"breite": [0.5, 1.0, 2.0],   "tiefe": [0.35, 0.45, 0.6], "hoehe": [0.5, 0.85, 1.4], "sunrgbd": [0.529, 1.003, 1.173]},
+    "regal":        {"breite": [0.4, 0.8, 2.4],   "tiefe": [0.2, 0.35, 0.5],  "hoehe": [0.6, 1.8, 2.4], "sunrgbd": [0.405, 1.071, 1.689]},
+    "klavier":      {"breite": [0.9, 1.4, 1.55],  "tiefe": [0.3, 0.45, 0.7],  "hoehe": [0.65, 0.9, 1.3]},
+    "tv":           {"breite": [0.6, 1.4, 2.2],   "tiefe": [0.25, 0.45, 0.55],"hoehe": [0.4, 0.6, 1.5]},
+    "aquarium":     {"breite": [0.4, 0.8, 1.6],   "tiefe": [0.25, 0.4, 0.6],  "hoehe": [0.3, 1.2, 1.6]},
+    "pflanze":      {"breite": [0.2, 0.45, 1.0],  "tiefe": [0.2, 0.45, 1.0],  "hoehe": [0.2, 1.0, 2.2]},
+    "kaktus":       {"breite": [0.1, 0.3, 0.6],   "tiefe": [0.1, 0.3, 0.6],   "hoehe": [0.1, 0.6, 1.8]}
+  }
+}

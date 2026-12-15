@@ -40,6 +40,13 @@ class RuleKind(str, Enum):
     SOFT = "soft"     # Feng-Shui-Regel: Strafpunkte, gewichtet
 
 
+class FurnitureStatus(str, Enum):
+    """Was darf mit einem VORHANDENEN Möbel passieren?"""
+    FIXED = "fixed"               # bleibt genau, wo es steht (Einbauschrank, Küchenzeile)
+    MOVABLE = "movable"           # behält seine Maße, darf woanders hin
+    REPLACEABLE = "replaceable"   # darf umziehen und, wenn der Platz nicht reicht, gegen ein kleineres getauscht werden
+
+
 @dataclass
 class Opening:
     kind: OpeningKind
@@ -157,8 +164,12 @@ class Furniture:
     parent: Optional[str] = None   # gehört zu (Nachttisch → Bett)
     slot: str = ""                 # Slot im Raumprogramm
     meta: dict[str, Any] = field(default_factory=dict)
+    status: Optional[FurnitureStatus] = None   # nur für Bestand; None = fixed (wie bisher)
 
     def __post_init__(self):
+        if self.status is not None:
+            self.status = FurnitureStatus(self.status)
+            self.fixed = self.status == FurnitureStatus.FIXED
         self.rotation = int(self.rotation) % 360
         if self.rotation not in ROT_VEC:
             raise ValueError(f"rotation muss 0/90/180/270 sein, nicht {self.rotation}")

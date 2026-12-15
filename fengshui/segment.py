@@ -12,6 +12,10 @@ Zimmertüren (massiv): Auch die übersieht YOLOE oft – z. B. eine weiße Tür 
 ebenfalls übernommen, wenn sie im Bild wie eine Tür aussehen (groß genug, hochkant, keine Schrankfront ringsum,
 nicht schon von YOLOE gefunden). Die Vermessung prüft danach in Metern: steht auf dem Boden, 1,75–2,7 m hoch,
 0,45–1,9 m breit. Niedrige Türen (< 1,5 m) werden wie bisher zur Kniestock-Klappe.
+
+Möbel (Dez. 2026): Schränke am Bildrand, Schrankwände, Sessel und Fernseher übersieht YOLOE, SegFormer sieht sie –
+das Ergebnis wurde nur nie benutzt. moebel_aus_segmentierung() übernimmt sie, wo YOLOE an derselben Stelle nichts hat,
+und erhöht die Sicherheit, wo beide Modelle dasselbe sagen.
 """
 from __future__ import annotations
 
@@ -33,12 +37,36 @@ TUEREN_UEBERNEHMEN = True     # False = alter Stand (nur Glastüren) – z. B. f
 MIN_ANTEIL = {"fenster": 0.003, "heizkoerper": 0.002}    # kleinste Fläche (Anteil am Bild), sonst Rauschen
 SCHON_DA = 0.3                                            # so viel Überdeckung mit einer YOLOE-Erkennung = doppelt
 
+# ADE20K-Klasse → (Möbeltyp, Gruppe, kleinste Fläche im Bild). Klassen EINER Gruppe werden zu einer Fläche verbunden:
+# eine Schrankwand zerfällt bei SegFormer oft in „cabinet“ + „shelf“ + „wardrobe“. Tische (15) fehlen bewusst: die Klasse
+# „table“ umfasst alles vom Esstisch bis zum vollgestellten Brett, dort ist YOLOE genauer.
+ADE_MOEBEL = {
+    10: ("schrank", "stauraum", 0.008), 35: ("schrank", "stauraum", 0.008), 44: ("kommode", "stauraum", 0.008),
+    24: ("regal", "stauraum", 0.008), 62: ("regal", "stauraum", 0.008), 99: ("kommode", "stauraum", 0.008),
+    7: ("bett", "bett", 0.02), 23: ("sofa", "sitz", 0.015), 30: ("sessel", "sitz", 0.006),
+    33: ("schreibtisch", "tisch", 0.012), 64: ("couchtisch", "tisch", 0.005),
+    97: ("hocker", "hocker", 0.005), 110: ("hocker", "hocker", 0.003),
+    19: ("stuhl", "stuhl", 0.006), 75: ("stuhl", "stuhl", 0.006),
+    89: ("tv", "tv", 0.004),
+}
+MOEBEL_GRUPPE = {"schrank": "stauraum", "kommode": "stauraum", "regal": "stauraum", "nachttisch": "stauraum",
+                 "bett": "bett", "etagenbett": "bett", "sofa": "sitz", "sessel": "sitz", "stuhl": "stuhl",
+                 "hocker": "hocker", "schreibtisch": "tisch", "esstisch": "tisch", "couchtisch": "tisch",
+                 "beistelltisch": "tisch", "klavier": "tisch", "tv": "tv"}
+MOEBEL_SCHON_DA = 0.35     # so viel der Fläche liegt schon auf einem erkannten Möbel → nichts Neues
+MOEBEL_BESTAETIGT = 0.4    # so viel Überdeckung mit einem Möbel derselben Gruppe → beide Modelle einig
+SEG_CONF_MAX = 0.6         # Sicherheit eines Möbels, das nur SegFormer sieht, höchstens so hoch
+EINBAU_VERHAELTNIS = 0.85  # „closet“ fast so sicher wie „door“ an derselben Stelle → Einbauschrank, keine Zimmertür
+
 _modell = None
+_sicherheit: Optional[np.ndarray] = None     # Wahrscheinlichkeit der gewählten Klasse je Pixel (letzter Lauf)
+letzter_fehler: Optional[str] = None         # warum SegFormer zuletzt ausfiel (für die Diagnose)
 
 
 def segmentiere(rgb: np.ndarray, modell: str = SEGMODELL) -> Optional[np.ndarray]:
     """ADE20K-Klasse je Pixel (H × W, uint8) oder None, wenn das Modell nicht geladen werden kann."""
-    global _modell
+    global _modell, _sicherheit, letzter_fehler
+    _sicherheit, letzter_fehler = None, None
     try:
         import torch
         from PIL import Image
@@ -65,8 +93,10 @@ def segmentiere(rgb: np.ndarray, modell: str = SEGMODELL) -> Optional[np.ndarray
             with torch.no_grad():
                 logits = net(**proc(images=Image.fromarray(rgb), return_tensors="pt")).logits.float().cpu()
         lab = torch.nn.functional.interpolate(logits, size=rgb.shape[:2], mode="bilinear", align_corners=False)
+        _sicherheit = lab.softmax(1).max(1).values[0].numpy().astype(np.float32)
         return lab.argmax(1)[0].numpy().astype(np.uint8)
     except Exception as fehler:   # kein Netz, kein Modell, kein transformers: dann eben nur YOLOE
+        letzter_fehler = f"{fehler.__class__.__name__}: {fehler}"
         print(f"⚠ SegFormer nicht verfügbar ({fehler.__class__.__name__}: {fehler}) – Fenster nur aus YOLOE.")
         return None
 
@@ -156,4 +186,82 @@ def erkennungen_aus_segmentierung(lab: np.ndarray, vorhandene: list[Erkennung],
             if any((m & a).sum() > SCHON_DA * min(flaeche, a.sum()) for a in alt):
                 continue
             neu.append(_als_erkennung(typ, label, conf, m))
+    return neu
+
+
+# ---------------------------------------------------------------------------------------------- Möbel
+def einbauschraenke(erk: list[Erkennung]) -> list[Erkennung]:
+    """„door“ und „closet“ an derselben Stelle und fast gleich sicher: die Türen eines Einbauschranks. Sie bleiben als
+    Öffnung erhalten (davor muss Platz sein), gelten aber nicht als Zimmertür. Ist die Tür klar sicherer, fällt der
+    „Schrank“ weg – sonst stünde mitten in der Zimmertür ein Möbel."""
+    from .foto import _iou
+    weg = set()
+    for t in erk:
+        if t.typ != "tuer":
+            continue
+        for k in erk:
+            if k.typ != "schrank" or id(k) in weg or _iou(t.box, k.box) < 0.6:
+                continue
+            if k.conf >= EINBAU_VERHAELTNIS * t.conf:
+                t.klappe = True
+                t.label += " (Einbauschrank)"
+            weg.add(id(k))
+    return [e for e in erk if id(e) not in weg]
+
+
+def moebel_aus_segmentierung(lab: np.ndarray, vorhandene: list[Erkennung],
+                             sicherheit: Optional[np.ndarray] = None) -> list[Erkennung]:
+    """Möbel, die YOLOE nicht hat. Ändert außerdem `vorhandene`: sehen beide Modelle dasselbe, steigt die Sicherheit."""
+    import cv2
+    from .foto import BILDSCHIRME, KLEINKRAM, _enthalten, ist_moebel
+    from .foto3d import maske_aus_erkennung
+    H, W = lab.shape
+    da = [(e, maske_aus_erkennung(e, W, H)) for e in vorhandene
+          if ist_moebel(e.typ) or e.typ in ("tuer", "fenster") or e.typ in BILDSCHIRME]
+    kram = np.zeros((H, W), bool)                      # Kleider und Bücher auf dem Möbel zählen nicht dagegen
+    for e in vorhandene:
+        if e.typ in KLEINKRAM:
+            kram |= maske_aus_erkennung(e, W, H)
+    gruppen: dict[str, list[int]] = {}
+    for k, (_, g, _) in ADE_MOEBEL.items():
+        gruppen.setdefault(g, []).append(k)
+    neu: list[Erkennung] = []
+    for g, klassen in gruppen.items():
+        roh = np.isin(lab, klassen)
+        if not roh.any():
+            continue
+        r = max(3, int(0.008 * W)) | 1                 # dünne Lücken (Fugen, Regalböden) innerhalb der Gruppe schließen
+        zu = cv2.morphologyEx(roh.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((r, r), np.uint8)) > 0
+        for m in _bereiche(zu, int(min(ADE_MOEBEL[k][2] for k in klassen) * H * W)):
+            kern = m & roh
+            werte, anzahl = np.unique(lab[kern], return_counts=True)
+            k = int(werte[anzahl.argmax()])
+            typ, _, min_anteil = ADE_MOEBEL[k]
+            if m.sum() < min_anteil * H * W:
+                continue
+            p = float(sicherheit[kern].mean()) if sicherheit is not None else SEG_CONF_MAX
+            frei, belegt = m.copy(), False
+            ys, xs = np.nonzero(m)
+            box = (xs.min(), ys.min(), xs.max(), ys.max())
+            for e, me in da:
+                gleich = MOEBEL_GRUPPE.get(e.typ) == g
+                ueber = int((m & me).sum())
+                if typ == "sessel" and e.typ == "stuhl" and ueber > 0.5 * min(m.sum(), me.sum()):
+                    # „chair“ ist bei YOLOE jeder Sitz; SegFormer unterscheidet Stuhl und Sessel. Wichtig, weil
+                    # Stühle zum Tisch zählen, ein Sessel aber ein eigenes Möbel ist.
+                    e.typ, e.alternativen = "sessel", (("stuhl", round(e.conf, 3)),)
+                    gleich = True
+                if gleich and _enthalten(box, e.box) > 0.75:
+                    belegt = True                       # z. B. der Kram AUF dem Schreibtisch, den YOLOE ausspart
+                if gleich and ueber > MOEBEL_BESTAETIGT * min(m.sum(), me.sum()):
+                    if "SegFormer" not in e.label:
+                        e.conf = round(1 - (1 - e.conf) * (1 - 0.6 * p), 4)     # zwei unabhängige Stimmen
+                        e.label += " + SegFormer"
+                    belegt = True
+                frei &= ~me
+            if belegt or frei.sum() < (1 - MOEBEL_SCHON_DA) * m.sum():
+                continue
+            neu.append(_als_erkennung(typ, "segformer " + {10: "cabinet", 35: "wardrobe", 44: "chest of drawers",
+                                                            24: "shelf", 62: "bookcase", 99: "buffet"}.get(k, typ),
+                                      round(min(SEG_CONF_MAX, p), 4), m))
     return neu

@@ -12,15 +12,17 @@ import random
 from typing import Optional
 
 from .bewertung import Ergebnis, bewerte
-from .modell import VEKTOR_ROT, WAND_NORMALE, WAENDE, Layout, Moebel
+from .modell import VEKTOR_ROT, VORNE_ZUR_WAND, WAND_NORMALE, WAENDE, Layout, Moebel
 
 
 # ------------------------------------------------------------------ Platzierungshelfer
 def an_wand_setzen(m: Moebel, layout: Layout, wand: str, pos: float) -> None:
-    """Setzt Möbel mit der Rückseite an `wand`; `pos` = Mittelpunkt entlang der Wand."""
+    """Setzt Möbel an `wand`; `pos` = Mittelpunkt entlang der Wand. Rückseite zur Wand – nur der Schreibtisch mit
+    der Vorderkante (VORNE_ZUR_WAND). Früher galt das auch für ihn nicht: Planer und systematische Suche boten dann
+    nur Plätze an, die die harte Regel H16 verbietet, und gültige fand allein der Zufall."""
     raum = layout.raum
     n = WAND_NORMALE[wand]
-    m.rot = VEKTOR_ROT[n]
+    m.rot = VEKTOR_ROT[(-n[0], -n[1])] if m.typ in VORNE_ZUR_WAND else VEKTOR_ROT[n]
     dx, dy = m.ausdehnung
     if wand == "unten":
         m.x, m.y = pos, dy / 2
@@ -269,7 +271,7 @@ def kandidaten_plaetze(m: Moebel, layout: Layout):
             y += SCHRITT_FREI
         return plaetze
     probe = m.kopie()
-    for wand in WAENDE:                                   # Rückseite an die Wand
+    for wand in WAENDE:                                   # Rückseite (Schreibtisch: Vorderkante) an die Wand
         L = raum.wandlaenge(wand)
         an_wand_setzen(probe, layout, wand, L / 2)
         ausdehnung_entlang = probe.ausdehnung[0] if wand in ("unten", "oben") else probe.ausdehnung[1]
@@ -346,7 +348,7 @@ def begruende(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusat
     for m in layout.moebel:
         if m.typ not in typen or m.fest or m.gehoert_zu:
             continue
-        hinten = (-m.vorne[0], -m.vorne[1])
+        hinten = m.vorne if m.typ in VORNE_ZUR_WAND else (-m.vorne[0], -m.vorne[1])     # Seite an der Wand
         jetzt = next((w for w, n in WAND_NORMALE.items() if (-n[0], -n[1]) == hinten), None)
         bester = None
         lay = layout.kopie()

@@ -18,7 +18,10 @@ WICHTIG – was ein Foto kann und was nicht:
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from typing import Optional
 
@@ -91,8 +94,27 @@ WORLD_KLASSEN = {
     "keyboard stand": "klavier",
     "electronic keyboard": "klavier",
     "piano": "klavier",
-    "stool": "stuhl",
+    # Ausformuliert trifft YOLOE das E-Piano deutlich besser (0.51 statt 0.11, Dez. 2026) – „desk“ bekam es sonst
+    "electric piano on a stand": "klavier",
+    "piano keyboard": "klavier",
+    "synthesizer": "klavier",
+    # Kleine Tische und Hocker sind eigene Möbel. Früher „stool“ -> stuhl, und Stühle fallen beim Vermessen weg:
+    # der Holzhocker im roten Schlafzimmer (0.74!) verschwand so spurlos.
+    "stool": "hocker",
+    "ottoman": "hocker",
+    "side table": "beistelltisch",
+    # Schränke haben viele Namen; mit „wardrobe“ allein blieb die Schrankwand am Bildrand unerkannt („cabinet“ 0.33)
+    "cabinet": "schrank",
+    "closet": "schrank",
+    "bookcase": "regal",
+    "shelving unit": "regal",
+    "sideboard": "kommode",
+    "chest of drawers": "kommode",
 }
+
+# „desk“ ist für YOLOE ein Sammelbegriff für alles Tischartige. Steht an derselben Stelle ein genauerer Begriff fast
+# gleich stark (E-Piano 1.11 gegen desk 1.10 über vier Läufe), gewinnt der genauere.
+SAMMELBEGRIFF_FAKTOR = {"schreibtisch": 0.8}
 
 # COCO-Klassen (normales YOLO)  ->  interner Typ
 COCO_KLASSEN = {
@@ -130,7 +152,7 @@ STANDARD_MASSE = {
     "pendelleuchte": (0.5, 0.5, 0.4), "herd": (0.6, 0.6, 0.9), "spuele": (0.8, 0.6, 0.9),
     "kuehlschrank": (0.6, 0.65, 1.8), "wc": (0.4, 0.65, 0.8), "badewanne": (0.75, 1.7, 0.6),
     "dusche": (0.9, 0.9, 2.0), "waschbecken": (0.6, 0.45, 0.85), "etagenbett": (0.95, 2.0, 1.6),
-    "klavier": (1.4, 0.5, 0.9),
+    "klavier": (1.4, 0.5, 0.9), "hocker": (0.4, 0.4, 0.46), "beistelltisch": (0.45, 0.45, 0.5),
 }
 
 
@@ -183,6 +205,7 @@ def erkenne(bild: str, modell: str = YOLO_MODELL, conf: float = 0.2,
     Falls das Text-Prompt-Modell nicht lädt, wird automatisch auf yolo11n.pt (COCO) ausgewichen.
     """
     erg, groesse = _erkenne_mit(bild, modell, conf)
+    knapp = list(KNAPP_VERPASST)
     if zweite_meinung and zweite_meinung != modell and _YOLO_NAME.get(modell) != zweite_meinung:
         try:
             extra, _ = _erkenne_mit(bild, zweite_meinung, max(conf, ZWEITE_MEINUNG_CONF), VARIANTEN_SCHNELL)
@@ -196,6 +219,7 @@ def erkenne(bild: str, modell: str = YOLO_MODELL, conf: float = 0.2,
                 continue
             e.label = e.label + " (2. Meinung)"
             erg.append(e)
+    KNAPP_VERPASST[:] = knapp
     return _dedupe(erg, iou_dedupe), groesse
 
 
@@ -279,10 +303,14 @@ def fusionieren(laeufe: list[list[Erkennung]], iou: float = 0.5) -> list[Erkennu
                 beste.append((k, e))
     out = []
     for g in gruppen:
+        # je Lauf zählt pro Typ nur die beste Box – sonst gewinnt der Typ mit den meisten Synonymen im Prompt
+        je_typ: dict[tuple, float] = {}
+        for k, e in g:
+            je_typ[(e.typ, k)] = max(je_typ.get((e.typ, k), 0.0), e.conf)
         summe: dict[str, float] = {}
-        for _, e in g:
-            summe[e.typ] = summe.get(e.typ, 0.0) + e.conf
-        typ = max(summe, key=summe.get)
+        for (t, _), c in je_typ.items():
+            summe[t] = summe.get(t, 0.0) + c
+        typ = max(summe, key=lambda t: summe[t] * SAMMELBEGRIFF_FAKTOR.get(t, 1.0))
         je_lauf = {}
         for k, e in g:
             if e.typ == typ:
@@ -306,6 +334,7 @@ def _erkenne_mit(bild: str, modell: str, conf: float,
     roh = min(conf, TUER_HOCH_CONF) * (0.6 if len(varianten) > 1 else 1.0)   # Rest wird unten gefiltert
     laeufe = [_lauf(m, zuordnung, rgb, g, sp, roh) for g, sp in varianten]
     erg: list[Erkennung] = []
+    KNAPP_VERPASST.clear()
     for e in (fusionieren(laeufe) if len(laeufe) > 1 else laeufe[0]):
         x1, y1, x2, y2 = e.box
         schwelle = max(conf, MIN_CONF.get(e.typ, 0.0))
@@ -313,7 +342,13 @@ def _erkenne_mit(bild: str, modell: str, conf: float,
             schwelle = min(schwelle, TUER_HOCH_CONF)     # raumhoher Rahmen: fast sicher eine Tür
         if e.conf >= schwelle:
             erg.append(e)
+        elif e.conf >= 0.5 * schwelle and ist_moebel(e.typ):
+            KNAPP_VERPASST.append((e.typ, e.label, round(e.conf, 3), schwelle))
+    KNAPP_VERPASST.sort(key=lambda k: -k[2])
     return erg, (w, h)
+
+
+KNAPP_VERPASST: list[tuple] = []     # Möbel knapp unter der Schwelle aus dem letzten Lauf – nur für die Diagnose
 
 
 _YOLO: dict = {}
@@ -380,7 +415,15 @@ def _dedupe(erg: list[Erkennung], schwelle: float) -> list[Erkennung]:
     """Doppelte Boxen gleichen Typs (z.B. 'chair' + 'office chair') zusammenfassen.
     Fenster/Türen: Ein Flügel oder Teilfeld INNERHALB einer schon erkannten Öffnung ist kein zweites Fenster
     (Balkontür = festes Glasfeld + Türflügel wird sonst dreimal erkannt)."""
-    erg = sorted(erg, key=lambda e: -e.conf)
+    # 1. Sammelboxen zuerst weg: eine Box, die zwei andere Möbel fast ganz umschließt, ist die Gruppe („desk“ über
+    #    Tisch + Piano). Früher kam das zuletzt – bis dahin hatte die Sammelbox das Piano schon verdrängt.
+    #    Stuhl, Hocker und Lampe zählen nicht mit: die stehen ganz normal vor, unter oder auf einem echten Tisch.
+    moebel = [e for e in erg if ist_moebel(e.typ) and e.typ not in GEHOERT_ZUM_TISCH]
+    sammel = {id(e) for e in moebel
+              if sum(1 for k in moebel if k is not e and k.conf >= e.conf * 0.5 and _enthalten(k.box, e.box) > 0.8
+                     and _iou(k.box, e.box) < 0.8) >= 2
+              and e.typ not in ("bett", "sofa", "esstisch", "schrank", "regal")}
+    erg = _genauer_begriff(sorted((e for e in erg if id(e) not in sammel), key=lambda e: -e.conf))
     behalten: list[Erkennung] = []
     for e in erg:
         doppelt = any(e.typ == k.typ and (_iou(e.box, k.box) > schwelle or
@@ -388,17 +431,39 @@ def _dedupe(erg: list[Erkennung], schwelle: float) -> list[Erkennung]:
                       for k in behalten)
         # Ein schwächeres Möbel fast ganz in einem stärkeren ANDEREN Möbel ist meist dasselbe Ding unter falschem
         # Namen (E-Piano zusätzlich als „desk“ 0.28 im „electronic keyboard“ 0.51).
-        verdeckt = e.typ in STANDARD_MASSE and e.typ not in KLEINKRAM and any(
-            k.typ != e.typ and k.typ in STANDARD_MASSE and k.typ not in KLEINKRAM and k.typ not in ("bett", "teppich")
+        verdeckt = ist_moebel(e.typ) and any(
+            k.typ != e.typ and ist_moebel(k.typ) and k.typ != "bett"
             and k.conf > e.conf and _enthalten(e.box, k.box) > 0.75 for k in behalten)
         if not doppelt and not verdeckt:
             behalten.append(e)
-    # Sammelboxen: eine Box, die zwei andere Möbel fast ganz umschließt, ist die Gruppe („desk“ über Tisch + Piano)
-    moebel = [e for e in behalten if e.typ in STANDARD_MASSE and e.typ not in KLEINKRAM and e.typ != "teppich"]
-    sammel = {id(e) for e in moebel
-              if sum(1 for k in moebel if k is not e and k.conf >= e.conf * 0.5 and _enthalten(k.box, e.box) > 0.8) >= 2
-              and e.typ not in ("bett", "sofa", "esstisch", "schrank")}
-    return [e for e in behalten if id(e) not in sammel]
+    return behalten
+
+
+GEHOERT_ZUM_TISCH = {"stuhl", "hocker", "tischleuchte", "bild", "spiegel", "pflanze", "kaktus"}
+GENAUER = {"klavier": "schreibtisch"}     # genauer Begriff -> Sammelbegriff, unter dem YOLOE dasselbe Ding oft führt
+
+
+def _genauer_begriff(erg: list[Erkennung]) -> list[Erkennung]:
+    """Steckt ein „Klavier“ in einem etwa gleich sicheren „Schreibtisch“, ist beides das Klavier samt Ständer:
+    Typ vom genaueren Begriff, Umriss vom größeren."""
+    weg = set()
+    for k in erg:
+        sammelbegriff = GENAUER.get(k.typ)
+        if sammelbegriff is None:
+            continue
+        fk = max((k.box[2] - k.box[0]) * (k.box[3] - k.box[1]), 1.0)
+        for e in erg:
+            if e.typ != sammelbegriff or id(e) in weg or _enthalten(k.box, e.box) < 0.75:
+                continue
+            fe = max((e.box[2] - e.box[0]) * (e.box[3] - e.box[1]), 1.0)
+            if fk / fe < 0.3 or k.conf < SAMMELBEGRIFF_FAKTOR.get(e.typ, 1.0) * e.conf:
+                continue                                  # kleines Keyboard auf einem echten Schreibtisch
+            k.alternativen = ((e.typ, round(e.conf, 3)),)
+            k.box = (min(k.box[0], e.box[0]), min(k.box[1], e.box[1]), max(k.box[2], e.box[2]), max(k.box[3], e.box[3]))
+            k.polys = tuple(e.polys or ([e.poly] if e.poly else [])) + tuple(k.polys or ([k.poly] if k.poly else []))
+            k.poly = e.poly or k.poly
+            weg.add(id(e))
+    return [e for e in erg if id(e) not in weg]
 
 
 def speichere_erkennungen(erk: list[Erkennung], groesse: tuple[int, int], pfad: str) -> None:
@@ -706,11 +771,12 @@ def text_bericht(erk: list[Erkennung], hinweise: list[FotoHinweis]) -> str:
 KORREKTUR_TYPEN = {
     "weg": "weg", "löschen": "weg", "loeschen": "weg", "nichts": "weg", "falsch": "weg", "entfernen": "weg", "-": "weg",
     "tisch": "esstisch", "esstisch": "esstisch", "piano": "klavier", "e-piano": "klavier", "keyboard": "klavier",
-    "hocker": "stuhl", "stuhl": "stuhl", "sessel": "sessel", "sofa": "sofa", "couch": "sofa", "bett": "bett",
+    "hocker": "hocker", "pouf": "hocker", "stuhl": "stuhl", "beistelltisch": "beistelltisch",
+    "kleiner tisch": "beistelltisch", "tischchen": "beistelltisch", "sessel": "sessel", "sofa": "sofa", "couch": "sofa", "bett": "bett",
     "schrank": "schrank", "kleiderschrank": "schrank", "kommode": "kommode", "regal": "regal", "nachttisch": "nachttisch",
     "schreibtisch": "schreibtisch", "pult": "schreibtisch", "klavier": "klavier", "pflanze": "pflanze", "tv": "tv",
     "fernseher": "tv", "couchtisch": "couchtisch", "stehleuchte": "stehleuchte", "stehlampe": "stehleuchte",
-    "spiegel": "spiegel", "teppich": "teppich", "stuhl/hocker": "stuhl", "tischlampe": "tischleuchte",
+    "spiegel": "spiegel", "teppich": "teppich", "tischlampe": "tischleuchte",
     "tischleuchte": "tischleuchte", "bild": "bild", "etagenbett": "etagenbett", "aquarium": "aquarium",
     "sideboard": "kommode", "wardrobe": "schrank",
 }
@@ -808,26 +874,28 @@ def kram_maske(erk: list[Erkennung], w: int, h: int):
     return cv2.dilate(m, np.ones((15, 15), np.uint8)) > 0
 
 
-def aufgeraeumt_erkennen(pfad: str, erk: list[Erkennung], conf: float = 0.2) -> list[Erkennung]:
-    """Zusätzliche Möbel aus einer aufgeräumten Kopie des Fotos (Kram wegretuschiert). Leer, wenn kaum Kram."""
-    import os
-    import tempfile
+def aufgeraeumt_erkennen(pfad: str, erk: list[Erkennung], conf: float = 0.2,
+                         status: Optional[dict] = None) -> list[Erkennung]:
+    """Zusätzliche Möbel aus einer aufgeräumten Kopie des Fotos (Kram wegretuschiert). Leer, wenn kaum Kram.
+    status bekommt unter „Aufräumen (LaMa)“, ob der Schritt lief – ein Ausfall war früher nur in der Konsole zu sehen."""
+    status = {} if status is None else status
     import numpy as np
     from PIL import Image
     rgb = np.asarray(Image.open(pfad).convert("RGB"))
     h, w = rgb.shape[:2]
     maske = kram_maske(erk, w, h)
     if maske.mean() < AUFRAEUMEN_AB:
+        status["Aufräumen (LaMa)"] = f"ok: nicht nötig ({maske.mean():.0%} Kram im Bild)"
         return []
     try:
         from .foto_korrektur import _lama
         sauber = _lama(rgb, maske)
     except Exception as fehler:               # kein LaMa (offline): dann eben ohne
         print(f"⚠ Aufräumen übersprungen ({fehler.__class__.__name__}).")
+        status["Aufräumen (LaMa)"] = f"AUSFALL: {fehler.__class__.__name__}: {str(fehler)[:120]}"
         return []
-    tmp = os.path.join(tempfile.gettempdir(), "fengshui_aufgeraeumt.jpg")
-    Image.fromarray(sauber).save(tmp, quality=95)
-    neu, _ = erkenne(tmp, conf=conf, zweite_meinung=None)
+    with bilddatei(sauber) as tmp:
+        neu, _ = erkenne(tmp, conf=conf, zweite_meinung=None)
     extra = []
     for e in neu:
         if not ist_moebel(e.typ) or e.conf < AUFRAEUMEN_CONF:
@@ -837,4 +905,31 @@ def aufgeraeumt_erkennen(pfad: str, erk: list[Erkennung], conf: float = 0.2) -> 
             continue
         e.label = e.label + " (aufgeräumt)"
         extra.append(e)
+    status["Aufräumen (LaMa)"] = f"ok: {maske.mean():.0%} Kram entfernt, {len(extra)} Möbel zusätzlich gefunden"
     return extra
+
+
+@contextmanager
+def bilddatei(rgb):
+    """Bild als eigene, eindeutig benannte Datei (wird danach gelöscht). Früher lag jedes Foto unter demselben festen
+    Namen im Temp-Ordner: liefen zwei Auswertungen gleichzeitig, kamen Möbel aus dem falschen Foto in den Grundriss."""
+    from PIL import Image
+    fd, pfad = tempfile.mkstemp(prefix="fengshui_", suffix=".jpg")
+    os.close(fd)
+    try:
+        Image.fromarray(rgb).save(pfad, quality=95)
+        yield pfad
+    finally:
+        os.unlink(pfad)
+
+
+def modell_status(gewuenscht: Optional[str] = None) -> str:
+    """Welches YOLO-Modell wirklich lief („AUSFALL“, wenn ein Ersatzmodell einspringen musste)."""
+    g = gewuenscht or YOLO_MODELL
+    echt = _YOLO_NAME.get(g)
+    if echt is None:
+        return "nicht gelaufen"
+    if echt == g:
+        return f"ok: {g}"
+    ohne = " – das Ersatzmodell kennt KEINE Schränke, Nachttische, Fenster und Türen" if "yoloe" not in echt else ""
+    return f"AUSFALL: {g} ließ sich nicht laden, Ersatz {echt}{ohne}"

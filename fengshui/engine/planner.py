@@ -18,6 +18,7 @@ Ablauf
 """
 from __future__ import annotations
 
+import copy
 import math
 
 from collections import Counter
@@ -27,10 +28,12 @@ from typing import Optional
 from . import geometry as g
 from .checks import subject_types
 from .evaluator import Evaluation, evaluate
-from .models import ROT_BACK_TO_WALL, ROT_VEC, WALL_DE, WALLS, Furniture, Layout, Profile, Room
+from .models import (ROT_BACK_TO_WALL, ROT_VEC, WALL_DE, WALLS, Furniture, FurnitureStatus, Layout, Profile,
+                     Room)
 from .rules import Config, conditions_met, load_config
 
 VEC_ROT = {v: k for k, v in ROT_VEC.items()}
+OWN_PREFIX = "own:"          # Katalog-IDs vorhandener Möbel, die umziehen dürfen
 
 
 # ====================================================================== Datenklassen
@@ -90,7 +93,13 @@ class PlanResult:
 
     @property
     def score(self) -> float:
-        return self.evaluation.soft_score
+        """Weiche Regeln 0–100. Fehlt ein Basis-Möbel, zählt das mit: ein Esszimmer ohne Tisch ist nie „100“."""
+        base = sum(1 for f in self.layout.furniture if f.slot and self._prio(f) == 1)
+        missing = sum(1 for n in self.not_placed if n.priority == 1)
+        return self.evaluation.soft_score * (base / (base + missing) if missing else 1.0)
+
+    def _prio(self, f: Furniture) -> int:
+        return next((p.priority for p in self.placements if p.slot == f.slot), 3)
 
     def furniture(self, slot: str) -> Optional[Furniture]:
         return next((f for f in self.layout.furniture if f.slot == slot), None)
@@ -157,9 +166,11 @@ def _walk(slot: Slot):
 
 # ====================================================================== Planer
 class Planner:
-    def __init__(self, cfg: Optional[Config] = None, extra_items: Optional[dict[str, list[str]]] = None):
+    def __init__(self, cfg: Optional[Config] = None, extra_items: Optional[dict[str, list[str]]] = None,
+                 own_items: Optional[dict[str, list[list[str]]]] = None):
         self.cfg = cfg or load_config()
         self.extra_items = extra_items or {}
+        self.own_items = own_items or {}          # Möbeltyp → je vorhandenem Stück die erlaubten Katalog-IDs
         self.p = self.cfg.defaults["planner"]
         self._rule_params = {r.check: r.params for r in self.cfg.rules}
 
@@ -209,7 +220,10 @@ class Planner:
                         res.append((x, y, rot, f"Wand {WALL_DE[wall]}"))
             elif mode == "free":
                 fs = self.p["free_step_m"]
-                rots = (0,) if abs(f.width - f.depth) < 1e-9 else (0, 90, 180, 270)
+                if abs(f.width - f.depth) > 1e-9:
+                    rots = (0, 90, 180, 270)
+                else:                                     # zwei Stühle: gegenüber in x- ODER y-Richtung
+                    rots = (0, 90) if self.cfg.catalog.items.get(f.item_id, {}).get("seats_around") == 2 else (0,)
                 for rot in rots:
                     probe = Furniture(f.type, f.width, f.depth, f.height, rotation=rot)
                     dx, dy = probe.extent
@@ -221,6 +235,14 @@ class Planner:
                             x += fs
                         y += fs
         return res
+
+    def _attach(self, ch: Slot, parent: Furniture) -> Optional[dict]:
+        """Wie hängt `ch` an `parent`? An einem kleinen Tisch (Katalog: seats_around) sitzen weniger Leute – die
+        überzähligen Stühle entfallen (None)."""
+        seats = self.cfg.catalog.items.get(parent.item_id, {}).get("seats_around")
+        if not seats or ch.attach.get("side") != "around":
+            return ch.attach
+        return dict(ch.attach, count=seats) if ch.attach.get("index", 0) < seats else None
 
     def attach_child(self, parent: Furniture, child: Furniture, att: dict) -> Furniture:
         c = child.copy()
@@ -249,7 +271,7 @@ class Planner:
             n, k = att.get("count", 4), att.get("index", 0)
             r = max(parent.width, parent.depth) / 2 + c.depth / 2 + self.p["chair_around_gap_m"]
             if n in (2, 4):
-                dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)] if n == 4 else [(-1, 0), (1, 0)]
+                dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)] if n == 4 else list(g.side_vectors(parent))
                 dx, dy = dirs[k % len(dirs)]
                 c.x, c.y = parent.x + dx * r, parent.y + dy * r
                 c.rotation = VEC_ROT[(-dx, -dy)]
@@ -344,11 +366,12 @@ class Planner:
         (attach.required), ist der Platz ungültig → ([None], 0)."""
         added, fill = [], 0.0
         for ch in slot.children:
-            if ch.existing:
+            att = self._attach(ch, parent)
+            if ch.existing or att is None:
                 continue
             ok = False
             for iid in ch.items[ch.variant:]:
-                c = self.attach_child(parent, self.make(ch, iid, parent=parent.name), ch.attach)
+                c = self.attach_child(parent, self.make(ch, iid, parent=parent.name), att)
                 trial.furniture.append(c)
                 if self._new_hard(trial, baseline, False):
                     trial.furniture.pop()
@@ -383,10 +406,14 @@ class Planner:
              explain: bool = True) -> PlanResult:
         profile = profile or Profile()
         existing = [f.copy() for f in (existing or [])]
+        flexible = [f for f in existing if f.status in (FurnitureStatus.MOVABLE, FurnitureStatus.REPLACEABLE)]
+        if flexible:
+            return self._plan_flexible(room, [f for f in existing if f not in flexible], flexible, profile, explain)
         for f in existing:
             f.existing = True
             f.fixed = True
         roots, accessories = resolve_program(room, profile, self.cfg, self.extra_items)
+        self._use_own_items(roots)
         notes = self._match_existing(roots, existing)
         assumptions = []
         if room.main_door is None:
@@ -425,6 +452,136 @@ class Planner:
                 return relaxed
         return result
 
+    # ---------------------------------------------------------------- Bestand, der umziehen darf
+    def _plan_flexible(self, room, fixed, flexible, profile, explain) -> PlanResult:
+        """Verschiebbare und ersetzbare Möbel werden wie neue geplant – aber mit ihren echten Maßen. Ersetzbare dürfen
+        zusätzlich auf kleinere Katalog-Stücke desselben Typs ausweichen, wenn es sonst nicht passt: Größe für Größe,
+        jeweils mit vollständiger Planung; der erste Plan ohne fehlendes Basis-Möbel und ohne Notlösung gewinnt."""
+        items, own, notes = dict(self.cfg.catalog.items), {}, []
+        roots = resolve_program(room, profile, self.cfg, self.extra_items)[0]
+        types = {self.cfg.catalog.item(s.item)["type"] for r in roots for s in _walk(r)}
+        beiwerk = types - {self.cfg.catalog.item(r.item)["type"] for r in roots}      # hängt an einem Hauptmöbel
+        fixed, alle, flexible = list(fixed), flexible, []
+        for f in alle:
+            if f.type not in types:                # kein Platz im Raumprogramm vorgesehen (Klavier im Schlafzimmer …)
+                f.status, f.fixed = FurnitureStatus.FIXED, True
+                fixed.append(f)
+                notes.append(f"{f.name} bleibt stehen: „{f.type}“ kommt im Plan für {room.room_type} nicht vor.")
+                continue
+            flexible.append(f)
+            iid = f"{OWN_PREFIX}{f.name}"
+            items[iid] = {"type": f.type, "label": f.name, "width": f.width, "depth": f.depth, "height": f.height}
+            rule = None
+            if f.type == "bett":
+                rule = next((r for r in self.cfg.rules if r.check == "bed_fits_sleepers"), None)
+                items[iid]["mattress_width"] = f.width - (rule.params.get("frame_m", 0.0) if rule else 0.0)
+            smaller = []
+            if f.status == FurnitureStatus.REPLACEABLE:
+                need = 0.0
+                if f.type == "bett" and rule is not None:          # nie schmaler, als die Schläfer brauchen
+                    need = rule.params["min_mattress_m"].get(str(profile.sleepers_n), 0.0)
+                smaller = sorted((k for k, it in self.cfg.catalog.items.items() if it["type"] == f.type
+                                  and it.get("mattress_width", it["width"]) >= need - 1e-6
+                                  and it["width"] * it["depth"] < f.width * f.depth - 1e-6
+                                  and it["width"] <= f.width + 1e-6),
+                                 key=lambda k: -self.cfg.catalog.items[k]["width"] * self.cfg.catalog.items[k]["depth"])
+            own.setdefault(f.type, []).append([[iid] + smaller, 0])
+        cfg = Config(self.cfg.rules, type(self.cfg.catalog)(self.cfg.catalog.types, items), self.cfg.programs,
+                     self.cfg.priority_weights, self.cfg.defaults)
+        best = None
+        while True:
+            pick = {t: [[v[0][v[1]]] for v in w] for t, w in own.items()}
+            cand = Planner(cfg, self.extra_items, pick).plan(room, fixed, profile, explain)
+            key = (sum(1 for n in cand.not_placed if n.priority == 1), not cand.feasible, len(cand.relaxations))
+            if best is None or key < best[0]:
+                best = (key, cand)
+            steps = [v for w in own.values() for v in w if v[1] < len(v[0]) - 1]
+            if best[0] == (0, False, 0) or not steps:
+                break
+            area = lambda v: items[v[0][v[1]]]["width"] * items[v[0][v[1]]]["depth"]      # noqa: E731
+            max(steps, key=area)[1] += 1                             # das größte ersetzbare Stück eine Stufe kleiner
+        res = best[1]
+        by_item = {f"{OWN_PREFIX}{f.name}": f for f in flexible}
+        rename = {}
+        for f in res.layout.furniture:
+            old = by_item.get(f.item_id)
+            if old is None:
+                continue
+            rename[f.name] = old.name
+            f.name, f.existing, f.status, f.item_id = old.name, True, old.status, ""
+            way = math.dist((f.x, f.y), (old.x, old.y))
+            if way > cfg.defaults["planner"]["wall_touch_m"] or f.rotation != old.rotation:
+                notes.append(f"{old.name}: {way:.2f} m umstellen" + (" und drehen" if f.rotation != old.rotation else "")
+                             + f" → {describe_position(f, res.layout)}")
+        for f in res.layout.furniture:
+            f.parent = rename.get(f.parent, f.parent)
+        for p in res.placements:
+            if p.name in rename:
+                p.name, p.existing = rename[p.name], True
+        kept = {f.name for f in res.layout.furniture}
+        lost = [f for f in flexible if f.name not in kept and f.status != FurnitureStatus.FIXED
+                and not (f.status == FurnitureStatus.REPLACEABLE
+                         and any(x.type == f.type and not x.existing for x in res.layout.furniture))]
+        lost = [f for f in lost if f.type not in beiwerk or not self._swap_in_own(f, res, notes)]
+        if lost:                                   # nie ein vorhandenes Möbel verschwinden lassen: dann bleibt es stehen
+            stay = {f.name for f in lost}
+            for f in flexible:
+                if f.name in stay:
+                    f.status, f.fixed = FurnitureStatus.FIXED, True
+            again = Planner(self.cfg, self.extra_items).plan(room, fixed + flexible, profile, explain)
+            if res.feasible and not again.feasible and all(f.type in beiwerk for f in lost):
+                # Ein Nachttisch, der stehen bliebe, versperrt z. B. die Tür: lieber ehrlich sagen, dass er hier
+                # keinen Platz hat, als seinetwegen einen unbrauchbaren Plan zeigen.
+                res.notes = notes + [f"{f.name}: neben dem Hauptmöbel ist hier kein Platz mehr – anderswo weiternutzen."
+                                     for f in lost] + res.notes
+                return res
+            again.notes = notes + [f"{f.name} bleibt stehen: Es gibt keinen anderen Platz, der alle harten Regeln erfüllt."
+                                   for f in lost] + again.notes
+            return again
+        for f in flexible:
+            if f.name in kept:
+                continue
+            new = next((x for x in res.layout.furniture if x.type == f.type and not x.existing), None)
+            if new is not None and f.status == FurnitureStatus.REPLACEABLE:
+                saved = f.width * f.depth - new.width * new.depth
+                notes.append(f"{f.name} ({f.width:.2f} × {f.depth:.2f} m) ist für den Raum zu groß → ersetzen durch "
+                             f"{cfg.catalog.item(new.item_id)['label']}, spart {saved:.2f} m².")
+        res.notes = notes + res.notes
+        return res
+
+    def _swap_in_own(self, f: Furniture, res: PlanResult, notes: list[str]) -> bool:
+        """Auf der anderen Seite des Betts steht ein NEUER Nachttisch, während der eigene übrig bleibt? Dann den
+        eigenen dorthin stellen (mit seinen echten Maßen, sofern die harten Regeln das zulassen)."""
+        lay = res.layout
+        for x in [x for x in lay.furniture if x.type == f.type and not x.existing]:
+            own = copy.copy(f)
+            own.rotation, own.parent, own.slot = x.rotation, x.parent, x.slot
+            own.fixed = False
+            shift = (f.depth - x.depth) / 2                     # Rückkante bleibt an der Wand
+            own.x, own.y = x.x + x.front[0] * shift, x.y + x.front[1] * shift
+            new = Layout(lay.room, [own if y is x else y for y in lay.furniture], lay.profile)
+            ev = evaluate(new, self.cfg)
+            if ev.feasible or not res.evaluation.feasible:
+                for y in new.furniture:
+                    if y.parent == x.name:
+                        y.parent = own.name
+                for p in res.placements:
+                    if p.name == x.name:
+                        p.name, p.existing = own.name, True
+                res.layout, res.evaluation = new, ev
+                notes.append(f"{f.name} → {describe_position(own, new)}")
+                return True
+        return False
+
+    def _use_own_items(self, roots: list[Slot]) -> None:
+        """Slots mit den vorhandenen Möbeln (statt Katalogware) füllen."""
+        offen = {t: list(v) for t, v in self.own_items.items()}
+        for root in roots:
+            for s in _walk(root):
+                typ = self.cfg.catalog.item(s.item)["type"]
+                if offen.get(typ):
+                    s.items, s.variant = offen[typ].pop(0), 0
+
     # ---------------------------------------------------------------- Notlösung bei Platzmangel
     def _missing_anchor(self, res: PlanResult, roots: list[Slot]) -> Optional[str]:
         """Fehlt ein Basis-Möbel (Priorität 1: Bett, Schrank, Dusche …)? Ohne es wäre der Vorschlag unbrauchbar."""
@@ -449,7 +606,7 @@ class Planner:
                 extra.setdefault(slot, []).extend(items)
             labels.append(step["label"])
             cfg2 = relaxed_config(self.cfg, overrides)
-            res = Planner(cfg2, extra_items=extra or {"_": []}).plan(room, existing, profile, explain)
+            res = Planner(cfg2, extra or {"_": []}, self.own_items).plan(room, existing, profile, explain)
             if not Planner(cfg2, {"_": []})._missing_anchor(res, roots):
                 res.relaxations = list(labels)
                 res.assumptions.append("Notlösung wegen Platzmangel: " + "; ".join(labels) + ".")
@@ -589,7 +746,10 @@ class Planner:
                     parent = next((f for f in lay.furniture if f.slot == s.slot), None)
                     if parent is None:
                         continue                          # Eltern fehlen → schon als fehlend gemeldet
-                    probe = self.attach_child(parent, self.make(ch, parent=parent.name), ch.attach)
+                    att = self._attach(ch, parent)
+                    if att is None:
+                        continue                          # an diesem Tisch sitzen weniger Leute
+                    probe = self.attach_child(parent, self.make(ch, parent=parent.name), att)
                     base = self._hard_set(lay, False)
                     new = self._new_hard(Layout(lay.room, lay.furniture + [probe], lay.profile), base, False)
                     why = ", ".join(sorted({names.get(r, r) for r in new})) or "kein Platz"

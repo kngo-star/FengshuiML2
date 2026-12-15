@@ -7,7 +7,8 @@ Beispiel `grundriss.json`:
     {"kind": "door",   "wall": "bottom", "offset": 0.15, "width": 0.9, "is_main": true},
     {"kind": "window", "wall": "top",    "offset": 1.1,  "width": 1.2, "sill_height": 0.9}
   ],
-  "furniture": [ {"type": "schrank", "width": 1.5, "depth": 0.6, "height": 2.0, "x": 0.3, "y": 2.0, "rotation": 90} ],
+  "furniture": [ {"type": "schrank", "width": 1.5, "depth": 0.6, "height": 2.0, "x": 0.3, "y": 2.0, "rotation": 90,
+                   "status": "movable"} ],        (fixed = bleibt | movable = darf umziehen | replaceable = darf getauscht werden)
   "flags": {"partial_view": false},
   "profile": {"couple": true}
 }
@@ -39,7 +40,8 @@ def room_from_dict(d: dict[str, Any]) -> tuple[Room, list[Furniture], Profile]:
     for f in d.get("furniture", []):
         f = dict(f)
         f.setdefault("existing", True)
-        f.setdefault("fixed", True)
+        if f.get("status") is None:
+            f.setdefault("fixed", True)
         furn.append(Furniture(**_only(Furniture, f)))
     profile = Profile(**_only(Profile, d.get("profile", {})))
     return room, furn, profile

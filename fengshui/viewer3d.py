@@ -106,7 +106,8 @@ def szene_daten(heute: Layout, vorschlag: Optional[Layout] = None, *, titel: str
                 texte[name] = a.text() if hasattr(a, "text") else str(a)
         alt_namen = {m.name for m in heute.moebel}
         bewegt = bewegte_moebel(heute, vorschlag)
-        reihe = [n for n in texte if n in bewegt] + [n for n in bewegt if n not in texte]
+        # Gibt es eine Änderungsliste, zählt nur sie: ein um 5 cm an die Wand gerückter Schrank ist kein eigener Schritt
+        reihe = [n for n in texte if n in bewegt] + ([] if texte else bewegt)
         for nr, name in enumerate(reihe, 1):
             schritte.append({"nr": nr, "name": name, "text": texte.get(name, f"{name} umstellen")})
         for m in vorschlag.moebel:
@@ -666,6 +667,9 @@ function baueMoebel(m) {
     const buch = ['#8b5a4a', '#4f6d7a', '#c9a86a', '#6e7f5a', '#a14f4f'];
     for (let k = 0; k < n; k++) for (let i = 0; i < 5; i++) if ((k + i) % 3) box(g, w / 9, Math.min(0.26, h / n - 0.06), d * 0.75, -w / 2 + 0.06 + i * w / 6, k * h / n + 0.02, 0, M(buch[(k * 2 + i) % 5]));
     if (m.wand) g.userData.hoch = 1.35;
+  } else if (art === 'tv' && m.wand) {                  // hängt an der Wand: nur der Bildschirm
+    g.userData.hoch = Math.max(0.6, 1.5 - h / 2);
+    box(g, w, h, 0.05, 0, 0, 0, M('#1d1d22', { roughness: 0.3 }));
   } else if (art === 'tv') {
     const unten = Math.min(0.5, h * 0.75);
     box(g, w, unten, d, 0, 0, 0, M(FARBE.holz));
@@ -1034,7 +1038,16 @@ const erste = ANSICHTEN.find(a => a[0] === 'Schräg');
 kamera.position.copy(erste[1]); steuerung.target.copy(erste[2]); kamera.fov = erste[3]; kamera.updateProjectionMatrix();
 for (const o of Object.values(objekte)) setzePose(o, o.posen[zustand] || o.posen.heute, o.posen[zustand] ? 1 : 0);
 wechsle(zustand, true);
-window.__viewer = { wechsle, fliege, ANSICHTEN, zustand: () => zustand, bereit: true };
+// Kontrolle: was wirklich gezeichnet ist, in Metern (Grundriss x/y) – Konsole: __viewer.masse()
+function masse() {
+  const aus = { raum: { breite: B, tiefe: T, hoehe: H }, moebel: {} };
+  for (const [name, o] of Object.entries(objekte)) {
+    const k = new THREE.Box3().setFromObject(o.gruppe), r = x => Math.round(x * 100) / 100;
+    aus.moebel[name] = { x1: r(k.min.x), x2: r(k.max.x), y1: r(-k.max.z), y2: r(-k.min.z), hoehe: r(k.max.y - k.min.y) };
+  }
+  return aus;
+}
+window.__viewer = { wechsle, fliege, ANSICHTEN, zustand: () => zustand, masse, bereit: true };
 requestAnimationFrame(loop);
 </script>
 </body>

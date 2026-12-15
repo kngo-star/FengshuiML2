@@ -36,6 +36,9 @@ fotos_raus/
 # macOS
 .DS_Store
 ausgabe/app/
+ausgabe/diagnose/
+ausgabe/blender/
+ausgabe/foto_gerade.jpg
 ausgabe/szenarien/
 ausgabe/engine/
 
@@ -44,3 +47,7 @@ ausgabe/vergleich/
 ausgabe/vergleich_eingabe.zip
 *.ply
 *.npy
+
+# Forschungsdatensätze: nie ins Repo
+daten/sunrgbd*
+daten/SUNRGBD*

@@ -49,14 +49,15 @@ def main():
     for h in v.hinweise:
         print("  •", h)
 
-    import tempfile
-    gerade = os.path.join(tempfile.gettempdir(), "fengshui_foto_gerade.jpg")   # EXIF-gedrehtes Foto
+    from PIL import Image
+    from fengshui.foto3d import kamera_aus_foto
+    gerade = "ausgabe/foto_gerade.jpg"                                         # EXIF-gedrehtes Foto
+    Image.fromarray(kamera_aus_foto(a.foto)[1]).save(gerade, quality=95)
     zeichne_erkennungen(gerade, erk, "ausgabe/foto_erkennung.jpg")
     zeichne_vermessung(v, datei="ausgabe/vermessung.png", zeigen=True)
 
     print("\n=== Deine JETZIGE Einrichtung ===")
     print(bericht(v.layout))
-    from PIL import Image
     groesse = Image.open(gerade).size
     print()
     print(text_bericht(erk, foto_empfehlungen(erk, groesse, a.raum)))

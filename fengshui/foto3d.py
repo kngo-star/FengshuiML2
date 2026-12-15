@@ -30,20 +30,25 @@ die Tür im Bild oder direkt hinter dir.
 from __future__ import annotations
 
 import math
+import threading
 from dataclasses import dataclass, field
 from typing import Optional
 
 import numpy as np
 
+from .ausmessen import (Sichtbar, ausdehnung, bett_ausrichten, bett_lage, maskenrand, moebel_ausrichten,
+                        sichtbarkeit)
 from .foto import STANDARD_MASSE, Erkennung
-from .modell import VEKTOR_ROT, WAND_NORMALE, Bewohner, Layout, Moebel, Oeffnung, Raum
+from .moebelmasse import TEILSTUECK, masse
+from .modell import VEKTOR_ROT, VORNE_ZUR_WAND, WAND_NORMALE, Bewohner, Layout, Moebel, Oeffnung, Raum
 
 TIEFENMODELL = "depth-anything/Depth-Anything-V2-Metric-Indoor-Base-hf"
 
 WANDOBJEKTE_FOTO = {"tuer", "fenster", "spiegel", "bild", "wandregal", "uhr"}
 BODENMOEBEL = {"bett", "nachttisch", "schreibtisch", "sofa", "sessel", "couchtisch", "esstisch", "schrank",
-               "kommode", "regal", "pflanze", "kaktus", "tv", "aquarium", "stuhl", "klavier"}
-NICHT_ALS_MOEBEL = {"stuhl"}       # Stühle gehören zum Tisch, nicht in die Möbelliste
+               "kommode", "regal", "pflanze", "kaktus", "tv", "aquarium", "stuhl", "klavier", "hocker",
+               "beistelltisch"}
+NICHT_ALS_MOEBEL = {"stuhl"}       # Stühle gehören zum Tisch, nicht in die Möbelliste (Hocker sind eigene Möbel)
 STANDARD_TUER_HOEHE = 2.0
 KLAPPE_MAX_HOEHE = 1.5            # m – niedrigere „Türen“ sind Kniestock-/Abstellraum-Klappen, keine Zimmertür
 # Zusätzliche Prüfung für Türen, die nur SegFormer gefunden hat (YOLOE-Türen bleiben wie bisher)
@@ -161,8 +166,15 @@ def _tiefennetz(modell: str):
     return _TIEFENNETZ[modell]
 
 
+# Depth Anything V2 (Metric Indoor) sieht Zimmer zu groß: 30 echte Fotos aus SUN RGB-D gegen den Tiefensensor im Median
+# 19 %, 26 gerenderte Zimmer 12 %. Gilt nur für dieses Modell – bei einem anderen neu bestimmen (sunrgbd_pruefen.py).
+TIEFE_EICHUNG = 0.88
+GEEICHT_GEWICHT = 2.0              # Stimme „das geeichte Modell stimmt“ im Maßstab
+GEEICHT_GRENZEN = (0.62, 1.3)      # Bezugsgrößen, die weiter abweichen, sind falsch gemessen (Boden nicht zu sehen …)
+
+
 def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL) -> np.ndarray:
-    """Metrische Tiefe (Meter, Abstand entlang der Blickachse) für jedes Pixel."""
+    """Metrische Tiefe (Meter, Abstand entlang der Blickachse) für jedes Pixel, geeicht mit TIEFE_EICHUNG."""
     import torch
     from PIL import Image
 
@@ -179,7 +191,7 @@ def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL) -> np.ndarray:
             tiefe = net(**proc(images=Image.fromarray(rgb), return_tensors="pt")).predicted_depth.float().cpu()
     tiefe = torch.nn.functional.interpolate(tiefe.unsqueeze(1), size=rgb.shape[:2], mode="bicubic",
                                             align_corners=False)[0, 0]
-    return tiefe.clamp(min=0.05).numpy().astype(np.float32)
+    return tiefe.clamp(min=0.05).numpy().astype(np.float32) * (TIEFE_EICHUNG if modell == TIEFENMODELL else 1.0)
 
 
 # ====================================================================== Masken
@@ -275,6 +287,7 @@ def _doppelte_entfernen(erk: list[Erkennung], masken: list[np.ndarray], schwelle
                 ueber = int((masken[i] & masken[j]).sum())
                 if ueber / min(flaeche[i], flaeche[j]) > schwelle:
                     doppelt = True
+                    erk[i].verworfen = f"doppelt: dieselbe Stelle wie „{erk[j].typ}“ ({erk[j].conf:.0%})"
                     break
             if doppelt:
                 continue
@@ -420,6 +433,7 @@ class Vermessung:
     stimmen: list = field(default_factory=list)      # Maßstab-Stimmen: (Quelle, Faktor, Gewicht)
     heizkoerper_info: list = field(default_factory=list)  # (Wand, von, bis, Oberkante, Bild-Box) je Heizkörper
     wandfuss: Optional[np.ndarray] = None       # Wandfuß-Punkte aus der Boden/Wand-Kante (raumform.py)
+    protokoll: Optional[object] = None          # diagnose.Protokoll: was aus jeder Erkennung wurde
 
     def sichtbar(self, rechteck: tuple[float, float, float, float], zelle: float = 0.1) -> float:
         """Anteil (0..1) einer Grundfläche, den das Foto tatsächlich gezeigt hat.
@@ -681,6 +695,16 @@ def gewichteter_median(stimmen: list) -> float:
     return float(math.exp(sum(lf * w for lf, w in st) / sum(w for _, w in st)))
 
 
+def geeichter_massstab(stimmen: list) -> tuple[float, list[str]]:
+    """(Faktor, verworfene Quellen) für eine geeichte Tiefenkarte. Die Tiefe ist dann schon ungefähr richtig; Bezugsgrößen
+    dürfen sie nachziehen, aber nicht umwerfen. Früher galt z. B. „Kamera nur 0,6 m hoch“, weil das Bett für den Boden
+    gehalten wurde, und das Zimmer wurde verdoppelt (SUN RGB-D: bis ×2,5)."""
+    lo, hi = GEEICHT_GRENZEN
+    gut = [(f, w) for _, f, w in stimmen if lo < f < hi and w > 0]
+    summe = sum(w for _, w in gut) + GEEICHT_GEWICHT
+    return math.exp(sum(math.log(f) * w for f, w in gut) / summe), [q for q, f, _ in stimmen if not lo < f < hi]
+
+
 def kamerahoehe_ziel(gemessen: float) -> float:
     """Wahrscheinlichste echte Kamerahöhe zu einer gemessenen. Im üblichen Bereich (1,2–1,6 m) gilt die Messung.
     Je weiter sie danebenliegt, desto eher ist der Maßstab falsch → gleitend zur Standardhöhe 1,4 m
@@ -738,7 +762,49 @@ def deckenhoehe_messen(hoehe: np.ndarray, frei: np.ndarray, vv: np.ndarray, H: i
         p = q @ a
         if np.percentile(p, 95) - np.percentile(p, 5) < DECKE_MIN_AUSDEHNUNG * hc / STANDARD_DECKENHOEHE:
             return None
+    if _innenanteil(q, DECKE_ZELLE * hc / STANDARD_DECKENHOEHE) < DECKE_MIN_INNEN:
+        return None                                        # zwei Wände über Eck: breit, aber nur ein dünnes „L“
     return float(np.median(hoehe[band]))
+
+
+DECKE_ZELLE = 0.2             # m – Raster, in dem geprüft wird, ob die Punkte eine Fläche füllen
+DECKE_MIN_INNEN = 0.2         # so viele belegte Zellen müssen rundum belegte Nachbarn haben (Fläche statt Linie)
+
+
+def _innenanteil(xy: np.ndarray, zelle: float) -> float:
+    """Füllen die Punkte eine Fläche (→ nahe 1) oder liegen sie nur auf Linien (→ 0)? Zeigt das Foto gar keine Decke,
+    liegen die höchsten sichtbaren Punkte auf den WÄNDEN, alle etwa gleich hoch. Das hielt die Messung für eine
+    1,87 m hohe Decke und machte Zimmer und Bett 11 % zu groß (synthetisch: Bett 1,40 → 1,60 m)."""
+    ij = np.floor((xy - xy.min(0)) / zelle).astype(int)
+    g = np.zeros(ij.max(0) + 3, int)
+    np.add.at(g, (ij[:, 0] + 1, ij[:, 1] + 1), 1)
+    b = g >= 2
+    innen = b[1:-1, 1:-1] & b[:-2, 1:-1] & b[2:, 1:-1] & b[1:-1, :-2] & b[1:-1, 2:]
+    return float(innen.sum() / max(b.sum(), 1))
+
+
+FLAECHE_BIN = 0.03            # m – Höhenstufe für flaechenhoehe
+FLAECHE_KLAR = 1.8            # die Hauptfläche muss so viel mehr Punkte haben als eine übliche Höhenstufe
+PLATTE = {"schreibtisch", "esstisch", "couchtisch", "beistelltisch", "hocker"}
+PLATTE_DICKE = 0.1            # m – so weit um die Hauptfläche herum zählen Punkte zur Platte
+MIT_FLAECHE = {"bett", "schreibtisch", "esstisch", "couchtisch", "beistelltisch", "hocker", "nachttisch"}
+
+
+def flaechenhoehe(h: np.ndarray) -> float:
+    """Höhe der waagrechten Hauptfläche eines Möbels (Matratze, Tischplatte): die Höhe, auf der die meisten Punkte
+    liegen. Nicht der höchste Punkt! Das 97. Perzentil misst beim Bett das Kopfteil, beim Tisch den Bildschirm. Als
+    Maßstab („ein Bett ist 0,5 m hoch“) schrumpfte das ganze Zimmer samt Bett (synthetischer Raum „Doppelbett 180“:
+    Kopfteil 0,95 m → Faktor 0,58 → Raum 3,39 × 3,59 statt 4,00 × 4,20 m)."""
+    h = h[h > 0.12]
+    if len(h) < 20:
+        return float(np.percentile(h, 97)) if len(h) else 0.0
+    n, kanten = np.histogram(h, bins=np.arange(0.12, max(float(h.max()), 0.3) + 2 * FLAECHE_BIN, FLAECHE_BIN))
+    glatt = np.convolve(n, [0.5, 1.0, 0.5], mode="same")
+    i = int(glatt.argmax())
+    if glatt[i] < FLAECHE_KLAR * np.median(glatt[glatt > 0]):     # keine deutliche Fläche zu sehen (nur die Seite)
+        return float(np.percentile(h, 97))
+    nah = h[(h >= kanten[max(i - 1, 0)]) & (h <= kanten[min(i + 2, len(kanten) - 1)])]
+    return float(np.median(nah))
 
 
 def massstab_stimmen(hoehe: np.ndarray, kamerahoehe: float, erkennungen: list, masken: list,
@@ -785,7 +851,7 @@ def massstab_stimmen(hoehe: np.ndarray, kamerahoehe: float, erkennungen: list, m
                     tuer_genutzt = True
         elif e.typ in MOEBEL_OBERKANTE and e.conf >= MOEBEL_STIMME_CONF.get(e.typ, 0.4):
             quelle_, soll, g = MOEBEL_OBERKANTE[e.typ]
-            oben = float(np.percentile(h, 97))
+            oben = flaechenhoehe(h) if e.typ in MIT_FLAECHE else float(np.percentile(h, 97))
             if oben > 0.15:
                 f = soll / oben
                 if 0.5 < f < 2.0:
@@ -803,7 +869,6 @@ def massstab_stimmen(hoehe: np.ndarray, kamerahoehe: float, erkennungen: list, m
 
 # Schrank/Regal: Man sieht nur die Front, oft am Bildrand – die gemessene Mitte liegt weit vor der Wand.
 SCHRANKARTIG = {"schrank", "regal", "kommode"}
-VORNE_ZUR_WAND = {"schreibtisch"}   # Vorderseite (Blick der Person) zur Wand statt Rückseite
 
 
 def wand_rot(typ: str, wand: str) -> int:
@@ -837,7 +902,12 @@ def balkontuer_ueber_heizkoerper(raum, heizkoerper: list, hinweise: list) -> lis
                 break
     return neu
 SCHRANK_WANDABSTAND = 1.0     # m – bis so weit vor einer Wand gilt ein Schrank noch als „an der Wand“
+STEHT_FREI = {"hocker", "beistelltisch"}   # stehen oft absichtlich ein Stück vor der Wand
+FREI_WANDABSTAND = 0.1
+LIEGT_AUF_BETT = {"hocker", "beistelltisch"}    # Kissen hält YOLOE manchmal für einen „stool“
+AUF_BETT_HOEHE = 0.3          # m – nichts davon reicht weiter hinunter: steht nicht auf dem Boden
 AUF_MOEBEL_HOEHE = 0.6        # m – Unterkante einer Pflanze darüber: steht auf etwas
+TV_TIEFE = 0.1                # m – Flachbildschirm mit Wandhalterung
 TV_AN_DER_WAND = 0.7          # m – Unterkante eines Fernsehers darüber: hängt an der Wand
 BALKONTUER_BRUESTUNG = 0.6   # m – sieht man Glas tiefer als hier, ist es eine Tür (Fensterbrüstung meist 0,8–1 m);
                              # der untere Teil der Tür ist oft vom Bett oder Sofa verdeckt
@@ -907,91 +977,7 @@ def fenster_abschnitte(ent: np.ndarray, h: np.ndarray, von: float, bis: float, r
 
 WANDLINIE_MIN_HOEHE = 0.9    # m – Wandpunkte darunter (Möbelhöhe) zählen nicht für die Lage der Wände
 BODEN_HINTER_WAND = 0.3      # m – so viel Boden darf (Messrauschen) hinter einer Wand liegen
-BETT_LAENGE = 2.0
-BETT_KOPF_HOEHER = 0.12      # m – Kopfteil/Kissen ragen über die Matratze
-BETT_AN_WAND = 0.6           # m – so nah an einer Wand = steht dort an (Messrauschen der Tiefe)
-# Größere Lücken (bis ~1,3 m) entscheidet erst luecken_schliessen() mit der Perspektive: Ist der Boden dazwischen
-# verdeckt, rückt die WAND an das Bett heran (wenn der sichtbare Boden es erlaubt) oder das Bett an die Wand.
-BETT_SEITE_AN_WAND = BETT_AN_WAND
-BETT_KOPF_AN_WAND = BETT_AN_WAND
 BETT_UNSICHTBAR_AN_WAND = 0.95   # m – Lücke ganz außerhalb des Fotos: ein Bett steht dann an der Wand (Normalfall)
-
-
-def bett_ausrichten(pts: np.ndarray, pts_h: np.ndarray, raum: Raum, kam_pos, blick, name: str,
-                    hoehe_m: float) -> Optional[Moebel]:
-    """Bett aus seinen 3D-Punkten: Längsachse, Kopfende und Lage an den Wänden.
-
-    Früher galt die Wand, die der Bettmitte am nächsten ist, als Kopfwand. Steht das Bett mit der Längsseite an
-    einer Wand (sehr häufig), lag das Kopfteil dann an der Längsseite – das Bett war um 90° gedreht.
-    Jetzt, in dieser Reihenfolge:
-      1. ein Ende ragt deutlich höher (Kopfteil) → dort ist der Kopf;
-      2. sonst Längsachse = längere sichtbare Ausdehnung; ist das Bett im Foto fast quadratisch (Tiefe verkürzt,
-         Fußende verdeckt), die Achse in Blickrichtung – man fotografiert ein Bett meist vom Fußende her;
-      3. Kopfende = Ende an einer Wand, sonst das Ende weg von der Kamera.
-    Gibt None zurück, wenn zu wenig vom Bett zu sehen ist."""
-    lo = np.percentile(pts, 2, axis=0)
-    hi = np.percentile(pts, 98, axis=0)
-    ausd = hi - lo
-    if ausd.max() < 0.8:
-        return None
-    L = (raum.breite, raum.tiefe)
-    matratze = float(np.median(pts_h))
-
-    def kennzahlen(ax, seite):              # Höhe am Ende, Wandabstand, Kameraabstand
-        rand = min(0.4, ausd[ax] / 3)
-        if seite == 0:
-            nah, wand_ab, pos = pts[:, ax] < lo[ax] + rand, lo[ax], lo[ax]
-        else:
-            nah, wand_ab, pos = pts[:, ax] > hi[ax] - rand, L[ax] - hi[ax], hi[ax]
-        h = float(np.percentile(pts_h[nah], 90)) if nah.sum() >= 5 else matratze
-        return h, float(wand_ab), abs(pos - kam_pos[ax])
-
-    enden = {(ax, sd): kennzahlen(ax, sd) for ax in (0, 1) for sd in (0, 1)}
-    hoechstes = max(enden, key=lambda k: enden[k][0])
-    rest = [enden[k][0] for k in enden if k != hoechstes]
-    if enden[hoechstes][0] - float(np.median(rest)) >= BETT_KOPF_HOEHER:
-        a, kopf = hoechstes
-    else:
-        if ausd.max() >= 1.15 * ausd.min():
-            a = int(np.argmax(ausd))
-        else:
-            a = int(np.argmax(np.abs(blick)))
-        e0, e1 = enden[(a, 0)], enden[(a, 1)]
-        if min(e0[1], e1[1]) < BETT_AN_WAND and abs(e0[1] - e1[1]) > 0.4:
-            kopf = 0 if e0[1] < e1[1] else 1
-        else:
-            kopf = 0 if e0[2] > e1[2] else 1
-    q = 1 - a
-
-    laenge = float(ausd[a]) if 1.85 <= ausd[a] <= 2.25 else BETT_LAENGE
-    breite = float(np.clip(ausd[q], 0.9, 2.0))
-    # Längslage: Das kameranahe Ende ist meist ganz zu sehen, das ferne oft verdeckt (Tiefe verkürzt).
-    # Darum vom nahen Ende aus messen; liegt das Kopfende dann nah an einer Wand, steht es dort an.
-    s_kopf = -1 if kopf == 0 else 1                  # Richtung vom Fuß zum Kopf entlang a
-    nah_ist_lo = abs(lo[a] - kam_pos[a]) <= abs(hi[a] - kam_pos[a])
-    mitte_a = (lo[a] + laenge / 2) if nah_ist_lo else (hi[a] - laenge / 2)
-    kopf_pos = mitte_a + s_kopf * laenge / 2
-    wand_kopf = 0.0 if kopf == 0 else L[a]
-    if abs(kopf_pos - wand_kopf) < BETT_KOPF_AN_WAND:
-        mitte_a = wand_kopf - s_kopf * laenge / 2
-    fuss = (-s_kopf, 0) if a == 0 else (0, -s_kopf)
-    mitte_a = float(np.clip(mitte_a, laenge / 2, L[a] - laenge / 2))
-    # Längsseite an eine Wand, wenn eine nah ist
-    luecke_lo, luecke_hi = float(lo[q]), float(L[q] - hi[q])
-    klein = min(luecke_lo, luecke_hi)
-    # Eine Seite nah an der Wand, auf der anderen viel Platz: das Bett steht mit der Längsseite an der Wand.
-    # Die Tiefenschätzung lässt Möbel oft 0,5–0,8 m vor der Wand „schweben“ (rotes Schlafzimmer: 0,72 m).
-    an_seite = klein < BETT_AN_WAND or (klein < BETT_SEITE_AN_WAND and klein < 0.5 * max(luecke_lo, luecke_hi))
-    if an_seite and luecke_lo <= luecke_hi:
-        mitte_q = breite / 2
-    elif an_seite:
-        mitte_q = L[q] - breite / 2
-    else:
-        mitte_q = float(np.clip((lo[q] + hi[q]) / 2, breite / 2, L[q] - breite / 2))
-    mo = Moebel("bett", round(breite, 2), round(laenge, 2), round(hoehe_m, 2), name=name)
-    mo.rot = VEKTOR_ROT[fuss]
-    mo.x, mo.y = (mitte_a, mitte_q) if a == 0 else (mitte_q, mitte_a)
-    return mo
 
 
 def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennungen: list[Erkennung],
@@ -999,13 +985,18 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
              tuer_kalibrierung: bool = True, masken: Optional[list[np.ndarray]] = None,
              raumhoehe: Optional[float] = None, randobjekte_fest: bool = True,
              boden_skala: Optional[tuple[float, float]] = None,
-             zusatz_stimmen: Optional[list] = None) -> Vermessung:
+             zusatz_stimmen: Optional[list] = None, luecken_spaeter: bool = False,
+             geeicht: bool = False) -> Vermessung:
     """Kernfunktion: Tiefenkarte + Erkennungen → Raum und Möbel in Metern.
+    luecken_spaeter: True, wenn danach luecken_schliessen() läuft – dann bleiben Lücken zwischen Bett und Wand erst
+    einmal so, wie sie gemessen wurden.
     zusatz_stimmen: weitere Maßstab-Stimmen [(Quelle, Faktor, Gewicht)], z. B. aus der Fläche (zimmer_aus_foto)."""
     H, W = rgb_form
     hinweise: list[str] = []
     if masken is None:
         masken = [maske_aus_erkennung(e, W, H) for e in erkennungen]
+    for e in erkennungen:                               # die Vermessung läuft oft mehrmals über dieselben Erkennungen
+        e.verworfen = None
     erkennungen, masken = _doppelte_entfernen(list(erkennungen), list(masken))
 
     schritt = max(2, int(round(max(W, H) / 400)))
@@ -1034,7 +1025,14 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
     boden_xy = np.stack([P @ e1, P @ e2], -1)
     stimmen = massstab_stimmen(hoehe, float(d), erkennungen, masken, vv, uu, H, tuer_kalibrierung, boden_xy, frei)
     stimmen += list(zusatz_stimmen or [])
-    skala = gewichteter_median(stimmen)
+    if geeicht:
+        skala, weg = geeichter_massstab(stimmen)
+        if any(q == "Kamerahöhe" for q in weg):
+            hinweise.append("⚠ Der Boden ist kaum zu sehen – Maße sind unsicherer. Besser: Foto mit mehr Boden, oder Breite "
+                            "und Tiefe eintragen.")
+        stimmen = stimmen + [("Tiefenmodell geeicht", 1.0, GEEICHT_GEWICHT)]
+    else:
+        skala = gewichteter_median(stimmen)
     if abs(skala - 1.0) >= 0.03:
         hinweise.append(f"Maßstab korrigiert (Faktor {skala:.2f}) aus: " +
                         ", ".join(f"{q} {f:.2f}" for q, f, _ in stimmen) + ".")
@@ -1091,19 +1089,96 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         else:
             grenzen[pos] = max(0.3, boden_hi + 0.05) if kamera_in_ecke else boden_hi
             geschaetzt.append(pos)
+    blick = (np.array([[0.0, 1.0]]) @ richtung)[0]
+
+    # Punkte je Erkennung (ohne durchscheinenden Hintergrund) und welche Seiten verdeckt sind
+    def punkte(i):
+        """(xy im gedrehten System, Höhe, Flächengewicht je Pixel, Sichtbar) einer Erkennung oder None."""
+        if i in _punkte:
+            return _punkte[i]
+        sel = masken[i][vv, uu]
+        erg = None
+        if sel.sum() >= 15:
+            # Hintergrund, der durch die Maske "durchscheint", entfernen: zusammenhängender Tiefenbereich um den Median
+            # (früher fest ±1 m – bei einem Bett, das vom Foto weg 2 m in den Raum reicht, fiel das Kopfende weg)
+            ok = _tiefen_cluster(P[sel] @ e2)
+            if ok.sum() >= 10:
+                q, h_, z_ = (xy[sel] @ rot)[ok], hoehe[sel][ok], P[sel][ok][:, 2]
+                gew = np.clip(z_, 0.3, None) ** 3
+                if erkennungen[i].typ in PLATTE:
+                    # zwischen Tischbeinen schaut der Boden durch – gemessen wird die Platte
+                    platte = np.abs(h_ - flaechenhoehe(h_)) < PLATTE_DICKE
+                    if platte.sum() >= 15:
+                        q, gew = q[platte], gew[platte]
+                        erg = (q, h_, gew, _sichtbar(i, q, gew))
+                erg = erg or (q, h_, gew, _sichtbar(i, q, gew))
+        _punkte[i] = erg
+        return erg
+
+    def _sichtbar(i, q, gew):
+        if erkennungen[i].typ not in BODENMOEBEL:
+            return Sichtbar()
+        u, w_, verd = maskenrand(masken[i], tiefe)
+        z_ = tiefe[w_, u].astype(float) * skala
+        R_ = np.stack([(u - kam.cx) / kam.fx * z_, (w_ - kam.cy) / kam.fy * z_, z_], -1)
+        return sichtbarkeit(np.stack([R_ @ e1, R_ @ e2], -1) @ rot, verd, *ausdehnung(q, gew))
+
+    _punkte: dict = {}
+    offene_waende = {{"links": (0, 0), "rechts": (0, 1), "unten": (1, 0), "oben": (1, 1)}[w] for w in geschaetzt}
+    nachttische = [np.median(punkte(i)[0], axis=0) for i, e in enumerate(erkennungen)
+                   if e.typ == "nachttisch" and punkte(i) is not None]
+
+    # Ein Bett, das über eine nur GESCHÄTZTE Wand hinausragt, beweist: der Raum ist dort größer als angenommen.
+    # (Früher wurde stattdessen das Bett in den zu kleinen Raum gequetscht.)
+    for i, e in enumerate(erkennungen):
+        if e.typ != "bett" or punkte(i) is None:
+            continue
+        q, h_, gew, si = punkte(i)
+        lage = bett_lage(q, h_, (grenzen["rechts"] - grenzen["links"], grenzen["oben"] - grenzen["unten"]), (0.0, 0.0),
+                         blick, si, gew, nachttische, raumtyp == "kinderzimmer", (grenzen["links"], grenzen["unten"]),
+                         offene_waende)
+        if lage is None:
+            continue
+        for achse, (neg, pos) in enumerate([("links", "rechts"), ("unten", "oben")]):
+            if neg in geschaetzt and lage.von[achse] < grenzen[neg] - 0.05:
+                hinweise.append(f"Raum an der nicht sichtbaren Wand „{neg}“ um {grenzen[neg] - lage.von[achse]:.2f} m "
+                                "größer angenommen: Das Bett geht außerhalb des Fotos weiter.")
+                grenzen[neg] = float(lage.von[achse])
+            if pos in geschaetzt and lage.bis[achse] > grenzen[pos] + 0.05:
+                hinweise.append(f"Raum an der nicht sichtbaren Wand „{pos}“ um {lage.bis[achse] - grenzen[pos]:.2f} m "
+                                "größer angenommen: Das Bett geht außerhalb des Fotos weiter.")
+                grenzen[pos] = float(lage.bis[achse])
+    # Dasselbe für Möbel, die an einer nicht sichtbaren Wand angeschnitten sind (Schreibtisch, von dem nur die
+    # Vorderkante im Bild ist): Platz für die übliche Tiefe statt eines 20 cm tiefen Tischs.
+    for i, e in enumerate(erkennungen):
+        m_ = masse(e.typ)
+        if m_ is None or e.typ not in AN_WAND_TYPEN or e.typ == "bett" or punkte(i) is None:
+            continue
+        q, _, gew, _ = punkte(i)
+        lo_, hi_ = ausdehnung(q, gew)
+        for achse, (neg, pos) in enumerate([("links", "rechts"), ("unten", "oben")]):
+            quer_, laengs_ = hi_[achse] - lo_[achse], hi_[1 - achse] - lo_[1 - achse]
+            if quer_ >= TEILSTUECK * m_.tiefe.klein or laengs_ < max(quer_, TEILSTUECK * m_.breite.klein):
+                continue                      # ganz zu sehen, oder zu wenig, um etwas zu sagen
+            if neg in geschaetzt and abs(lo_[achse] - grenzen[neg]) < 0.4:
+                grenzen[neg] = min(grenzen[neg], float(hi_[achse]) - m_.tiefe.typisch)
+            elif pos in geschaetzt and abs(hi_[achse] - grenzen[pos]) < 0.4:
+                grenzen[pos] = max(grenzen[pos], float(lo_[achse]) + m_.tiefe.typisch)
     breite = grenzen["rechts"] - grenzen["links"]
     tiefe_raum = grenzen["oben"] - grenzen["unten"]
+    ecke = np.array([grenzen["links"], grenzen["unten"]])
 
     def raumkoord(q):              # (N,2) Bodenkoordinaten -> Raumkoordinaten
-        r = q @ rot
-        return np.stack([r[:, 0] - grenzen["links"], r[:, 1] - grenzen["unten"]], -1)
+        return q @ rot - ecke
 
     kam_pos = raumkoord(np.zeros((1, 2)))[0]
-    blick = (np.array([[0.0, 1.0]]) @ richtung)[0]
 
     if raumhoehe is None:
         decke = hoehe[frei & (vv < H * 0.15)]
-        raumhoehe = float(np.clip(np.percentile(decke, 95), 2.2, 3.5)) if len(decke) > 50 else 2.5
+        oben_ = float(np.percentile(decke, 95)) if len(decke) > 50 else 0.0
+        flach = deckenhoehe_messen(hoehe, frei, vv, H, xy, float(kamerahoehe))
+        # Endet das Foto auf der Wand, ist der höchste Punkt NICHT die Decke (rotes Schlafzimmer: „2,20 m“)
+        raumhoehe = float(np.clip(flach if flach is not None else max(oben_, STANDARD_DECKENHOEHE), 2.2, 3.5))
 
     raum = Raum("Zimmer (aus Foto)", round(float(breite), 2), round(float(tiefe_raum), 2), raumtyp=raumtyp,
                 hoehe=round(raumhoehe, 2))
@@ -1120,19 +1195,11 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
     heizkoerper: list[tuple[float, float, float, float]] = []
     hk_info: list = []
     for idx, (e, m) in enumerate(zip(erkennungen, masken)):
-        sel = m[vv, uu]
-        if sel.sum() < 15:
+        if punkte(idx) is None:
+            e.verworfen = e.verworfen or "zu wenige Messpunkte (zu klein oder zu dünn im Bild)"
             continue
-        pts_h = hoehe[sel]
-        pts = raumkoord(xy[sel])
-        # Hintergrund, der durch die Maske "durchscheint", entfernen: zusammenhängender Tiefenbereich um den Median
-        # (früher fest ±1 m – bei einem Bett, das vom Foto weg 2 m in den Raum reicht, fiel das Kopfende weg und
-        # das Bett lag quer)
-        z = P[sel] @ e2
-        ok = _tiefen_cluster(z)
-        pts, pts_h = pts[ok], pts_h[ok]
-        if len(pts) < 10:
-            continue
+        pts, pts_h, gew, sicht = punkte(idx)
+        pts = pts - ecke
         x_lo, x_hi = np.percentile(pts[:, 0], [2, 98])
         y_lo, y_hi = np.percentile(pts[:, 1], [2, 98])
         cx, cy = (x_lo + x_hi) / 2, (y_lo + y_hi) / 2
@@ -1165,7 +1232,13 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                                                 oben_im_bild, e.box[3] <= H - 3, 3 <= e.box[0] and e.box[2] <= W - 3)
                 if e.verworfen:
                     continue
-            if e.typ == "tuer" and oben_im_bild and oben < KLAPPE_MAX_HOEHE:
+            if e.typ == "tuer" and "Einbauschrank" in e.label:
+                e.klappe = True
+                raum.oeffnungen.append(Oeffnung("schranktuer", wand, round(float(von), 2), round(br_, 2),
+                                                hoehe=round(min(oben, raum.hoehe), 2), haupttuer=False))
+                hinweise.append(f"Türen an Wand „{wand}“ ({br_:.1f} m breit) gelten als Einbauschrank, nicht als "
+                                "Zimmertür – davor bleibt Platz frei.")
+            elif e.typ == "tuer" and oben_im_bild and oben < KLAPPE_MAX_HOEHE:
                 # Dachzimmer: kleine Tür im Kniestock = Abstellraum-Klappe. Davor bleibt Platz frei (wie bei einer
                 # Schranktür), aber sie ist nicht der Eingang – sonst landet das Bett „gegenüber der Tür“ falsch.
                 e.klappe = True
@@ -1194,6 +1267,9 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                     ent = pts[:, 0] if wand in ("unten", "oben") else pts[:, 1]
                     teile = [(wand, float(von), float(bis), pts_h, ent)]
                 for w_, v_, b_, h_, ent in teile:
+                    v_, b_ = (float(np.clip(x, -1.0, raum.wandlaenge(w_) + 1.0)) for x in (v_, b_))    # Tiefen-Ausreißer im Glas
+                    if b_ - v_ < 0.1:
+                        continue
                     for typ, v2, b2, brue, oben_w in fenster_abschnitte(ent, h_, v_, b_):
                         L_ = raum.wandlaenge(w_)
                         br_w = float(np.clip(b2 - v2, 0.5, L_))
@@ -1206,9 +1282,12 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             continue
 
         if e.typ not in STANDARD_MASSE or e.typ == "teppich":
+            e.verworfen = "kein Möbel (Kleinkram, Deko oder flach)"
             continue
-        if e.typ in NICHT_ALS_MOEBEL and not any(x.typ == "esstisch" for x in erkennungen):
-            continue        # Schreibtischstuhl usw. gehört zum Tisch, kein eigenes Möbel
+        if e.typ in NICHT_ALS_MOEBEL and any(x.typ == "schreibtisch" for x in erkennungen) \
+                and not any(x.typ == "esstisch" for x in erkennungen):
+            e.verworfen = "Stuhl: gehört zum Schreibtisch, wird dort mitgezeichnet"
+            continue
         zaehler[e.typ] = zaehler.get(e.typ, 0) + 1
         name = e.typ.capitalize() + (f" {zaehler[e.typ]}" if zaehler[e.typ] > 1 else "")
         b0, t0, h0 = STANDARD_MASSE[e.typ]
@@ -1249,54 +1328,37 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             # Bliebe er als festes Möbel stehen, wären seine Regeln (Stuhlplatz, Zugang) nie erfüllbar.
             hinweise.append(f"Im Foto als {e.typ} erkannt, aber nur {hoehe_m * 100:.0f} cm hoch gemessen – "
                             "das ist wohl keins, darum ignoriert.")
+            e.verworfen = f"nur {hoehe_m * 100:.0f} cm hoch – zu flach für „{e.typ}“"
             zaehler[e.typ] -= 1
             continue
         wand, abstand = naechste_wand(cx, cy)
-        an_wand = abstand < max(dx, dy) / 2 + (SCHRANK_WANDABSTAND if e.typ in SCHRANKARTIG else 0.45)
-        if e.typ in ("pflanze", "kaktus") and float(np.percentile(pts_h, 5)) > AUF_MOEBEL_HOEHE:
+        an_wand = abstand < max(dx, dy) / 2 + (SCHRANK_WANDABSTAND if e.typ in SCHRANKARTIG else
+                                               FREI_WANDABSTAND if e.typ in STEHT_FREI else 0.45)
+        if e.typ in ("pflanze", "kaktus") and float(np.percentile(pts_h, 5)) > AUF_MOEBEL_HOEHE and e.box[3] < H - 3:
             # Topfpflanze auf Fensterbank, Kommode oder Tisch: Deko, kein Bodenmöbel (sonst „Pflanze vor dem Fenster“)
+            e.verworfen = "steht auf der Fensterbank oder einem Möbel (Deko, kein Bodenmöbel)"
             zaehler[e.typ] -= 1
             continue
-        bett = bett_ausrichten(pts, pts_h, raum, kam_pos, blick, name, hoehe_m) if e.typ == "bett" else None
-        if bett is not None:
-            mo = bett
-            an_wand = False
-        elif an_wand:
-            rot_ = wand_rot(e.typ, wand)
-            entlang_mass = dx if wand in ("unten", "oben") else dy
-            quer_mass = dy if wand in ("unten", "oben") else dx
-            # sichtbare Tiefe ist oft zu klein (Rückseite verdeckt) -> mit Standard auffüllen
-            breite_m = float(np.clip(entlang_mass, 0.6 * b0, 1.8 * b0))
-            tiefe_m = float(np.clip(max(quer_mass, 0.8 * t0), 0.6 * t0, 1.5 * t0))
-            mo = Moebel(e.typ, round(breite_m, 2), round(tiefe_m, 2), round(hoehe_m, 2), name=name,
-                        rund=e.typ in ("pflanze", "kaktus"))
-            mo.rot = rot_
-            if wand in ("unten", "oben"):
-                mo.x = float(np.clip(cx, breite_m / 2, raum.breite - breite_m / 2))
-                mo.y = tiefe_m / 2 if wand == "unten" else raum.tiefe - tiefe_m / 2
-            else:
-                mo.y = float(np.clip(cy, breite_m / 2, raum.tiefe - breite_m / 2))
-                mo.x = tiefe_m / 2 if wand == "links" else raum.breite - tiefe_m / 2
-        else:
-            # frei stehend: Vorderseite zeigt zur Raummitte bzw. zur Kamera
-            lang_x = dx >= dy
-            mo = Moebel(e.typ, 0, 0, round(hoehe_m, 2), name=name, rund=e.typ in ("pflanze", "kaktus"))
-            zur_kamera = np.array([kam_pos[0] - cx, kam_pos[1] - cy])
-            if lang_x:
-                mo.breite, mo.tiefe = round(max(dx, 0.6 * b0), 2), round(max(dy, 0.8 * t0), 2)
-                mo.rot = 180 if zur_kamera[1] < 0 else 0
-            else:
-                mo.breite, mo.tiefe = round(max(dy, 0.6 * b0), 2), round(max(dx, 0.8 * t0), 2)
-                mo.rot = 270 if zur_kamera[0] < 0 else 90
-            mo.x, mo.y = float(cx), float(cy)
-        if e.typ == "bett" and bett is None:
-            # Bettlänge ist fast immer ~2 m: unplausible Werte korrigieren
-            if not 1.85 <= mo.tiefe <= 2.25:
-                mo.tiefe = 2.0
-                if an_wand:
-                    nx_, ny_ = WAND_NORMALE[wand]
-                    mo.x = mo.x if nx_ == 0 else (1.0 if wand == "links" else raum.breite - 1.0)
-                    mo.y = mo.y if ny_ == 0 else (1.0 if wand == "unten" else raum.tiefe - 1.0)
+        if e.typ in LIEGT_AUF_BETT and float(np.percentile(pts_h, 3)) > AUF_BETT_HOEHE and any(
+                b.typ == "bett" and (min(b.box[2], e.box[2]) - max(b.box[0], e.box[0])) * (min(b.box[3], e.box[3]) - max(b.box[1], e.box[1]))
+                > 0.5 * (e.box[2] - e.box[0]) * (e.box[3] - e.box[1]) and b.box[2] > e.box[0] and b.box[0] < e.box[2] for b in erkennungen):
+            e.verworfen = "liegt auf dem Bett (Kissen oder Kram), kein Möbel am Boden"
+            zaehler[e.typ] -= 1
+            continue
+        if e.typ in MIT_FLAECHE:
+            hoehe_m = flaechenhoehe(pts_h)                 # Liegefläche/Tischplatte, nicht Kopfteil oder Bildschirm
+        m_ = masse(e.typ)
+        if m_ is not None:
+            hoehe_m = m_.hoehe.begrenzen(hoehe_m)
+        mo = None
+        if e.typ == "bett":
+            mo = bett_ausrichten(pts, pts_h, raum, kam_pos, blick, name, hoehe_m, sicht, gew,
+                                 [n - ecke for n in nachttische], an_wand=not luecken_spaeter,
+                                 offene_waende=offene_waende)
+        if mo is None:
+            lo_, hi_ = ausdehnung(pts, gew)
+            mo = moebel_ausrichten(e.typ, lo_, hi_, sicht, raum, kam_pos, wand if an_wand else None,
+                                   wand_rot(e.typ, wand), hoehe_m, float(kamerahoehe), name, (b0, t0, h0))
         mo.x, mo.y = round(mo.x, 2), round(mo.y, 2)
         if e.typ in ("couchtisch", "esstisch", "nachttisch") and _ist_rund(m):   # Schreibtische sind eckig
             mo.rund = True
@@ -1310,7 +1372,13 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                                 f"im Foto nur als Umriss gezeigt.")
         if e.typ == "tv" and float(np.percentile(pts_h, 5)) > TV_AN_DER_WAND:
             # Fernseher hängt an der Wand (Unterkante hoch über dem Boden): nicht wie ein Möbel herumschieben
-            mo.fest = True
+            mo.fest = mo.haengt = True
+            mo.tiefe = TV_TIEFE
+            nx_, ny_ = WAND_NORMALE[wand]
+            mo.rot = VEKTOR_ROT[(nx_, ny_)]
+            mo.x = mo.x if nx_ == 0 else (TV_TIEFE / 2 if nx_ > 0 else raum.breite - TV_TIEFE / 2)
+            mo.y = mo.y if ny_ == 0 else (TV_TIEFE / 2 if ny_ > 0 else raum.tiefe - TV_TIEFE / 2)
+            mo.hoehe = round(float(np.clip(np.percentile(pts_h, 95) - np.percentile(pts_h, 5), 0.35, 1.2)), 2)
             hinweise.append(f"{name} hängt an der Wand – bleibt, wo er ist.")
         moebel.append(mo)
         quelle[name] = idx
@@ -1342,6 +1410,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         hinweise.append("⚠ Kamerahöhe unplausibel – Maßstab evtl. falsch. Prüfe eine bekannte Länge (z. B. Bett 2,0 m).")
 
     lay = Layout(raum, moebel, Bewohner())
+    _ergaenzungen_kuerzen(lay)
     _aufraeumen(lay)
     # Punkte für die Hindernis-Erkennung (Pfosten, Vorsprünge): ohne "fliegende Pixel" an Tiefenkanten – dort
     # mischt das Tiefenmodell Vorder- und Hintergrund und erzeugt Punkte mitten im Raum, die es nicht gibt.
@@ -1395,6 +1464,35 @@ def fenster_ueber_heizkoerper(v: "Vermessung", rgb: np.ndarray) -> Optional[Oeff
     return f
 
 
+def _ergaenzungen_kuerzen(lay: Layout) -> None:
+    """Ein verdecktes Maß wird auf das übliche ergänzt – aber nicht in ein anderes, gemessenes Möbel hinein. Sonst
+    müsste _aufraeumen eins davon verschieben, obwohl beide richtig gemessen waren."""
+    for m in lay.moebel:
+        sb = getattr(m, "sichtbar_bereich", None)
+        if not sb:
+            continue
+        achse, lo, hi = sb
+        for o in lay.moebel:
+            if o is m or o.ist_wandobjekt or o.ist_deckenobjekt or not _ueberlappt(m.rechteck, o.rechteck):
+                continue
+            von, bis = m.rechteck[achse], m.rechteck[achse + 2]
+            o_von, o_bis = o.rechteck[achse], o.rechteck[achse + 2]
+            if o_bis <= lo + 0.1:
+                von = max(von, o_bis + 0.01)
+            elif o_von >= hi - 0.1:
+                bis = min(bis, o_von - 0.01)
+            else:
+                continue
+            m.breite = round(bis - von, 2)
+            if achse == 0:
+                m.x = (von + bis) / 2
+            else:
+                m.y = (von + bis) / 2
+
+
+KNAPP_UEBERLAPPT = 0.1     # m – kleinere Überlappungen sind Messfehler
+
+
 def _aufraeumen(lay: Layout, runden: int = 12) -> None:
     """Messrauschen ausgleichen: Möbel in den Raum schieben, kleine Überlappungen auflösen."""
     raum = lay.raum
@@ -1429,6 +1527,21 @@ def _aufraeumen(lay: Layout, runden: int = 12) -> None:
                          if kx1 + dx >= -0.005 and kx2 + dx <= raum.breite + 0.005
                          and ky1 + dy >= -0.005 and ky2 + dy <= raum.tiefe + 0.005]
                 dx, dy = min(passt or wege, key=lambda w: abs(w[0]) + abs(w[1]))
+                knapp = min(ox, oy)
+                if knapp <= KNAPP_UEBERLAPPT and abs(dx) + abs(dy) > 2 * knapp + 0.05:
+                    # 1–10 cm Messfehler: ein bisschen kürzen statt das Möbel quer durch den Raum zu schieben
+                    # (synthetischer Raum „Kleines Zimmer“: der Schrank sprang wegen 5 mm um 1,6 m)
+                    achse = 0 if ox <= oy else 1
+                    klein_mitte, gross_mitte = (klein.x, gross.x) if achse == 0 else (klein.y, gross.y)
+                    quer = (klein.rot % 180 == 0) == (achse == 0)          # breite liegt entlang dieser Achse
+                    if quer:
+                        klein.breite = round(klein.breite - knapp - 0.01, 3)
+                    else:
+                        klein.tiefe = round(klein.tiefe - knapp - 0.01, 3)
+                    weg = -(knapp + 0.01) / 2 if klein_mitte < gross_mitte else (knapp + 0.01) / 2
+                    klein.x, klein.y = klein.x + (weg if achse == 0 else 0.0), klein.y + (weg if achse == 1 else 0.0)
+                    bewegt = True
+                    continue
                 klein.x += dx
                 klein.y += dy
                 bewegt = True
@@ -1489,8 +1602,30 @@ def foto_masse(v: "Vermessung") -> tuple[float, float]:
     return (r.tiefe, r.breite) if blickt_entlang_x(v) else (r.breite, r.tiefe)
 
 
+MOEBELHOEHEN_AB = 4                # so viele Möbel müssen dasselbe sagen, bevor ihre Höhen den Maßstab bewegen
+MOEBELHOEHEN_GEWICHT = 3.0
+MOEBELHOEHEN_STREUUNG = 1.35       # größtes/kleinstes Verhältnis der mittleren Hälfte: mehr = sie widersprechen sich
+
+
+def moebelhoehen_stimme(v: "Vermessung") -> Optional[tuple[str, float, float]]:
+    """Sind ALLE Möbel zugleich zu niedrig (Tisch 60, Bett 38, Nachttisch 32 cm), ist nicht jedes Möbel seltsam, sondern
+    der Maßstab falsch. Stimme (Quelle, Faktor auf die rohe Tiefe, Gewicht) oder None."""
+    q = []
+    for name in v.quelle:
+        m = next((x for x in v.layout.moebel if x.name == name), None)
+        n = masse(m.typ) if m is not None and m.typ in MIT_FLAECHE and not m.angeschnitten else None
+        if n is not None:
+            q.append(m.hoehe / n.hoehe.typisch)
+    if len(q) < MOEBELHOEHEN_AB:
+        return None
+    a, mitte, b = np.percentile(q, [25, 50, 75])
+    if b / a > MOEBELHOEHEN_STREUUNG or not 0.75 < mitte < 1.35:
+        return None
+    return "Möbelhöhen", float(v.skalierung / mitte), MOEBELHOEHEN_GEWICHT
+
+
 def flaeche_pruefen(v: "Vermessung", rgb_form, tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
-                    randobjekte_fest) -> "Vermessung":
+                    randobjekte_fest, geeicht: bool = False) -> "Vermessung":
     """Plausibilität der Grundfläche: Ein Schlafzimmer mit 40 m² ist selten – viel häufiger ist der Maßstab der
     Tiefenschätzung falsch (leerer Raum, Weitwinkel). Liegt die Fläche deutlich über dem Üblichen für den Raumtyp,
     kommt eine weitere Stimme dazu, und die Vermessung wird mit allen Stimmen neu gerechnet."""
@@ -1500,7 +1635,8 @@ def flaeche_pruefen(v: "Vermessung", rgb_form, tiefe, kam, erk, raumtyp, kamera_
         return v
     f_abs = v.skalierung * math.sqrt(grenze / flaeche)          # bezogen auf die rohe Tiefenkarte
     v2 = vermesse(rgb_form, tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
-                  randobjekte_fest=randobjekte_fest, zusatz_stimmen=[("Fläche", f_abs, GEWICHT["flaeche"])])
+                  randobjekte_fest=randobjekte_fest, zusatz_stimmen=[("Fläche", f_abs, GEWICHT["flaeche"])],
+                  luecken_spaeter=True, geeicht=geeicht)
     v2.hinweise.insert(0, f"Gemessene Fläche {flaeche:.0f} m² ist für den Raumtyp ungewöhnlich groß "
                           f"(üblich bis ca. {grenze:.0f} m²) – Maßstab mit allen Bezugsgrößen neu bestimmt. "
                           "Kennst du eine Wandlänge, trag sie ein, das ist genauer.")
@@ -1521,22 +1657,42 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: Optional[str]
     wird der Maßstab daran ausgerichtet – das verbessert die Genauigkeit deutlich. Kennst du BEIDE, wird
     außerdem der Bildwinkel daraus geschätzt (wichtig bei Fotos ohne Kameradaten, z. B. aus Messengern).
     """
-    import os
-    import tempfile
-    from PIL import Image
-    from .foto import erkenne
+    # Die Modelle (und ihre Zwischenergebnisse) gibt es nur einmal: zwei Fotos nacheinander, nie durcheinander
+    with _EIN_FOTO:
+        return _zimmer_aus_foto(pfad, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_tuer, fov_grad,
+                                bekannte_breite, bekannte_tiefe, randobjekte_fest, korrekturen)
 
+
+_EIN_FOTO = threading.RLock()
+
+
+def _zimmer_aus_foto(pfad, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_tuer, fov_grad, bekannte_breite,
+                     bekannte_tiefe, randobjekte_fest, korrekturen) -> tuple[Vermessung, list[Erkennung], np.ndarray]:
+    from . import foto as foto_modul
+    # gedrehtes (EXIF-korrigiertes) Bild für YOLO, damit Masken und Tiefe zusammenpassen
     kam, rgb = kamera_aus_foto(pfad, fov_grad)
-    # gedrehtes (EXIF-korrigiertes) Bild für YOLO speichern, damit Masken und Tiefe zusammenpassen
-    tmp = os.path.join(tempfile.gettempdir(), "fengshui_foto_gerade.jpg")
-    Image.fromarray(rgb).save(tmp, quality=95)
-    erk, _ = erkenne(tmp, yolo_modell, conf) if yolo_modell else erkenne(tmp, conf=conf)
-    if not yolo_modell:                      # volles Zimmer: Kram wegrechnen, verdeckte Möbel dazunehmen
-        from .foto import aufgeraeumt_erkennen
-        erk = list(erk) + aufgeraeumt_erkennen(tmp, erk, conf)
-    # Zweite Meinung für Fenster und Heizkörper: SegFormer (ADE20K) findet helle Fenster, die YOLOE übersieht
+    with foto_modul.bilddatei(rgb) as tmp:
+        return _auswerten(tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_tuer, fov_grad,
+                          bekannte_breite, bekannte_tiefe, randobjekte_fest, korrekturen)
+
+
+def _auswerten(tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_tuer, fov_grad,
+               bekannte_breite, bekannte_tiefe, randobjekte_fest, korrekturen):
+    from . import foto as foto_modul
+    from .foto import erkenne
     from . import segment
+    modelle: dict[str, str] = {}
+    erk, _ = erkenne(tmp, yolo_modell, conf) if yolo_modell else erkenne(tmp, conf=conf)
+    knapp = list(foto_modul.KNAPP_VERPASST)
+    modelle["Möbel (YOLOE)"] = foto_modul.modell_status(yolo_modell)
+    # Zweites Modell: SegFormer (ADE20K) findet helle Fenster, Schränke am Bildrand, Sessel – was YOLOE übersieht
     lab = segment.segmentiere(rgb)
+    modelle["Fläche (SegFormer)"] = "ok" if lab is not None else f"AUSFALL: {segment.letzter_fehler or 'unbekannt'}"
+    if lab is not None:
+        erk = list(erk) + segment.moebel_aus_segmentierung(lab, erk, segment._sicherheit)
+    if not yolo_modell:                      # volles Zimmer: Kram wegrechnen, verdeckte Möbel dazunehmen
+        erk = list(erk) + foto_modul.aufgeraeumt_erkennen(tmp, erk, conf, modelle)
+    erk = segment.einbauschraenke(list(erk))
     if lab is not None:
         erk = list(erk) + segment.erkennungen_aus_segmentierung(lab, erk, tueren=segment.TUEREN_UEBERNEHMEN)
     if korrekturen:
@@ -1566,15 +1722,19 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: Optional[str]
         winkel_hinweis = f"Bildwinkel aus deinen Raummaßen geschätzt: {winkel:.0f}° (Foto ohne Kameradaten)."
     else:
         v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
-                     randobjekte_fest=randobjekte_fest)
+                     randobjekte_fest=randobjekte_fest, luecken_spaeter=True, geeicht=True)
     if not bekannte_breite and not bekannte_tiefe:
+        stimme = moebelhoehen_stimme(v)
+        if stimme is not None:
+            v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer, geeicht=True,
+                         randobjekte_fest=randobjekte_fest, zusatz_stimmen=[stimme], luecken_spaeter=True)
         v = flaeche_pruefen(v, rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
-                            randobjekte_fest)
+                            randobjekte_fest, geeicht=True)
     skala = boden_skala_aus_massen(v, bekannte_breite, bekannte_tiefe)
     if skala is not None:
         # gleiche Vermessung, nur der Grundriss wird auf die bekannten Maße gestreckt (Höhen bleiben)
         v = vermesse(rgb.shape[:2], tiefe, kam, erk, raumtyp, kamera_in_ecke, foto_von_tuer,
-                     randobjekte_fest=randobjekte_fest, boden_skala=skala)
+                     randobjekte_fest=randobjekte_fest, boden_skala=skala, luecken_spaeter=True, geeicht=True)
         f = float(np.sqrt(skala[0] * skala[1]))
         v.skalierung *= f
         if abs(skala[0] - skala[1]) < 0.01:
@@ -1590,6 +1750,9 @@ def zimmer_aus_foto(pfad: str, raumtyp: str = "auto", yolo_modell: Optional[str]
     v.hinweise += luecken_schliessen(v)      # Möbel vor verdeckter Lücke an die Wand (Perspektive)
     fenster_annehmen(v)                      # kein Fenster gefunden: das Übliche annehmen (und in der App fragen)
     himmelsrichtung_setzen(v, pfad)          # Kompass aus dem Foto, falls das Handy ihn gespeichert hat
+    from .diagnose import protokoll_erstellen
+    modelle["Tiefe (Depth Anything)"] = "ok"
+    v.protokoll = protokoll_erstellen(v, erk, modelle, knapp)
     return v, erk, tiefe
 
 
@@ -1747,6 +1910,7 @@ AN_WAND_TYPEN = {"bett", "schrank", "kommode", "regal", "schreibtisch", "sofa", 
                  "sideboard", "aquarium", "etagenbett", "konsole"}
 LUECKE_MAX = 1.3          # m – größere Abstände werden nicht geschlossen
 LUECKE_MIN = 0.06         # m
+WAND_BERUEHRT = 0.08      # m – näher an einer Wand = steht dort
 VERDECKT_SCHWELLE = 0.6   # so viel vom Boden in der Lücke muss verdeckt sein
 LUECKE_MIN_PUNKTE = 6     # so viele Bodenpunkte der Lücke müssen im Bild liegen (sonst: Foto sagt nichts)
 
@@ -1760,6 +1924,9 @@ def luecken_schliessen(v: "Vermessung") -> list[str]:
     for m in alle:
         if m.typ not in AN_WAND_TYPEN or m.gehoert_zu:
             continue
+        x1, y1, x2, y2 = m.rechteck
+        if m.typ != "bett" and min(x1, y1, raum.breite - x2, raum.tiefe - y2) <= WAND_BERUEHRT:
+            continue                                      # steht schon an einer Wand – nicht seitlich in die Ecke schieben
         kandidaten = []
         for achse in (0, 1):
             x1, y1, x2, y2 = m.rechteck
@@ -1772,6 +1939,8 @@ def luecken_schliessen(v: "Vermessung") -> list[str]:
                 streifen = (0.0, y1, x1, y2) if seite == "lo" else (x2, y1, raum.breite, y2)
             else:
                 streifen = (x1, 0.0, x2, y1) if seite == "lo" else (x1, y2, x2, raum.tiefe)
+            if any(o is not m and _ueberlappt(streifen, o.rechteck, 0.05) for o in alle):
+                continue                                  # dort steht etwas (Nachttisch): die Lücke gibt es wirklich
             anteil, n = v.verdeckt_anteil(streifen)
             if n >= LUECKE_MIN_PUNKTE and anteil >= VERDECKT_SCHWELLE:
                 kandidaten.append((anteil, achse, seite, luecke))
@@ -1828,12 +1997,33 @@ def _wand_heranziehen(v: "Vermessung", m, achse: int, alle) -> Optional[str]:
     pts = v.bodenpunkte
     if pts is not None and len(pts):
         grenze = max(grenze, float(np.percentile(pts[:, achse], 99.5)) + BODEN_RAND)
+    mit = []
     for o in alle:                                   # andere große Möbel bleiben im Raum (kleine weichen aus)
-        if o.breite * o.tiefe >= GROSSES_MOEBEL:
-            grenze = max(grenze, o.rechteck[2] if achse == 0 else o.rechteck[3])
+        if o is m or o.breite * o.tiefe < GROSSES_MOEBEL:
+            continue
+        kante = o.rechteck[2] if achse == 0 else o.rechteck[3]
+        front = getattr(o, "gemessene_front", None)
+        if front and front[0] == achse and front[1] == 1 and kante > L - WAND_BERUEHRT:
+            # Es steht nur DESHALB dort, weil die Wand dort vermutet wurde. Gemessen ist seine Vorderseite: Front +
+            # Tiefe des Schranks ist ein zweiter, unabhängiger Beleg für die Lage der Wand.
+            tiefe_o = (o.rechteck[2] - o.rechteck[0]) if achse == 0 else (o.rechteck[3] - o.rechteck[1])
+            grenze = max(grenze, min(front[2] + tiefe_o, kante))
+            mit.append((o, tiefe_o))
+        else:
+            grenze = max(grenze, kante)
     neu = max(grenze, L - WAND_MAX_KUERZEN, 2.0)
     if neu >= L - 0.1:
         return None
+    for o, tiefe_o in mit:
+        if achse == 0:
+            o.x = neu - tiefe_o / 2
+        else:
+            o.y = neu - tiefe_o / 2
+    for w in (("unten", "oben") if achse == 0 else ("links", "rechts")):     # Fenster und Türen auf den kürzeren Wänden
+        for o in raum.oeffnungen:
+            if o.wand == w and o.bis > neu:
+                o.von = round(max(0.0, min(o.von, neu - o.breite)), 2)
+                o.breite = round(min(o.breite, neu - o.von), 2)
     if achse == 0:
         raum.breite = round(neu, 2)
     else:

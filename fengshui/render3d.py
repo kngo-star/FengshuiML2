@@ -476,7 +476,7 @@ def baue_szene(layout: Layout, aussehen: Optional[dict] = None, deko: Optional[l
             _tisch(sz, m, f, a)
         elif m.typ == "stuhl":
             stuhl(sz, m.x, m.y, m.rot, f, name=m.name)
-        elif m.typ == "tv":
+        elif m.typ == "tv" and not m.haengt:
             _tv(sz, m, f, a)
         elif m.typ == "bank":
             _bank(sz, m, f, a)

@@ -14,7 +14,7 @@ FARBEN = {
     "konsole": "#b09a7e", "teppich": "#efe6d8", "stuhl": "#d4c4a8", "stehleuchte": "#f4d35e",
     "tischleuchte": "#f4d35e", "pendelleuchte": "#f4d35e", "herd": "#e76f51", "spuele": "#8ecae6",
     "kuehlschrank": "#bde0fe", "wc": "#e0e0e0", "badewanne": "#a2d2ff", "dusche": "#cde7f0",
-    "waschbecken": "#bde0fe", "etagenbett": "#c9b79c",
+    "waschbecken": "#bde0fe", "etagenbett": "#c9b79c", "hocker": "#cdb48a", "beistelltisch": "#d9cbb0",
 }
 
 

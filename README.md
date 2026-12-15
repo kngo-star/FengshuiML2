@@ -16,7 +16,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 85 = 77 aus dem Buch + 8 Menschenverstand (H08–H15) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 296 |
+| Tests (`python -m pytest tests`) | 534 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -555,6 +555,73 @@ Küche, Bad, Studio), für leere und teilmöblierte Räume, Teilansichten und Gr
 **Foto-Modelle:** Standard-Backend `moge2` (MoGe-2), Mehrbild `depth-anything/DA3NESTED-GIANT-LARGE`, Segmentierung
 OneFormer (ADE20K). Ohne diese Pakete funktioniert alles außer `measure_photo()`; das alte Depth Anything V2 bleibt als
 Backend `da2_metric`. Genauigkeit auf echten Fotos ist noch nicht gemessen – dafür Fotos mit nachgemessenen Maßen sammeln.
+
+## 📏 Erkennung, Maße und Rückfragen (Dez. 2026)
+
+**Liegt ein Fehler an der KI oder am Code?** Jeder Lauf schreibt ein Protokoll: welche Modelle wirklich liefen, jede
+Erkennung mit Sicherheit, was daraus wurde (im Grundriss / verworfen – mit Grund), alle Maße und Widersprüche. In der App
+unter „🔎 Diagnose“, als Datei `<foto>_diagnose.txt`, oder:
+
+| Befehl | Was er zeigt |
+|---|---|
+| `python diagnose_raum.py` | synthetische Räume ohne Foto und ohne KI: rechnet der **Code** richtig? |
+| `python diagnose_raum.py foto.jpg` | ein echtes Foto: was hat das **KI-Modell** gesehen, was wurde daraus? |
+| `python leere_raeume_pruefen.py` | 200 leere Räume einrichten und unabhängig nachrechnen |
+
+| Modul | Aufgabe |
+|---|---|
+| `fengshui/moebelmasse.json` / `.py` | reale Möbelmaße (klein / typisch / groß), Matratzengrößen – keine Zahlen im Code |
+| `fengshui/ausmessen.py` | Bett und Möbel ausmessen: eine verdeckte Kante ist eine Untergrenze, kein Maß |
+| `fengshui/synthetik.py` | Test-Räume mit bekannten Maßen, aus der Sicht einer Kamera gerendert |
+| `fengshui/diagnose.py` | Protokoll |
+| `fengshui/rueckfragen.py` | Bettgröße/Kopfende, unklare Tür, Teilansicht → 3 eingerichtete Zimmer zum Antippen |
+| `fengshui/raumpruefung.py` | Kontrolle fertiger Grundrisse, reine Geometrie ohne den Regelcode |
+
+- **Schränke und kleine Tische:** YOLOE bekommt genauere Begriffe (stool, side table, cabinet …), SegFormer ergänzt Möbel,
+  die YOLOE übersieht. Auf 13 Testfotos (6 möblierte mit 28 von Hand markierten Möbeln, 7 leere): 20 → 27 Möbel gefunden,
+  0 erfundene.
+- **Eng?** Erst wird ein Stück kleiner (`kleiner` in `produkte.json`), dann erst wird etwas weggelassen.
+- **Vorhandene Möbel** haben in der Engine einen Status: `fixed` (bleibt), `movable` (darf umziehen), `replaceable` (darf
+  durch ein kleineres ersetzt werden).
+- **Grenzen:** Maße ±10–20 cm. Ist vom Bett nur eine Ecke im Bild, lässt sich längs/quer nicht entscheiden – dann fragt die
+  App. „Pixel pro cm“ aus einem Referenzobjekt (übliche OpenCV-Anleitungen) gilt nur in einer Ebene quer zur Kamera und
+  liegt im Zimmer um bis zu ein Drittel daneben.
+
+### 🎬 Härtetest mit BlenderProc, 3D-FRONT und ScanNet
+
+Fotorealistische Zimmer mit exakt bekannten Maßen laufen durch die ganze Kette – einmal mit KI-Tiefe, einmal mit wahrer
+Tiefe. So sieht man, ob ein Fehler am Tiefenmodell oder am Code liegt.
+
+```
+pip install blenderproc
+python blender_pruefen.py szenen 16
+blenderproc run blender_rendern.py ausgabe/blender/szenen.json ausgabe/blender
+python blender_pruefen.py messen
+```
+
+Ergebnis auf 10 Zimmern, an denen nichts eingestellt wurde:
+
+| | KI-Tiefe (so arbeitet die App) | wahre Tiefe |
+|---|---|---|
+| Möbel gefunden | 25 von 33 | 31 von 33 |
+| Raummaß, Fehler Median / größter | 6 % / 27 % | 0 % / 14 % |
+| Bett richtig gedreht (von den zugeordneten) | 4 von 5 | 5 von 7 |
+
+**Echte Fotos (SUN RGB-D, `sunrgbd_pruefen.py`):** 60 zufällig gewählte Zimmer, verglichen mit dem Tiefensensor. An 30 wurden
+Fehler gesucht, die anderen 30 dienten nur der Endzahl (29 messbar, bei einem war zu wenig Wand zu sehen):
+
+| | vorher | nachher |
+|---|---|---|
+| typischer Maßfehler | 12 % | 7 % |
+| größter Maßfehler | 182 % | 15 % |
+| Möbel gefunden | 65 von 81 | 68 von 81 |
+
+Grund: Depth Anything V2 sieht Zimmer zu groß (`TIEFE_EICHUNG`), und war der Boden verdeckt, galt das Bett als Boden.
+Die Blender-Zahlen oben stammen von vor dieser Eichung. Daten bleiben in `daten/`, nicht im Repo.
+
+**3D-FRONT / ScanNet:** `datensaetze_pruefen.py` liest beide ein (Möbelmaße prüfen, 3D-FRONT-Zimmer rendern). Die Daten
+liegen nicht im Projekt: Nutzungsbedingungen selbst akzeptieren, Links stehen in der Datei. Getestet nur mit
+nachgebauten Mini-Dateien im Originalformat.
 
 ## Lizenzen der Modelle (wichtig vor einem Verkauf)
 
