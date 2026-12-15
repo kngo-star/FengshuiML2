@@ -166,10 +166,13 @@ def stelle_text(v, stelle: Optional[dict]) -> str:
 
 
 # ---------------------------------------------------------------------------------------------- Zeichnen
-def grundriss_zum_tippen(v, stelle: Optional[dict] = None, breite_px: int = 760,
-                         hoehe_px: int = 600) -> tuple[np.ndarray, dict]:
-    """Grundriss zum Antippen: Wände (beschriftet wie im Foto), Fenster, erkannte Türen, Möbel, Kamera mit
-    Blickfeld – und die angetippte Tür (grün). Rückgabe: (Bild, info für stelle_aus_grundriss)."""
+def grundriss_zum_tippen(v, stelle: Optional[dict] = None, breite_px: int = 760, hoehe_px: int = 600,
+                         auswahl: Optional[str] = None, ecke: Optional[tuple] = None,
+                         kopf: Optional[str] = None) -> tuple[np.ndarray, dict]:
+    """Grundriss zum Antippen: Wände (beschriftet wie im Foto), Fenster, erkannte Türen, Möbel mit Ausrichtung
+    (dunkle Kante = Kopfteil/Lehne/Rücken, Pfeil = Blickrichtung), Kamera mit Blickfeld – und die angetippte Tür
+    (grün). auswahl: dieses Möbel blau hervorheben; ecke: erste Ecke beim Einzeichnen; kopf: Text oben.
+    Rückgabe: (Bild, info für stelle_aus_grundriss)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -196,16 +199,11 @@ def grundriss_zum_tippen(v, stelle: Optional[dict] = None, breite_px: int = 760,
         ax.add_patch(Polygon([P(*p) for p in umriss], closed=True, fc="#f4ead9", ec="#6b6255", lw=2.5, zorder=0))
     else:
         ax.add_patch(Rectangle(P(0, T), B * s, T * s, fc="#f4ead9", ec="none", zorder=0))
-    # Möbel (zur Orientierung)
+    # Möbel mit Ausrichtung
     for m in v.layout.moebel:
         if m.ist_deckenobjekt:
             continue
-        b, t = (m.breite, m.tiefe) if m.rot % 180 == 0 else (m.tiefe, m.breite)
-        ecken = [P(m.x - b / 2, m.y - t / 2), P(m.x + b / 2, m.y - t / 2), P(m.x + b / 2, m.y + t / 2),
-                 P(m.x - b / 2, m.y + t / 2)]
-        ax.add_patch(Polygon(ecken, closed=True, fc="#dcd3c4", ec="#a99c86", lw=1, zorder=2))
-        cx, cy = P(m.x, m.y)
-        ax.text(cx, cy, m.name or m.typ, ha="center", va="center", fontsize=8, color="#5b5040", zorder=3)
+        _moebel_zeichnen(ax, P, m, s, gewaehlt=(m.name or m.typ) == auswahl)
     # Wände
     for a, b in (((0, 0), (B, 0)), ((B, 0), (B, T)), ((B, T), (0, T)), ((0, T), (0, 0))):
         (xa, ya), (xb, yb) = P(*a), P(*b)
@@ -268,14 +266,52 @@ def grundriss_zum_tippen(v, stelle: Optional[dict] = None, breite_px: int = 760,
         tx, ty = P(lx, ly)
         ax.text(tx, ty, "Tür", ha="center", va="center", fontsize=11, color="white", fontweight="bold", zorder=10,
                 bbox=dict(boxstyle="round,pad=0.3", fc="#1f9d55", ec="none"))
+    # Erste Ecke beim Einzeichnen
+    if ecke is not None:
+        ex, ey = P(*ecke)
+        ax.add_patch(Circle((ex, ey), 9, fc="#1f6feb", ec="white", lw=2, zorder=12))
+        ax.text(ex + 14, ey - 14, "1. Ecke", fontsize=9, color="#1f6feb", fontweight="bold", zorder=12)
     # Kopfzeile + Maßstab
-    ax.text(breite_px / 2, 24, "Tippe auf die Wand, an der die Zimmertür ist (auch hinter dir)",
+    ax.text(breite_px / 2, 24, kopf or "Tippe auf die Wand, an der die Zimmertür ist (auch hinter dir)",
             ha="center", va="center", fontsize=12.5, color="#2b2b2b", fontweight="bold")
     ax.text(x0, y0 + 40, f"{B:.1f} × {T:.1f} m", ha="left", va="center", fontsize=9, color="#777")
     fig.canvas.draw()
     bild = np.asarray(fig.canvas.buffer_rgba())[..., :3].copy()
     plt.close(fig)
     return bild, info
+
+
+def _moebel_zeichnen(ax, P, m, s: float, gewaehlt: bool = False):
+    """Ein Möbel im Grundriss: Fläche, dunkle Rückseite (Kopfteil/Lehne), Pfeil in Blickrichtung, beim Bett Kissen."""
+    from matplotlib.patches import FancyArrow, Polygon
+    from .modell import ROT_VEKTOR
+    vx, vy = ROT_VEKTOR[int(m.rot) % 360]                 # vorne
+    rx, ry = vy, -vx                                      # rechts
+    hb, ht = m.breite / 2, m.tiefe / 2
+    L = lambda a, b: P(m.x + a * rx + b * vx, m.y + a * ry + b * vy)    # lokal: a nach rechts, b nach vorne
+    fest = getattr(m, "fest", False)
+    von_hand = getattr(m, "von_hand", False)
+    fc = "#c9d6ea" if gewaehlt else ("#cfc6b6" if fest else "#dcd3c4")
+    ec = "#1f6feb" if gewaehlt else ("#7a6f5d" if fest else "#a99c86")
+    ax.add_patch(Polygon([L(-hb, -ht), L(hb, -ht), L(hb, ht), L(-hb, ht)], closed=True, fc=fc, ec=ec,
+                         lw=3 if gewaehlt else 1, ls="--" if von_hand and not gewaehlt else "-", zorder=2))
+    if m.ist_wandobjekt:
+        return
+    tiefe_kante = min(0.12, m.tiefe * 0.2)                # Rückseite: Kopfteil, Lehne, Schrankrücken
+    ax.add_patch(Polygon([L(-hb, -ht), L(hb, -ht), L(hb, -ht + tiefe_kante), L(-hb, -ht + tiefe_kante)],
+                         closed=True, fc="#6e5f49", ec="none", zorder=3))
+    if m.typ in ("bett", "etagenbett", "tagesbett"):
+        for a0, a1 in ((-hb + 0.08, -0.04), (0.04, hb - 0.08)) if m.breite >= 1.2 else ((-hb + 0.08, hb - 0.08),):
+            ax.add_patch(Polygon([L(a0, -ht + 0.16), L(a1, -ht + 0.16), L(a1, -ht + 0.5), L(a0, -ht + 0.5)],
+                                 closed=True, fc="white", ec="#a99c86", lw=0.8, zorder=3))
+    if min(m.breite, m.tiefe) >= 0.35:                     # Pfeil: wohin man schaut (Bett: Fußende)
+        (x1, y1), (x2, y2) = L(0, -ht * 0.05), L(0, ht * 0.75)
+        ax.add_patch(FancyArrow(x1, y1, x2 - x1, y2 - y1, width=2.2, head_width=11, head_length=9,
+                                length_includes_head=True, color="#1f6feb" if gewaehlt else "#8a7d68", zorder=4))
+    cx, cy = L(0, 0)
+    ax.text(cx, cy, m.name or m.typ, ha="center", va="center", fontsize=8.5, color="#3d342a", zorder=5,
+            fontweight="bold" if gewaehlt else "normal",
+            bbox=dict(boxstyle="round,pad=0.15", fc=(1, 1, 1, 0.65), ec="none"))
 
 
 def _tuer_vorschau(v, stelle: dict):

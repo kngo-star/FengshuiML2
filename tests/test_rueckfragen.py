@@ -168,3 +168,15 @@ def test_unabhaengige_pruefung_findet_fehler():
     assert any("vor der Tür" in p for p in pruefen(vor_tuer))
     assert any("Fenster" in p for p in pruefen(vor_fenster))
     assert any("fehlt" in p for p in pruefen(Layout(raum, [], Bewohner())))
+
+
+def test_handkorrektur_vor_zimmer_option(v):
+    """Erst die Handkorrektur (Anteile des GEMESSENEN Raums), dann darf eine Option den Raum vergrößern – umgekehrt
+    stünde das von Hand verschobene Möbel an einer anderen Stelle im Foto."""
+    import inspect
+
+    pytest.importorskip("gradio")
+    import app
+    for fn in (app.verbessern_ui, app.einrichten_ui):
+        q = inspect.getsource(fn)
+        assert 0 < q.index("korrektur_anwenden(v") < q.index("_antworten_uebernehmen(")

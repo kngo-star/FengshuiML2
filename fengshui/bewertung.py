@@ -37,7 +37,9 @@ def bewerte(layout: Layout, gewichte: Optional[dict[str, float]] = None) -> Erge
         befunde[r.id] = b
         w = (gewichte or {}).get(r.id, r.gewicht)
         if r.kategorie == "hart":
-            hart += r.gewicht * s
+            # ungedeckelt: Ist eine harte Regel schon durch etwas Unvermeidbares voll (zwei feste Schränke überlappen),
+            # muss jeder weitere Verstoß trotzdem zählen – sonst schob der Optimierer den Couchtisch in den Schrank
+            hart += r.gewicht * sum(x.strafe for x in b)
         else:
             weich_summe += w * s
             weich_max += w
