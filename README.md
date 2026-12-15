@@ -16,13 +16,34 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 85 = 77 aus dem Buch + 8 Menschenverstand (H08–H15) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 560 |
+| Tests (`python -m pytest tests`) | 563 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
 
 **Quelle der Regeln:** Cliff Tan, *Feng Shui Modern*, Illustrationen von Dura Lee, Bloomsbury 2022 (ISBN 978-1-5266-3999-8). Die Regeln sind sinngemäß und in
 eigenen Worten zusammengefasst, nicht wörtlich übernommen.
+
+## 🚀 Neu hier? So läuft die App bei dir
+
+**In der Cloud, ohne Installation:**
+[![App in Colab öffnen](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kngo-star/FengshuiML2/blob/main/app_colab.ipynb)
+→ Zelle starten, am Ende den `gradio.live`-Link anklicken. Braucht nur ein Google-Konto.
+
+**Auf dem eigenen Computer** (Python 3.10 oder neuer, Git, etwa 5 GB frei):
+
+```
+git clone https://github.com/kngo-star/FengshuiML2.git
+cd FengshuiML2
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python app.py
+```
+
+Beim ersten Foto lädt die App ihre KI-Modelle selbst herunter (gut 1,5 GB), danach geht es schneller. Testfotos und
+Datensätze (SUN RGB-D, 3D-FRONT …) braucht man **nicht** – sie dienen nur zum Nachmessen der Genauigkeit.
+Fehlt ein Modell, steht in der App bei „② Prüfen“ eine ⚠️-Warnung.
 
 ## ▶ Am einfachsten: nur ein Foto reinlegen (`start.py`)
 

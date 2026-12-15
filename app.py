@@ -31,7 +31,8 @@ import gradio as gr  # noqa: E402
 HIER = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HIER)                                   # damit produkte.json, affiliate.json usw. gefunden werden
 AUSGANG = os.path.join(HIER, "ausgabe", "app")
-TEILEN = False                                   # True = öffentlicher Link für Freunde/Lehrperson (72 h)
+# True = öffentlicher Link für Freunde/Lehrperson. Ohne Code-Änderung: FENGSHUI_TEILEN=1 (so macht es app_colab.ipynb)
+TEILEN = os.environ.get("FENGSHUI_TEILEN") == "1"
 
 from fengshui.einrichten import (RAUMTYPEN, richte_foto_ein, tuer_frage_text, tuer_unsicher,  # noqa: E402
                                  zimmer_einrichten)
@@ -593,6 +594,16 @@ def _de(typ: str) -> str:
     return DEUTSCH.get(typ, typ.capitalize())
 
 
+def ausfall_text(v) -> str:
+    """Sichtbare Warnung, wenn ein KI-Modell fehlt. Sonst sieht es aus, als stünden die Möbel nicht im Zimmer."""
+    ausfaelle = getattr(getattr(v, "protokoll", None), "ausfaelle", [])
+    if not ausfaelle:
+        return ""
+    return ("> ⚠️ **Ein KI-Modell fehlt – das Ergebnis ist unvollständig.** "
+            + " · ".join(ausfaelle) + "  \n> Abhilfe: im Projektordner `pip install -r requirements.txt` ausführen "
+            "(mit Internet), dann die App neu starten.\n\n")
+
+
 def moebel_text(liste) -> str:
     from fengshui.foto import ist_unsicher
     if not liste:
@@ -636,7 +647,7 @@ def moebel_vorbereiten(foto, raumtyp, breite, tiefe, art="einrichten"):
                        vielleicht])
     fenster = (gr.update(visible=True, value="gegenüber") if ohne_fenster else FENSTER_FRAGE_AUS)
     return (gr.update(value=bild, visible=True), gr.update(value=zeilen or None, visible=bool(zeilen)),
-            gr.update(value=moebel_text(liste), visible=True), [box_schluessel(e) for e in liste], fenster)
+            gr.update(value=ausfall_text(v) + moebel_text(liste), visible=True), [box_schluessel(e) for e in liste], fenster)
 
 
 def _korrekturen(tabelle, schluessel) -> dict:
