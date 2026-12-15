@@ -126,7 +126,26 @@ def _herunterladen(url: str, ziel: str, sha256: str) -> None:
     os.replace(tmp, ziel)
 
 
+LAMA_MAX = 1600          # Pixel, längste Seite: ein volles Handyfoto (12 Mio. Pixel) braucht sonst über 6 GB Speicher
+
+
 def _lama(rgb: np.ndarray, maske: np.ndarray) -> np.ndarray:
+    """Große Fotos verkleinert füllen und nur die Lücken übernehmen – der Rest bleibt das scharfe Original."""
+    import cv2
+    H, W = rgb.shape[:2]
+    k = LAMA_MAX / max(H, W)
+    if k >= 1:
+        return _lama_rechnen(rgb, maske)
+    m = (np.asarray(maske) > 0).astype(np.uint8)
+    klein = (round(W * k), round(H * k))
+    # INTER_AREA + „> 0“: jeder berührte Pixel zählt zur Lücke, sonst bleibt ein Rand des Möbels stehen
+    m_klein = cv2.resize(m * 255, klein, interpolation=cv2.INTER_AREA) > 0
+    voll = cv2.resize(_lama_rechnen(cv2.resize(rgb, klein, interpolation=cv2.INTER_AREA), m_klein), (W, H),
+                      interpolation=cv2.INTER_CUBIC)
+    return np.where(m[..., None] > 0, voll, rgb)
+
+
+def _lama_rechnen(rgb: np.ndarray, maske: np.ndarray) -> np.ndarray:
     """LaMa (Large Mask Inpainting) – füllt große Lücken realistisch. Lädt ~200 MB beim ersten Mal."""
     import os
     import torch

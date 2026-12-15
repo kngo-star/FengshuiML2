@@ -58,6 +58,7 @@ MOEBEL_BESTAETIGT = 0.4    # so viel Überdeckung mit einem Möbel derselben Gru
 SEG_CONF_MAX = 0.6         # Sicherheit eines Möbels, das nur SegFormer sieht, höchstens so hoch
 EINBAU_VERHAELTNIS = 0.85  # „closet“ fast so sicher wie „door“ an derselben Stelle → Einbauschrank, keine Zimmertür
 
+HOCH_MAX = 1600                              # Pixel, längste Seite beim Hochrechnen der Modellausgabe (Speicher)
 _modell = None
 _sicherheit: Optional[np.ndarray] = None     # Wahrscheinlichkeit der gewählten Klasse je Pixel (letzter Lauf)
 letzter_fehler: Optional[str] = None         # warum SegFormer zuletzt ausfiel (für die Diagnose)
@@ -92,13 +93,41 @@ def segmentiere(rgb: np.ndarray, modell: str = SEGMODELL) -> Optional[np.ndarray
             _modell = (modell, proc, net, "cpu")
             with torch.no_grad():
                 logits = net(**proc(images=Image.fromarray(rgb), return_tensors="pt")).logits.float().cpu()
-        lab = torch.nn.functional.interpolate(logits, size=rgb.shape[:2], mode="bilinear", align_corners=False)
-        _sicherheit = lab.softmax(1).max(1).values[0].numpy().astype(np.float32)
-        return lab.argmax(1)[0].numpy().astype(np.uint8)
+        klassen, _sicherheit = _hochrechnen(logits, rgb.shape[:2])
+        return klassen
     except Exception as fehler:   # kein Netz, kein Modell, kein transformers: dann eben nur YOLOE
         letzter_fehler = f"{fehler.__class__.__name__}: {fehler}"
         print(f"⚠ SegFormer nicht verfügbar ({fehler.__class__.__name__}: {fehler}) – Fenster nur aus YOLOE.")
         return None
+
+
+def _hochrechnen(logits, groesse: tuple, block: int = 10) -> tuple[np.ndarray, np.ndarray]:
+    """Klassen und Sicherheit (Softmax) je Pixel. 150 Klassen × 12 Mio. Pixel (volles Handyfoto) wären über 7 GB – die App
+    stürzte mit 8 GB Speicher ab. Darum höchstens HOCH_MAX rechnen und die Klassen blockweise durchgehen: gleiches Ergebnis
+    wie argmax/softmax über alle, aber ein Bruchteil des Speichers."""
+    import cv2
+    import torch
+    H, W = groesse
+    k = min(1.0, HOCH_MAX / max(H, W))
+    klein = (max(1, round(H * k)), max(1, round(W * k)))
+    beste = klasse = summe = None
+    with torch.no_grad():
+        for i in range(0, logits.shape[1], block):
+            x = torch.nn.functional.interpolate(logits[:, i:i + block], size=klein, mode="bilinear",
+                                                align_corners=False)[0]
+            m, s = x.max(0), x.logsumexp(0)
+            if beste is None:
+                beste, klasse, summe = m.values, m.indices, s
+            else:
+                neu = m.values > beste
+                beste = torch.where(neu, m.values, beste)
+                klasse = torch.where(neu, m.indices + i, klasse)
+                summe = torch.logaddexp(summe, s)
+    klassen, sicher = klasse.numpy().astype(np.uint8), (beste - summe).exp().numpy().astype(np.float32)
+    if k < 1:
+        klassen = cv2.resize(klassen, (W, H), interpolation=cv2.INTER_NEAREST)
+        sicher = cv2.resize(sicher, (W, H), interpolation=cv2.INTER_LINEAR)
+    return klassen, sicher
 
 
 def _bereiche(maske: np.ndarray, min_pixel: int) -> list[np.ndarray]:

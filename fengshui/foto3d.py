@@ -169,12 +169,24 @@ def _tiefennetz(modell: str):
 # Depth Anything V2 (Metric Indoor) sieht Zimmer zu groß: 30 echte Fotos aus SUN RGB-D gegen den Tiefensensor im Median
 # 19 %, 26 gerenderte Zimmer 12 %. Gilt nur für dieses Modell – bei einem anderen neu bestimmen (sunrgbd_pruefen.py).
 TIEFE_EICHUNG = 0.88
+# Das Modell kennt das Objektiv nicht: Im Weitwinkel (Handy 0,5×) sieht alles klein aus und gilt als weit weg. Dieselben
+# 7 gerenderten Zimmer, nur anderes Objektiv: 33 mm ×1,00, 24 mm ×1,32, 18 mm ×1,71, 13 mm ×2,36 zu weit – also 1/Brennweite.
+# Die Eichung oben stammt von Fotos mit diesem Verhältnis (Brennweite : kurze Bildseite, Median der SUN-RGB-D-Kameras).
+EICHUNG_BRENNWEITE = 1.22
 GEEICHT_GEWICHT = 2.0              # Stimme „das geeichte Modell stimmt“ im Maßstab
 GEEICHT_GRENZEN = (0.62, 1.3)      # Bezugsgrößen, die weiter abweichen, sind falsch gemessen (Boden nicht zu sehen …)
 
 
-def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL) -> np.ndarray:
-    """Metrische Tiefe (Meter, Abstand entlang der Blickachse) für jedes Pixel, geeicht mit TIEFE_EICHUNG."""
+def objektiv_faktor(kam: Optional["Kamera"]) -> float:
+    """Korrektur der KI-Tiefe für das Objektiv. 1.0, wenn der Bildwinkel nur angenommen ist (Foto ohne Kameradaten)."""
+    if kam is None or not kam.bildwinkel_bekannt:
+        return 1.0
+    return float(np.clip(kam.fx / min(kam.breite, kam.hoehe) / EICHUNG_BRENNWEITE, 0.3, 2.0))
+
+
+def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL, kam: Optional["Kamera"] = None) -> np.ndarray:
+    """Metrische Tiefe (Meter, Abstand entlang der Blickachse) für jedes Pixel, geeicht mit TIEFE_EICHUNG und – wenn
+    die Kamera bekannt ist – mit dem Objektiv."""
     import torch
     from PIL import Image
 
@@ -191,7 +203,8 @@ def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL) -> np.ndarray:
             tiefe = net(**proc(images=Image.fromarray(rgb), return_tensors="pt")).predicted_depth.float().cpu()
     tiefe = torch.nn.functional.interpolate(tiefe.unsqueeze(1), size=rgb.shape[:2], mode="bicubic",
                                             align_corners=False)[0, 0]
-    return tiefe.clamp(min=0.05).numpy().astype(np.float32) * (TIEFE_EICHUNG if modell == TIEFENMODELL else 1.0)
+    return tiefe.clamp(min=0.05).numpy().astype(np.float32) * (
+        TIEFE_EICHUNG * objektiv_faktor(kam) if modell == TIEFENMODELL else 1.0)
 
 
 # ====================================================================== Masken
@@ -1701,7 +1714,7 @@ def _auswerten(tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, 
     if raumtyp in (None, "", "auto"):
         from .foto import raumtyp_erkennen
         raumtyp = raumtyp_erkennen(erk)
-    tiefe = schaetze_tiefe(rgb)
+    tiefe = schaetze_tiefe(rgb, kam=kam)
     winkel_hinweis = None
     if not kam.bildwinkel_bekannt and not (bekannte_breite and bekannte_tiefe):
         # Foto ohne Kameradaten (z. B. über die App oder einen Messenger): Bildwinkel so wählen, dass die Wände

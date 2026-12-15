@@ -16,7 +16,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 85 = 77 aus dem Buch + 8 Menschenverstand (H08–H15) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 563 |
+| Tests (`python -m pytest tests`) | 568 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -654,7 +654,10 @@ Fehler gesucht, die anderen 30 dienten nur der Endzahl (29 messbar, bei einem wa
 | Möbel gefunden | 65 von 81 | 68 von 81 |
 
 Grund: Depth Anything V2 sieht Zimmer zu groß (`TIEFE_EICHUNG`), und war der Boden verdeckt, galt das Bett als Boden.
-Die Blender-Zahlen oben stammen von vor dieser Eichung. Daten bleiben in `daten/`, nicht im Repo.
+Die Blender-Zahlen oben stammen von vor dieser Eichung.
+**Weitwinkel (Handy 0,5×):** Das Tiefenmodell kennt das Objektiv nicht und sah solche Zimmer 2,4-mal zu groß. Steht die
+Brennweite im Foto (EXIF), rechnet die App das jetzt heraus (`objektiv_faktor`). Deshalb das Originalfoto hochladen:
+Messenger löschen diese Angabe. Daten bleiben in `daten/`, nicht im Repo.
 
 **3D-FRONT / ScanNet:** `datensaetze_pruefen.py` liest beide ein (Möbelmaße prüfen, 3D-FRONT-Zimmer rendern). Die Daten
 liegen nicht im Projekt: Nutzungsbedingungen selbst akzeptieren, Links stehen in der Datei. Getestet nur mit
