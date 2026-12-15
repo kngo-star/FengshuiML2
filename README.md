@@ -53,8 +53,16 @@ Rechtsklick auf **`app.py` → Run 'app'**. Im Browser öffnet sich eine Seite (
   *✋ Möbel drehen / verschieben:* Möbel im Grundriss oder Foto antippen → ↺ / ↻ um 90°, freie Stelle antippen =
   dorthin, 🗑 entfernen (falsch erkannt). Der Pfeil zeigt die Blickrichtung (Bett: Fußende), die dunkle Kante
   Kopfteil/Lehne. *➕ Fehlendes Möbel einzeichnen:* Art wählen, zwei gegenüberliegende Ecken antippen – nahe einer
-  Wand rückt es an die Wand, die Front zeigt in den Raum; Schränke gelten als fest. Die Korrektur fließt in Score,
-  Vorschlag und 3D-Ansicht ein. Code: `fengshui/grundriss_korrektur.py`.
+  Wand rückt es an die Wand, die Front zeigt in den Raum; Schränke gelten als fest. Liegt ein erkanntes Möbel
+  derselben Art zum größten Teil darin (der Schrank-Streifen am Bildrand), wird es ersetzt – sonst stünden zwei
+  Schränke übereinander. Ist das Eingezeichnete viel tiefer als üblich, kommt ein Hinweis.
+  *↩ Schritt zurück* nimmt den letzten Tipp zurück (auch Tür und halbe Ecke, die Zahl zeigt, wie viele es gibt),
+  *⟲ Alle Korrekturen zurück* stellt alle Möbel wie erkannt hin (die Tür bleibt) und lässt sich ebenfalls
+  zurücknehmen. Unter dem Grundriss stehen eine Legende und „ℹ️ So funktioniert der Grundriss“. Änderungen in der
+  Möbelliste ② (z. B. *weg*) zeigt der Grundriss sofort; die Korrekturen hängen an der Erkennung im Foto, nicht am
+  Namen, und bleiben deshalb auch dran, wenn aus dem „Couchtisch“ ein „Nachttisch“ wird. Die Korrektur fließt in
+  Score, Vorschlag und 3D-Ansicht ein. Code: `fengshui/grundriss_korrektur.py`, Tests ohne Server:
+  `tests/test_grundriss_schritte.py` (mit `tests/gradio_ersatz.py`).
 - **🧊 3D-Ansicht zum Drehen** (in beiden Bereichen): der Raum mit allen Möbeln, oben rechts zwischen
   *heute* und *Vorschlag* (bzw. *leer* und *eingerichtet*) umschalten – die Möbel gleiten an ihren neuen Platz.
   Ansichten „Wie im Foto“, „Von oben“, „Vom Eingang“; Klick auf einen Schritt der Liste zeigt das Möbel mit

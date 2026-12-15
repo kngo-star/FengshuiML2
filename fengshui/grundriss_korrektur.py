@@ -6,7 +6,8 @@ Die Person weiß es – zwei Tipps im Grundriss, und Score, Vorschlag und 3D-Ans
 
 Die Korrektur ist ein kleines dict (für gr.State) und wird bei jeder (neuen) Vermessung desselben Fotos wieder
 angewendet. Positionen werden relativ zur Raumgröße gespeichert – gibt man danach andere Raummaße ein, bleiben die
-Möbel an derselben Stelle im Raum.
+Möbel an derselben Stelle im Raum. Möbel aus dem Foto werden über ihre Erkennung (Box im Foto) wiedergefunden, nicht
+nur über den Namen: Wird in der Möbelliste ② z. B. „Couchtisch“ zu „Nachttisch“, bleibt die Drehung trotzdem dran.
 
     k = leer()
     k = drehen(v, k, "Bett", -90)                          # 90° gegen den Uhrzeiger (wie im Grundriss gesehen)
@@ -33,11 +34,48 @@ _NAMEN = {t: n.split(" /")[0].split("/")[0] for n, t in NEU_TYPEN}
 
 
 def leer() -> dict:
-    return {"aenderungen": {}, "weg": [], "neu": []}
+    return {"aenderungen": {}, "weg": [], "neu": [], "boxen": {}}
 
 
 def _k(k: Optional[dict]) -> dict:
-    return copy.deepcopy(k) if k else leer()
+    k = copy.deepcopy(k) if k else leer()
+    for schluessel, wert in leer().items():
+        k.setdefault(schluessel, wert)
+    return k
+
+
+# Was zusammengehört: Ein eingezeichnetes Möbel ersetzt ein erkanntes derselben Familie, das darin liegt (z. B. den
+# schmalen Schrank-Streifen am Bildrand, wenn man den ganzen Schrank einzeichnet).
+FAMILIEN = [{"schrank", "kleiderschrank", "einbauschrank", "regal", "regal_geschlossen", "kommode", "sideboard"},
+            {"bett", "etagenbett", "tagesbett"}, {"sofa", "sessel", "tagesbett"},
+            {"schreibtisch", "esstisch", "couchtisch", "beistelltisch", "nachttisch"}]
+ERSETZEN_ANTEIL = 0.5   # so viel vom erkannten Möbel liegt im eingezeichneten -> ersetzt
+
+
+def _familie(a: str, b: str) -> bool:
+    return a == b or any(a in f and b in f for f in FAMILIEN)
+
+
+def _box(v, name: str) -> Optional[str]:
+    """Erkennungs-Box (wie foto.box_schluessel) des Möbels aus dem Foto – None bei eingezeichneten Möbeln."""
+    quelle, erk = getattr(v, "quelle", None) or {}, getattr(v, "erkennungen", None) or []
+    i = quelle.get(name)
+    if i is None or i >= len(erk) or getattr(erk[i], "box", None) is None:
+        return None
+    return ",".join(str(int(round(c))) for c in erk[i].box)
+
+
+def _finden(v, k: dict, name: str):
+    """Das Möbel der Vermessung, auf das sich der Korrektur-Eintrag `name` bezieht: über die Box im Foto, sonst
+    über den Namen. Ist die Box bekannt, aber nicht mehr da (in der Möbelliste auf „weg“ gestellt), gibt es keins."""
+    box = (k.get("boxen") or {}).get(name)
+    if box:
+        for m in v.layout.moebel:
+            if _box(v, m.name or m.typ) == box:
+                return m
+        if getattr(v, "quelle", None):
+            return None
+    return next((m for m in v.layout.moebel if (m.name or m.typ) == name), None)
 
 
 def ist_leer(k: Optional[dict]) -> bool:
@@ -52,10 +90,15 @@ def anwenden(v, k: Optional[dict]):
     from .modell import Moebel
     raum = v.layout.raum
     B, T = raum.breite, raum.tiefe
-    weg = set(k.get("weg", []))
-    moebel = [m for m in v.layout.moebel if (m.name or m.typ) not in weg]
+    weg = {id(m) for n in k.get("weg", []) for m in [_finden(v, k, n)] if m is not None}
+    aenderungen = {}
+    for n, a in k.get("aenderungen", {}).items():
+        m = _finden(v, k, n)
+        if m is not None:
+            aenderungen[id(m)] = a
+    moebel = [m for m in v.layout.moebel if id(m) not in weg]
     for m in moebel:
-        a = k.get("aenderungen", {}).get(m.name or m.typ)
+        a = aenderungen.get(id(m))
         if a:
             m.rot = int(a["rot"]) % 360
             m.x, m.y = _an_waende(raum, *_klemmen(raum, a["x"] * B, a["y"] * T, *_masse(m)), *_masse(m),
@@ -81,8 +124,11 @@ def beschreibung(k: Optional[dict]) -> list[str]:
         return []
     neu_namen = {n["name"] for n in k.get("neu", [])}
     z = [f"{n} gedreht/verschoben" for n in k.get("aenderungen", {}) if n not in neu_namen]
-    z += [f"{n['name']} eingezeichnet ({n['breite']:.2f} × {n['tiefe']:.2f} m)" for n in k.get("neu", [])]
-    z += [f"{n} entfernt" for n in k.get("weg", [])]
+    ersetzt = {e for n in k.get("neu", []) for e in n.get("ersetzt", [])}
+    z += [f"{n['name']} eingezeichnet ({n['breite']:.2f} × {n['tiefe']:.2f} m"
+          + (f", ersetzt {', '.join(n['ersetzt'])} aus dem Foto" if n.get("ersetzt") else "") + ")"
+          for n in k.get("neu", [])]
+    z += [f"{n} entfernt" for n in k.get("weg", []) if n not in ersetzt]
     return z
 
 
@@ -191,6 +237,11 @@ def _merken(v, k: dict, m) -> dict:
         if n["name"] == name:
             n.update(eintrag)
             return k
+    box = _box(v, name)
+    if box:                                               # dasselbe Möbel unter altem Namen (Möbelliste ②): ersetzen
+        for alt in [n for n, b in k["boxen"].items() if b == box and n != name]:
+            k["aenderungen"].pop(alt, None)
+        k["boxen"][name] = box
     k["aenderungen"][name] = eintrag
     return k
 
@@ -231,12 +282,21 @@ def verschieben(v, k: Optional[dict], name: str, x: float, y: float) -> dict:
     return _merken(v, k, m)
 
 
-def entfernen(k: Optional[dict], name: str) -> dict:
+def entfernen(k: Optional[dict], name: str, v=None) -> dict:
+    """Möbel entfernen. Ein eingezeichnetes verschwindet ganz (und gibt die erkannten Möbel zurück, die es ersetzt
+    hat), ein erkanntes kommt auf die Liste „weg“. v (rohe Vermessung, optional): Box im Foto mitmerken."""
     k = _k(k)
-    vorher = len(k["neu"])
-    k["neu"] = [n for n in k["neu"] if n["name"] != name]
-    if len(k["neu"]) == vorher and name not in k["weg"]:
+    eigenes = next((n for n in k["neu"] if n["name"] == name), None)
+    if eigenes is not None:
+        k["neu"].remove(eigenes)
+        for e in eigenes.get("ersetzt", []):
+            if e in k["weg"]:
+                k["weg"].remove(e)
+    elif name not in k["weg"]:
         k["weg"].append(name)
+        box = _box(v, name) if v is not None else None
+        if box:
+            k["boxen"][name] = box
     k["aenderungen"].pop(name, None)
     return k
 
@@ -270,8 +330,78 @@ def hinzufuegen(v, k: Optional[dict], typ: str, ecke1: tuple, ecke2: tuple) -> t
     while name in vorhanden:
         name, i = f"{basis} {i}", i + 1
     an = [w for w, d in (("links", x0), ("rechts", B - x1), ("unten", y0), ("oben", T - y1)) if d < 0.01]
+    # Liegt ein erkanntes Möbel derselben Art zum größten Teil im neuen (der Schrank-Streifen am Bildrand), ist es
+    # dasselbe Möbel – sonst stünden zwei Schränke übereinander (Überlappung, „nicht erreichbar“, „kein Platz davor“).
+    ersetzt = []
+    for m in _aktuelle_moebel(v, k):
+        if getattr(m, "von_hand", False) and any(n["name"] == (m.name or m.typ) for n in k["neu"]):
+            continue
+        if not _familie(m.typ, typ if typ != "hindernis" else "kommode") or m.ist_deckenobjekt:
+            continue
+        ax0, ay0, ax1, ay1 = m.rechteck
+        fl = max(1e-9, (ax1 - ax0) * (ay1 - ay0))
+        drin = max(0.0, min(ax1, x1) - max(ax0, x0)) * max(0.0, min(ay1, y1) - max(ay0, y0))
+        if drin / fl >= ERSETZEN_ANTEIL:
+            n_m = m.name or m.typ
+            k = entfernen(k, n_m, v)
+            ersetzt.append(n_m)
     k["neu"].append({"typ": typ if typ != "hindernis" else "kommode", "name": name, "an": an,
                      "x": round((x0 + x1) / 2 / B, 9), "y": round((y0 + y1) / 2 / T, 9), "rot": rot,
                      "breite": round(entlang, 2), "tiefe": round(quer, 2), "hoehe": round(hoehe, 2),
-                     "fest": typ in FEST_TYPEN or typ == "hindernis"})
+                     "fest": typ in FEST_TYPEN or typ == "hindernis", "ersetzt": ersetzt})
     return k, name
+
+
+def _aktuelle_moebel(v, k: dict) -> list:
+    """Alle Möbel, wie sie nach der bisherigen Korrektur stehen (auf einer Kopie)."""
+    v2 = copy.copy(v)
+    v2.layout = v.layout.kopie()
+    v2.hinweise = []
+    anwenden(v2, k)
+    return list(v2.layout.moebel)
+
+
+def ungewoehnlich(k: Optional[dict], name: str) -> Optional[str]:
+    """Hinweis, wenn ein eingezeichnetes Möbel viel tiefer ist als üblich (zwei Ecken zu weit auseinander getippt)."""
+    from .foto import STANDARD_MASSE
+    n = next((n for n in (k or {}).get("neu", []) if n["name"] == name), None)
+    if n is None or n["typ"] not in STANDARD_MASSE or n["typ"] == "bett":
+        return None
+    ueblich = STANDARD_MASSE[n["typ"]][1]
+    if n["tiefe"] > max(1.5 * ueblich, ueblich + 0.3):
+        return (f"{name} ist {n['tiefe']:.2f} m tief – üblich sind etwa {ueblich:.2f} m. Ist er wirklich so tief? "
+                "Sonst ↩ Schritt zurück und die Ecken enger antippen (die Tiefe fehlt sonst als Bodenfläche).")
+    return None
+
+
+def ersetzte(k: Optional[dict], name: str) -> list[str]:
+    """Welche erkannten Möbel das eingezeichnete Möbel `name` ersetzt hat."""
+    return next((list(n.get("ersetzt", [])) for n in (k or {}).get("neu", []) if n["name"] == name), [])
+
+
+# ---------------------------------------------------------------------------------------------- Möbelliste ②
+def moebelliste_anwenden(v, korrekturen: Optional[dict]):
+    """Vorschau der Möbelliste ② im Grundriss, ohne neu zu rechnen: {box_schluessel: Typ | "weg"} – „weg“
+    verschwindet, ein anderer Typ bekommt Typ und Namen (Schrank, Klavier …). Die genaue Vermessung mit der Liste
+    rechnet erst der grüne Knopf; die Grundriss-Korrekturen finden die Möbel dann über die Box wieder."""
+    if not korrekturen:
+        return v
+    namen = {m.name or m.typ for m in v.layout.moebel}
+    behalten = []
+    for m in v.layout.moebel:
+        alt = m.name or m.typ
+        z = korrekturen.get(_box(v, alt) or "")
+        if z == "weg":
+            continue
+        if z and z != m.typ:
+            basis, i = z.capitalize(), 2
+            neu = basis
+            while neu in namen:
+                neu, i = f"{basis} {i}", i + 1
+            namen.add(neu)
+            m.typ, m.name = z, neu
+            if alt in (getattr(v, "quelle", None) or {}):
+                v.quelle[neu] = v.quelle.pop(alt)
+        behalten.append(m)
+    v.layout.moebel = behalten
+    return v
