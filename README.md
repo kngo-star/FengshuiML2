@@ -45,6 +45,14 @@ Beim ersten Foto lädt die App ihre KI-Modelle selbst herunter (gut 1,5 GB), dan
 Datensätze (SUN RGB-D, 3D-FRONT …) braucht man **nicht** – sie dienen nur zum Nachmessen der Genauigkeit.
 Fehlt ein Modell, steht in der App bei „② Prüfen“ eine ⚠️-Warnung.
 
+**Dauert das Prüfen zu lange?** Ohne Grafikkarte (NVIDIA oder Apple-Chip) schaltet die App von selbst in den
+**⚡ Schnell-Modus**: Foto auf 1280 Pixel verkleinert, Möbelerkennung in 2 statt 4 Läufen, kein zweiter Durchgang auf
+einer „aufgeräumten“ Kopie. Ein Foto braucht dann etwa 1–3 Minuten statt 10. Mit Grafikkarte rechnet sie **🎯 genau**.
+Selbst wählen: vor dem Start `FENGSHUI_TEMPO=genau` oder `=schnell` setzen (PyCharm: *Run → Edit Configurations →
+Environment variables*; Windows-Konsole: `set FENGSHUI_TEMPO=genau`). Wohin die Zeit geht, steht nach jedem Foto im
+Terminal (`⏱ Foto ausgewertet in …`) und in der App unter „🔎 Diagnose“. Am schnellsten und genau zugleich: die App in
+Colab mit kostenloser Grafikkarte (Link oben). Code: `fengshui/tempo.py`.
+
 ## ▶ Am einfachsten: nur ein Foto reinlegen (`start.py`)
 
 1. In PyCharm: Rechtsklick auf **`start.py`** → **Run 'start'** (einmal starten, läuft dann weiter).

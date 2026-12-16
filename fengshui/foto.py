@@ -226,7 +226,7 @@ def erkenne(bild: str, modell: str = YOLO_MODELL, conf: float = 0.2,
 # Test-Time-Augmentation: Das gleiche Foto in mehreren Größen und gespiegelt. Einzelne Läufe schwanken stark
 # (rotes Schlafzimmer, YOLOE-26x: Schrank 0.19 / 0.27 / 0.50 / gar nicht, E-Piano mal „desk“, mal „piano“).
 # Zusammengeführt zählt, was über die Varianten hinweg stabil ist.
-VARIANTEN = ((640, False), (640, True), (960, False), (960, True))
+VARIANTEN = ((640, False), (640, True), (960, False), (960, True))      # „genau“ – „schnell“ nimmt nur die 640er (tempo.py)
 VARIANTEN_SCHNELL = ((640, False),)          # für kleine Modelle / Zweitmeinung
 
 
@@ -325,9 +325,13 @@ def fusionieren(laeufe: list[list[Erkennung]], iou: float = 0.5) -> list[Erkennu
 
 
 def _erkenne_mit(bild: str, modell: str, conf: float,
-                 varianten=VARIANTEN) -> tuple[list[Erkennung], tuple[int, int]]:
+                 varianten=None) -> tuple[list[Erkennung], tuple[int, int]]:
+    """varianten=None: so viele Läufe, wie das Rechentempo erlaubt (tempo.py: genau 4, schnell 2)."""
     import numpy as np
     from PIL import Image, ImageOps
+    if varianten is None:
+        from . import tempo
+        varianten = tempo.wert("varianten")
     m, zuordnung = _yolo_laden(modell)
     rgb = np.asarray(ImageOps.exif_transpose(Image.open(bild)).convert("RGB"))
     h, w = rgb.shape[:2]

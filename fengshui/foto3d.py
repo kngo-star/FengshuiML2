@@ -128,6 +128,13 @@ def kamera_aus_foto(pfad: str, fov_grad: Optional[float] = None) -> tuple["Kamer
         f35 = exif.get(41989)
     img = ImageOps.exif_transpose(img).convert("RGB")
     W, H = img.size
+    # Arbeitsgröße: Die Modelle rechnen ohnehin mit 512–960 Pixeln; ein volles Handyfoto (12 Mio. Pixel) machte nur
+    # Masken, Tiefenkarte und die Bildwinkel-Suche fünf- bis zehnmal langsamer (siehe tempo.py)
+    from . import tempo
+    k = tempo.wert("bild_max") / max(W, H)
+    if k < 1:
+        img = img.resize((max(1, round(W * k)), max(1, round(H * k))), Image.LANCZOS, reducing_gap=2.0)
+        W, H = img.size
     lang = max(W, H)
     if fov_grad is not None:
         f = (lang / 2) / math.tan(math.radians(fov_grad) / 2)
@@ -136,6 +143,31 @@ def kamera_aus_foto(pfad: str, fov_grad: Optional[float] = None) -> tuple["Kamer
     else:
         f = (lang / 2) / math.tan(math.radians(70) / 2)    # typische Handy-Hauptkamera
     return Kamera(f, f, W / 2, H / 2, W, H, bildwinkel_bekannt=bool(fov_grad is not None or f35)), np.asarray(img)
+
+
+def foto_groesse(pfad: str) -> tuple[int, int]:
+    """(Breite, Höhe) des Originalfotos, wie es angezeigt wird (EXIF-Drehung beachtet) – ohne es ganz zu laden."""
+    from PIL import Image
+    with Image.open(pfad) as img:
+        W, H = img.size
+        try:
+            drehung = img.getexif().get(274, 1)
+        except Exception:
+            drehung = 1
+    return (H, W) if drehung in (5, 6, 7, 8) else (W, H)
+
+
+def foto_zu_arbeitsbild(v: "Vermessung", pfad: str, u: float, w: float) -> tuple[float, float]:
+    """Pixel im Originalfoto (Tipp in der App) -> Pixel im verkleinerten Arbeitsbild der Vermessung."""
+    kam = getattr(v, "kamera", None)
+    if kam is None:
+        return u, w
+    try:
+        lang = max(foto_groesse(pfad))
+    except Exception:
+        return u, w
+    k = max(kam.breite, kam.hoehe) / lang if lang else 1.0
+    return u * k, w * k
 
 
 # ====================================================================== Tiefe
@@ -1691,20 +1723,43 @@ def _zimmer_aus_foto(pfad, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_
 
 def _auswerten(tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_tuer, fov_grad,
                bekannte_breite, bekannte_tiefe, randobjekte_fest, korrekturen):
+    from . import tempo
+    uhr = tempo.Stoppuhr()
+    with uhr("Geometrie"):          # Rest (Bildwinkel-Suche, Maßstab, Raumform …) – die Modelle ziehen ihre Zeit ab
+        v, erk, tiefe = _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke,
+                                           foto_von_tuer, fov_grad, bekannte_breite, bekannte_tiefe,
+                                           randobjekte_fest, korrekturen)
+    modelle_zeit = sum(z for k, z in uhr.zeiten.items() if k != "Geometrie")
+    uhr.zeiten["Geometrie"] = max(0.0, uhr.zeiten["Geometrie"] - modelle_zeit)
+    zeiten = uhr.text()
+    print(f"⏱ Foto ausgewertet in {zeiten}  [{rgb.shape[1]}×{rgb.shape[0]} Pixel]", flush=True)
+    if v.protokoll is not None and hasattr(v.protokoll, "modelle"):
+        v.protokoll.modelle["Rechenzeit"] = f"ok: {zeiten}, Bild {rgb.shape[1]}×{rgb.shape[0]}"
+    return v, erk, tiefe
+
+
+def _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_tuer,
+                       fov_grad, bekannte_breite, bekannte_tiefe, randobjekte_fest, korrekturen):
     from . import foto as foto_modul
+    from . import tempo
     from .foto import erkenne
     from . import segment
     modelle: dict[str, str] = {}
-    erk, _ = erkenne(tmp, yolo_modell, conf) if yolo_modell else erkenne(tmp, conf=conf)
+    with uhr("YOLOE"):
+        erk, _ = erkenne(tmp, yolo_modell, conf) if yolo_modell else erkenne(tmp, conf=conf)
     knapp = list(foto_modul.KNAPP_VERPASST)
     modelle["Möbel (YOLOE)"] = foto_modul.modell_status(yolo_modell)
     # Zweites Modell: SegFormer (ADE20K) findet helle Fenster, Schränke am Bildrand, Sessel – was YOLOE übersieht
-    lab = segment.segmentiere(rgb)
+    with uhr("SegFormer"):
+        lab = segment.segmentiere(rgb)
     modelle["Fläche (SegFormer)"] = "ok" if lab is not None else f"AUSFALL: {segment.letzter_fehler or 'unbekannt'}"
     if lab is not None:
         erk = list(erk) + segment.moebel_aus_segmentierung(lab, erk, segment._sicherheit)
-    if not yolo_modell:                      # volles Zimmer: Kram wegrechnen, verdeckte Möbel dazunehmen
-        erk = list(erk) + foto_modul.aufgeraeumt_erkennen(tmp, erk, conf, modelle)
+    if not yolo_modell and not tempo.wert("aufraeumen"):
+        modelle["Aufräumen (LaMa)"] = "ok: übersprungen (Schnell-Modus)"
+    elif not yolo_modell:                    # volles Zimmer: Kram wegrechnen, verdeckte Möbel dazunehmen
+        with uhr("Aufräumen (LaMa + YOLOE)"):
+            erk = list(erk) + foto_modul.aufgeraeumt_erkennen(tmp, erk, conf, modelle)
     erk = segment.einbauschraenke(list(erk))
     if lab is not None:
         erk = list(erk) + segment.erkennungen_aus_segmentierung(lab, erk, tueren=segment.TUEREN_UEBERNEHMEN)
@@ -1714,7 +1769,8 @@ def _auswerten(tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, 
     if raumtyp in (None, "", "auto"):
         from .foto import raumtyp_erkennen
         raumtyp = raumtyp_erkennen(erk)
-    tiefe = schaetze_tiefe(rgb, kam=kam)
+    with uhr("Tiefe"):
+        tiefe = schaetze_tiefe(rgb, kam=kam)
     winkel_hinweis = None
     if not kam.bildwinkel_bekannt and not (bekannte_breite and bekannte_tiefe):
         # Foto ohne Kameradaten (z. B. über die App oder einen Messenger): Bildwinkel so wählen, dass die Wände
