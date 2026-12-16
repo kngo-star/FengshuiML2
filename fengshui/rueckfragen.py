@@ -158,17 +158,24 @@ class ZimmerOption:
     wahl: dict                       # titel, stelle (Tür), breite, wand + um (Raum größer) → option_anwenden
     annahmen: list[str]
     layout: Layout                   # Raum dieser Option mit den vorhandenen Möbeln
-    plan: object                     # engine.PlanResult: Einrichtungsvorschlag
+    plan: object                     # engine.PlanResult: Einrichtungsvorschlag (mit den App-Regeln nachgeprüft)
     bild: str = ""
+    pruefung: object = None          # engine.adapter.AppPruefung – Score und Machbarkeit wie beim Endergebnis
 
     @property
     def titel(self) -> str:
         return self.wahl["titel"]
 
     @property
+    def score(self) -> float:
+        """Score nach den Regeln der App (dieselbe Skala wie das Ergebnis nach dem grünen Knopf)."""
+        return float(self.pruefung.ergebnis.score) if self.pruefung is not None else float(self.plan.score)
+
+    @property
     def unterschrift(self) -> str:
         r = self.layout.raum
-        return f"{self.titel} · ca. {r.breite:.1f} × {r.tiefe:.1f} m · Score {self.plan.score:.0f}"
+        warnung = " · ⚠ eng" if self.pruefung is not None and not self.pruefung.machbar else ""
+        return f"{self.titel} · ca. {r.breite:.1f} × {r.tiefe:.1f} m · Score {self.score:.0f}{warnung}"
 
 
 def _tuer_stellen(v, anzahl: int, sc: dict) -> list[tuple[dict, str]]:
@@ -292,9 +299,11 @@ def zimmer_optionen(v, raumtyp: Optional[str] = None, personen: int = 1, pflanze
                     arbeitsplatz: Optional[bool] = None, ordner: Optional[str] = None) -> list[ZimmerOption]:
     """Drei realistische Zimmer: Tür an verschiedenen Stellen, nicht sichtbare Wände unterschiedlich weit weg. Jedes
     wird mit der Regel-Engine eingerichtet – vorhandene Möbel ziehen um (movable), Fehlendes kommt dazu."""
+    import dataclasses
     from .engine import Planner, Profile, load_config
     from .engine import plot
-    from .engine.adapter import from_legacy_layout
+    from .engine.adapter import app_pruefung, from_legacy_layout
+    from .engine.evaluator import evaluate
     cfg = load_config()
     sc = cfg.defaults["scenarios"]
     if arbeitsplatz is None:                  # ein Schreibtisch steht schon da → hier wird gearbeitet
@@ -317,7 +326,15 @@ def zimmer_optionen(v, raumtyp: Optional[str] = None, personen: int = 1, pflanze
             m.gehoert_zu = None
         eng = from_legacy_layout(lay, status="movable")
         plan = Planner(cfg).plan(eng.room, list(eng.furniture), profil, explain=False)
-        o = ZimmerOption(wahl, [f"nicht sichtbare Wand {um:.1f} m weiter weg als geschätzt"] if wand else [], lay, plan)
+        # Die Vorschau muss halten, was das Ergebnis danach prüft: Engine-Plan mit den App-Regeln nachprüfen und
+        # Verstöße (Laufweg 60 cm, Stuhlplatz, Schreibtisch an der Wand …) mit dem App-Optimierer reparieren
+        pruefung = app_pruefung(plan.layout, cfg)
+        if pruefung.aenderungen:
+            plan = dataclasses.replace(plan, layout=pruefung.layout, evaluation=evaluate(pruefung.layout, cfg))
+        annahmen = [f"nicht sichtbare Wand {um:.1f} m weiter weg als geschätzt"] if wand else []
+        if not pruefung.machbar:
+            annahmen.append("⚠ eng: nicht alle praktischen Regeln (z. B. 60 cm Laufweg) lassen sich erfüllen")
+        o = ZimmerOption(wahl, annahmen, lay, plan, pruefung=pruefung)
         if ordner:
             o.bild = plot.save(plan.layout, os.path.join(ordner, f"option_{'abcdefg'[k]}.png"), o.unterschrift, cfg)
         optionen.append(o)

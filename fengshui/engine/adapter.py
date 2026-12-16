@@ -2,6 +2,7 @@
 weiter funktionieren und die neue Engine schrittweise übernehmen kann."""
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Optional
 
 from .models import Furniture, Layout, Opening, OpeningKind, Profile, Room, ScanFlags
@@ -46,3 +47,65 @@ def from_legacy_layout(legacy, flags: Optional[ScanFlags] = None, existing_from_
             for mo in legacy.moebel]
     prof = Profile(couple=legacy.bewohner.paar, plants_ok_in_bedroom=legacy.bewohner.pflanzen_sind_freunde)
     return Layout(room, furn, prof)
+
+
+# ---------------------------------------------------------------------------------------------- App-Regeln als Richter
+APP_REPARATUR_SCHRITTE = 800       # kurzer Lauf des App-Optimierers: ~2–3 s je Plan statt ~10 s, fast gleich gut
+
+
+@dataclass
+class AppPruefung:
+    """Ein Engine-Plan, nachgeprüft mit den Regeln der App (bewertung.py) – denselben, die das Endergebnis bewerten."""
+    layout: Layout                  # Engine-Layout, ggf. repariert
+    ergebnis: object                # bewertung.Ergebnis (score 0–100, machbar, befunde)
+    aenderungen: list[str] = field(default_factory=list)
+    vorher_hart: float = 0.0        # harte Strafe der App VOR der Reparatur
+
+    @property
+    def machbar(self) -> bool:
+        return bool(self.ergebnis.machbar)
+
+
+def app_pruefung(layout: Layout, cfg=None, reparieren: bool = True,
+                 schritte: int = APP_REPARATUR_SCHRITTE) -> AppPruefung:
+    """Engine und App haben eigene Regeln (z. B. Laufweg: Engine 55 cm mit Toleranz, in engen Räumen 50 cm, Stühle
+    zählen nicht – App 60 cm). Pläne der Engine verletzten deshalb oft harte App-Regeln (stichproben.py planer:
+    H04 in 33 von 65 Zimmern). Hier entscheidet die App: Verstöße repariert ihr Optimierer mit möglichst wenig Umstellen.
+    Die Reparatur gilt nur, wenn sie die harten App-Verstöße verringert, ohne neue harte Engine-Verstöße zu schaffen."""
+    from ..bewertung import bewerte
+    legacy = to_legacy_layout(layout)
+    erg = bewerte(legacy)
+    out = AppPruefung(layout, erg, [], erg.harte_strafe)
+    if not reparieren or erg.machbar:
+        return out
+    from ..optimierer import HART, korrigiere
+    from .evaluator import evaluate
+    from .rules import load_config
+    cfg = cfg or load_config()
+    hart = [r.id for r in cfg.hard_rules]
+
+    def engine_verstoesse(lay_engine) -> set:
+        # Laufwege prüft die App selbst (H04, strenger); das Raster der Engine wäre hier zu teuer
+        ev = evaluate(lay_engine, cfg, only=hart, skip_checks=("walkways",))
+        return {(r.id, v.furniture or v.message) for r, v in ev.hard_violations}
+
+    schon = engine_verstoesse(layout)
+
+    def engine_kosten(lay) -> float:
+        """Die Reparatur darf keine harten Engine-Regeln brechen, die die App nicht kennt (z. B. Eingangsbereich frei:
+        sonst landete der Fernseher direkt hinter der Tür)."""
+        return HART * len(engine_verstoesse(from_legacy_layout(lay)) - schon)
+
+    neu, erg2, aend, _ = korrigiere(legacy, seed=1, ausgabe=False, iterationen=schritte, neustarts=1,
+                                    zusatzkosten=engine_kosten)
+    if erg2.harte_strafe >= erg.harte_strafe - 1e-9:
+        return out
+    stand = {m.name: m for m in neu.moebel}
+    repariert = layout.copy()
+    for f in repariert.furniture:
+        m = stand.get(f.name)
+        if m is not None:
+            f.x, f.y, f.rotation = m.x, m.y, int(m.rot) % 360
+    if len(evaluate(repariert, cfg).hard_violations) > len(evaluate(layout, cfg).hard_violations):
+        return out
+    return AppPruefung(repariert, erg2, [a.text() for a in aend], erg.harte_strafe)

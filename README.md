@@ -574,6 +574,14 @@ Küche, Bad, Studio), für leere und teilmöblierte Räume, Teilansichten und Gr
 **Neue Regel:** Eintrag in `rules.json` + Prüffunktion mit `@check("name")` in `checks.py` + Testfall in
 `tests/test_engine_regeln.py` (`FAELLE`) – `test_jede_regel_hat_einen_testfall` erzwingt das.
 
+**Engine und App-Regeln:** Die Engine hat eigene Regeln (`rules.json`), die App ihre (`regeln.py`) – und das Endergebnis
+bewertet die App. Darum prüft `engine.adapter.app_pruefung()` jeden Engine-Plan, der in der App zu sehen ist (die
+3 Zimmer-Optionen), mit den App-Regeln nach und repariert harte Verstöße mit dem App-Optimierer – ohne neue harte
+Engine-Verstöße (z. B. Eingangsbereich frei). Die Optionen zeigen dann den Score der App, dieselbe Skala wie das
+Ergebnis; bleibt etwas offen, steht „⚠ eng“ dabei. Schreibtische stellt die Engine so wie H16 (Blick zur Wand);
+`tests/test_engine_app_abgleich.py` schlägt an, wenn jemand nur eine Seite ändert. Wie gut beide zusammenpassen:
+`python stichproben.py planer` (Dez. 2026: harte App-Verstöße in Engine-Plänen 70 → 3, alle H04 in sehr engen Räumen).
+
 ### Wenig Platz, große Betten, Personen & Pflanzen (Dez. 2026)
 
 | Regel | Art | Was sie prüft | Buch |
