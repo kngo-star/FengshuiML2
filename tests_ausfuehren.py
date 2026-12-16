@@ -15,19 +15,20 @@ PROJEKT = os.path.dirname(os.path.abspath(__file__))
 if PROJEKT not in sys.path:
     sys.path.insert(0, PROJEKT)
 os.chdir(PROJEKT)                                   # Tests lesen Dateien wie produkte.json relativ zum Projekt
+os.environ.setdefault("FENGSHUI_TEMPO", "genau")      # überall gleich rechnen (siehe tests/conftest.py)
 
 from tests import (test_alt_h10_fenster, test_buchbeispiele, test_einrichten, test_einrichtungsregeln,  # noqa: E402
                    test_engine_konfig, test_engine_planer, test_engine_regeln, test_engine_unsicherheit,
                    test_engine_vision, test_foto_diagnose, test_regelplan, test_regeln, test_segformer_tueren,
                    test_studie, test_szenarien, test_tuer_tippen, test_viewer3d, test_grundriss_korrektur,
-                   test_grundriss_schritte)
+                   test_grundriss_schritte, test_tempo)
 
 
 def main():
     module = (test_regeln, test_einrichten, test_studie, test_einrichtungsregeln, test_buchbeispiele, test_regelplan,
               test_foto_diagnose, test_szenarien, test_alt_h10_fenster, test_engine_konfig, test_engine_regeln,
               test_engine_planer, test_engine_unsicherheit, test_engine_vision, test_viewer3d, test_segformer_tueren,
-              test_tuer_tippen, test_grundriss_korrektur, test_grundriss_schritte)
+              test_tuer_tippen, test_grundriss_korrektur, test_grundriss_schritte, test_tempo)
     tests = []
     for modul in module:
         for n, f in vars(modul).items():

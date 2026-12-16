@@ -182,7 +182,8 @@ def _vermessung_erk(foto: str, raumtyp: str, breite, tiefe=None, art: str = "ein
     foto_gegen: optionales zweites Foto aus der gegenüberliegenden Ecke (zwei_fotos.py)."""
     import copy
     from fengshui.foto3d import zimmer_aus_foto
-    schluessel = (foto, os.path.getmtime(foto), art, raumtyp, breite or None, tiefe or None,
+    from fengshui import tempo
+    schluessel = (foto, os.path.getmtime(foto), tempo.modus(), art, raumtyp, breite or None, tiefe or None,
                   foto_gegen or None, os.path.getmtime(foto_gegen) if foto_gegen else None,
                   tuple(sorted(korrekturen.items())) if korrekturen else None)
     if schluessel not in _VERMESSUNGEN:
@@ -382,7 +383,8 @@ def _tuer_ereignisse(art: str) -> dict:
             return _nichts()
         laden = _lader(foto, raumtyp, breite, tiefe, foto_gegen, tabelle, schluessel)
         v = laden(korrektur)
-        u, w = float(evt.index[0]), float(evt.index[1])
+        from fengshui.foto3d import foto_zu_arbeitsbild
+        u, w = foto_zu_arbeitsbild(v, foto, float(evt.index[0]), float(evt.index[1]))   # Foto ist verkleinert
         if modus == "moebel":
             name = gk.moebel_im_foto(v, u, w)
             p = gk.boden_aus_foto(v, u, w) if not name else None
@@ -854,7 +856,10 @@ SCHRITT = "### {}"
 DIAGNOSE_TITEL = "🔎 Diagnose: Was hat die KI gesehen – und was hat der Code daraus gemacht?"
 LEER_ERGEBNIS = ("### Ergebnis\nLade links ein Foto hoch. Ich zeige dir dann hier, was ich erkannt habe – du "
                  "prüfst es kurz, und mit dem grünen Knopf kommt das Ergebnis.")
-ANALYSE_LAEUFT = "### ② Prüfen\n⏳ Ich schaue mir das Foto an (Möbel, Wände, Fenster) – das dauert 20–60 Sekunden …"
+def _analyse_laeuft_text() -> str:
+    from fengshui import tempo
+    return ("### ② Prüfen\n⏳ Ich schaue mir das Foto an (Möbel, Wände, Fenster) – " + tempo.wert("dauer") + " …\n\n"
+            + tempo.beschreibung())
 
 
 BEREIT = ("### Ergebnis\nWenn die Liste oben stimmt (oder korrigiert ist): links auf den grünen Knopf ✨. "
@@ -862,7 +867,7 @@ BEREIT = ("### Ergebnis\nWenn die Liste oben stimmt (oder korrigiert ist): links
 
 
 def _status_laeuft(foto):
-    return gr.update(value=ANALYSE_LAEUFT if foto else LEER_ERGEBNIS, visible=True)
+    return gr.update(value=_analyse_laeuft_text() if foto else LEER_ERGEBNIS, visible=True)
 
 
 def _status_bereit(foto):
@@ -1027,5 +1032,7 @@ def seite() -> gr.Blocks:
 
 if __name__ == "__main__":
     os.makedirs(AUSGANG, exist_ok=True)
+    from fengshui import tempo
+    print(tempo.beschreibung(), flush=True)
     seite().queue().launch(inbrowser=True, share=TEILEN, allowed_paths=[AUSGANG],
                            theme=THEMA, css=CSS)
