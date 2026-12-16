@@ -682,6 +682,10 @@ Die Blender-Zahlen oben stammen von vor dieser Eichung.
 (zu wenig Wand sichtbar). Gefundener Fehler: Angeschnittene Sofas kamen an die falsche Wand und wurden zu kurz. Behoben.
 **Echte Grundrisse:** 272 Zimmer aus *Swiss Dwellings* v3.0.0 (Archilyse AG, CC BY 4.0, zenodo.org/records/7788422) mit echten
 Türen und Fenstern wurden ohne harten Fehler eingerichtet; 30 weitere Beispiele liegen als fester Test in `tests/schweizer_zimmer.json`.
+**Erstes ganzes Zimmer mit bemaßtem Grundriss (WhatsApp-Foto ohne Kameradaten):** Fensterwand 4,27 statt 4,10 m, andere Seite
+3,75 statt 3,40 m (Wand hinter der Kamera geschätzt), Glasfront 2,41 statt 2,40 m. Mit Depth Anything waren es 7,09 × 4,41 m.
+Das Foto ist privat: Liegt es unter `daten/privat/studio.jpg`, prüft `FENGSHUI_ECHTE_FOTOS=1 python -m pytest tests/test_echtes_zimmer.py` nach.
+
 **Tiefe mit MoGe-2 (Microsoft), im Genau-Modus Standard:** Maßstabsfehler 4,9 % statt 8,3 % (54 Fotos, Bildwinkel bekannt). Ohne
 Kameradaten (WhatsApp) schätzt es den Bildwinkel auf 3° genau, vorher waren es 13°; auch 0,5×-Weitwinkel wird erkannt. Die
 Möbelmaße wurden dadurch im Mittel nicht genauer. Der Code liegt in `fengshui/fremd/moge2` (MIT/Apache). **Die Gewichte (419 MB,

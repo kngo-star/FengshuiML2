@@ -311,6 +311,38 @@ FENSTER_UEBER_HEIZKOERPER = 0.9   # m Brüstung, wenn ein Heizkörper darunter h
 TIEFEN_LUECKE = 0.35    # m – so ein Sprung in der Tiefe trennt Möbel und Hintergrund
 
 
+HINTER_GLAS = 0.12       # m – so weit hinter der Fensterwand liegen fast alle Punkte. Möbel VOR dem Fenster: immer < 0,05;
+                         # Pflanzen auf der Fensterbank bis 0,08; Holzkiste auf dem Balkon: 0,15 (36 Fotos + 99 SUN-Zimmer)
+GLAS_ANTEIL = 0.6        # Anteil der Box, der auf Fenster oder Glastür liegt
+
+
+def glasanteil(box, erkennungen: list, form: tuple) -> float:
+    """Anteil der Box (Pixel), der auf einem Fenster oder einer Glastür liegt."""
+    import cv2
+    x0, y0, x1, y1 = (int(max(a, 0)) for a in box)
+    x1, y1 = min(x1, form[1]), min(y1, form[0])
+    if x1 <= x0 or y1 <= y0:
+        return 0.0
+    m = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    for e in erkennungen:
+        if e.typ not in ("fenster", "balkontuer"):
+            continue
+        polys = e.polys or ([e.poly] if e.poly else [])
+        a, b, c, d = e.box
+        for p in polys or [[(a, b), (c, b), (c, d), (a, d)]]:
+            cv2.fillPoly(m, [np.array(p, np.float32).round().astype(np.int32)], 1, offset=(-x0, -y0))
+    return float(m.mean())
+
+
+def hinter_glas(pts: np.ndarray, raum: Raum, gesehen, anteil) -> bool:
+    """Durch die Scheibe sieht die App Möbel auf dem Balkon. Sie liegen ganz hinter einer SICHTBAREN Wand (über eine nur
+    geschätzte Wand darf ein Möbel hinausragen: Dort ist der Raum größer). `anteil`: Funktion, nur bei Bedarf gerechnet."""
+    aus = {"links": -pts[:, 0], "rechts": pts[:, 0] - raum.breite, "unten": -pts[:, 1], "oben": pts[:, 1] - raum.tiefe}
+    if not any(np.percentile(aus[w], 10) > HINTER_GLAS for w in gesehen if w in aus):
+        return False
+    return anteil() >= GLAS_ANTEIL
+
+
 def _tiefen_cluster(z: np.ndarray, luecke: float = TIEFEN_LUECKE) -> np.ndarray:
     """Maske für die Punkte, die mit dem Median ohne Tiefensprung > `luecke` zusammenhängen."""
     if len(z) < 3:
@@ -1398,6 +1430,10 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                                             "bis hinter die Möbel nach unten, also eine Balkon-/Terrassentür.")
             continue
 
+        if hinter_glas(pts, raum, gesehen, lambda: glasanteil(e.box, erkennungen, rgb_form)):
+            e.verworfen = "steht draußen hinter der Scheibe (Balkon, Garten), nicht im Zimmer"
+            hinweise.append(f"{e.typ.capitalize()} hinter der Fensterscheibe gesehen – steht draußen, zählt nicht zum Zimmer.")
+            continue
         if e.typ not in STANDARD_MASSE or e.typ == "teppich":
             e.verworfen = "kein Möbel (Kleinkram, Deko oder flach)"
             continue

@@ -51,3 +51,5 @@ ausgabe/vergleich_eingabe.zip
 # Forschungsdatensätze: nie ins Repo
 daten/sunrgbd*
 daten/SUNRGBD*
+# Eigene Zimmerfotos mit nachgemessenen Maßen (tests/test_echtes_zimmer.py)
+daten/privat/
