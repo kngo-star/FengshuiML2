@@ -16,7 +16,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 85 = 77 aus dem Buch + 8 Menschenverstand (H08–H15) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 568 |
+| Tests (`python -m pytest tests`) | 629 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -671,6 +671,13 @@ Fehler gesucht, die anderen 30 dienten nur der Endzahl (29 messbar, bei einem wa
 
 Grund: Depth Anything V2 sieht Zimmer zu groß (`TIEFE_EICHUNG`), und war der Boden verdeckt, galt das Bett als Boden.
 Die Blender-Zahlen oben stammen von vor dieser Eichung.
+**Nachprüfung an 100 neuen Zimmern (16.12.2026):** Maßstab im Mittel ×1,01, typischer Fehler 8 %; ein Foto wurde abgelehnt
+(zu wenig Wand sichtbar). Gefundener Fehler: Angeschnittene Sofas kamen an die falsche Wand und wurden zu kurz. Behoben.
+**Echte Grundrisse:** 272 Zimmer aus *Swiss Dwellings* v3.0.0 (Archilyse AG, CC BY 4.0, zenodo.org/records/7788422) mit echten
+Türen und Fenstern wurden ohne harten Fehler eingerichtet; 30 weitere Beispiele liegen als fester Test in `tests/schweizer_zimmer.json`.
+**MoGe-2 im Vergleich (54 Fotos, Bildwinkel bekannt):** Maßstabsfehler 4,9 % statt 8,3 %, den Bildwinkel schätzt es auf 2,7° genau.
+Die Gewichte sind aber nur für nicht kommerzielle Nutzung frei (CC BY-NC-SA 4.0), darum ist es nicht Standard.
+
 **Weitwinkel (Handy 0,5×):** Das Tiefenmodell kennt das Objektiv nicht und sah solche Zimmer 2,4-mal zu groß. Steht die
 Brennweite im Foto (EXIF), rechnet die App das jetzt heraus (`objektiv_faktor`). Deshalb das Originalfoto hochladen:
 Messenger löschen diese Angabe. Daten bleiben in `daten/`, nicht im Repo.

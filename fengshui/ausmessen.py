@@ -298,6 +298,28 @@ def _anlegen(lo: float, hi: float, mass: float, v0: bool, v1: bool, kam: float) 
     return (hi - mass, hi) if v0 else (lo, lo + mass)
 
 
+LAENGLICH = 1.8            # Breite : Tiefe, ab der ein Möbel eine klare lange Seite hat (Sofa, Kommode, Schreibtisch …)
+WAND_NAH = 0.6             # m – so nah muss die andere Wand sein, um für die nächste einzuspringen
+
+
+def passende_wand(typ: str, wand: str, lo, hi, raum: Raum) -> str:
+    """Die nächste Wand ist nicht immer die richtige: Ein Sofa an der Seitenwand, das vorne aus dem Bild läuft, liegt mit
+    seiner Mitte oft näher an der hinteren Wand. Es wäre dann 1,6 m TIEF – das gibt es nicht. Dann gilt die Wand, an der
+    die lange sichtbare Seite wirklich entlangläuft."""
+    from .moebelmasse import masse
+    m = masse(typ)
+    if m is None or m.breite.typisch < LAENGLICH * m.tiefe.typisch:
+        return wand
+    a = 0 if wand in ("unten", "oben") else 1
+    ausd = np.asarray(hi) - np.asarray(lo)
+    if ausd[1 - a] <= m.tiefe.gross or ausd[1 - a] <= ausd[a] + 0.2:
+        return wand
+    L = raum.breite if a == 0 else raum.tiefe
+    frei = {("links", "unten")[a]: float(lo[a]), ("rechts", "oben")[a]: float(L - hi[a])}
+    beste = min(frei, key=frei.get)
+    return beste if frei[beste] < WAND_NAH else wand
+
+
 def moebel_ausrichten(typ: str, lo, hi, sicht: Sichtbar, raum: Raum, kam_pos, wand: Optional[str], rot_an_wand: int,
                       hoehe: float, kamerahoehe: float, name: str, standard: tuple[float, float, float]) -> Moebel:
     """Bodenmöbel (außer Bett) aus der sichtbaren Ausdehnung. wand = Wand, an der es steht, oder None (frei).

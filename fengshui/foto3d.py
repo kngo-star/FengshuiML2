@@ -36,7 +36,7 @@ from typing import Optional
 
 import numpy as np
 
-from .ausmessen import (Sichtbar, ausdehnung, bett_ausrichten, bett_lage, maskenrand, moebel_ausrichten,
+from .ausmessen import (Sichtbar, ausdehnung, bett_ausrichten, bett_lage, maskenrand, moebel_ausrichten, passende_wand,
                         sichtbarkeit)
 from .foto import STANDARD_MASSE, Erkennung
 from .moebelmasse import TEILSTUECK, masse
@@ -1413,6 +1413,8 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
                                  offene_waende=offene_waende)
         if mo is None:
             lo_, hi_ = ausdehnung(pts, gew)
+            if an_wand:
+                wand = passende_wand(e.typ, wand, lo_, hi_, raum)
             mo = moebel_ausrichten(e.typ, lo_, hi_, sicht, raum, kam_pos, wand if an_wand else None,
                                    wand_rot(e.typ, wand), hoehe_m, float(kamerahoehe), name, (b0, t0, h0))
         mo.x, mo.y = round(mo.x, 2), round(mo.y, 2)
@@ -1539,6 +1541,13 @@ def _ergaenzungen_kuerzen(lay: Layout) -> None:
                 bis = min(bis, o_von - 0.01)
             else:
                 continue
+            real = masse(m.typ)
+            fehlt = real.breite.klein - (bis - von) if real is not None else 0.0
+            if fehlt > 0:                     # kürzer gibt es das nicht: dann geht es auf der freien Seite weiter
+                if o_bis <= lo + 0.1:
+                    bis = min(bis + fehlt, lay.raum.breite if achse == 0 else lay.raum.tiefe)
+                else:
+                    von = max(von - fehlt, 0.0)
             m.breite = round(bis - von, 2)
             if achse == 0:
                 m.x = (von + bis) / 2
