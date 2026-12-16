@@ -245,7 +245,9 @@ def _h05(layout):
     bef = []
     for d in layout.finde("schreibtisch"):
         zone = _zone_hinten(d, 0.7)
-        s = _zone_frei(layout, zone, [d])
+        # der eigene Stuhl gehört genau dorthin (die Regel-Engine plant ihn als Möbel mit) – er blockiert nichts
+        eigene = [k for k in _kinder(layout, d) if k.typ in ("stuhl", "hocker")]
+        s = _zone_frei(layout, zone, [d] + eigene)
         if s > 0.05:
             bef.append(Befund(s, f"Stuhlbereich hinter {d.name} ist zu {s:.0%} blockiert", d.name))
     return bef

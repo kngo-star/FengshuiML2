@@ -226,8 +226,9 @@ def probe_zufall(anzahl: int = 30, seed: int = 7) -> int:
 
 # ------------------------------------------------------------------------------------------ Planer-Kreuzprobe
 def probe_planer() -> int:
-    from leere_raeume_pruefen import LAGEN, TYPEN, mit_app, mit_engine, oeffnungen
-    print("\n■ PLANER-KREUZPROBE – beide Planer, nachgeprüft mit den App-Regeln (harte Strafe muss 0 sein)")
+    from leere_raeume_pruefen import LAGEN, TYPEN, mit_app, mit_engine, mit_engine_geprueft, oeffnungen
+    print("\n■ PLANER-KREUZPROBE – beide Planer, nachgeprüft mit den App-Regeln (harte Strafe muss 0 sein). "
+          "„Engine + App-Prüfung“ ist das, was die App als 3 Zimmer-Optionen zeigt.")
     schlecht = Counter()
     beispiele = {}
     for typ in TYPEN:
@@ -236,15 +237,18 @@ def probe_planer() -> int:
                 continue
             for lage in LAGEN:
                 raum = Raum(typ, b, t, typ, 2.5, oeffnungen(lage, b, t))
-                for name, f in (("App-Planer", mit_app), ("Engine-Planer", mit_engine)):
+                for name, f in (("App-Planer", mit_app), ("Engine-Planer", mit_engine),
+                                ("Engine + App-Prüfung", mit_engine_geprueft)):
                     lay, _, _ = f(raum)
                     e = bewerte(lay)
+                    hart = {r.id for r in e.regeln if r.kategorie == "hart"}     # H13 ist „stil“, trotz H im Namen
                     for rid, bl in e.befunde.items():
-                        if bl and rid.startswith("H"):
+                        if bl and rid in hart:
                             schlecht[(name, rid)] += 1
                             beispiele.setdefault((name, rid), f"{typ} {b}×{t}, {lage}: {bl[0].text}")
-    if not schlecht:
-        print("  ✓ keine harten Verstöße")
+    for name in ("App-Planer", "Engine-Planer", "Engine + App-Prüfung"):
+        if not any(k[0] == name for k in schlecht):
+            print(f"  ✓ {name}: keine harten Verstöße")
     for (name, rid), n in schlecht.most_common():
         print(f"  ✗ {name}: {rid} in {n} Zimmern, z. B. {beispiele[(name, rid)]}")
     return sum(schlecht.values())

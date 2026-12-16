@@ -6,7 +6,7 @@
     "schrank":      {"label": "Kleiderschrank",  "placements": ["back_to_wall"], "front_clearance": 0.6, "access": "front"},
     "kommode":      {"label": "Kommode",         "placements": ["back_to_wall"], "front_clearance": 0.6, "access": "front"},
     "regal":        {"label": "Regal",           "placements": ["back_to_wall"], "front_clearance": 0.5, "access": "front"},
-    "schreibtisch": {"label": "Schreibtisch",    "placements": ["back_gap", "front_to_wall"], "anchor": true, "back_clearance": 0.7, "access": "back", "occupant": "seat_back"},
+    "schreibtisch": {"label": "Schreibtisch",    "placements": ["front_to_wall"], "anchor": true, "back_clearance": 0.7, "access": "back", "occupant": "seat_back"},
     "stuhl":        {"label": "Stuhl",           "placements": [],               "access": "none", "seats": 1},
     "sofa":         {"label": "Sofa",            "placements": ["back_to_wall", "free"], "anchor": true, "seat_width_m": 0.6, "access": "front_or_sides", "occupant": "seat_front"},
     "sessel":       {"label": "Sessel",          "placements": ["back_to_wall", "free"], "seats": 1, "access": "front_or_sides", "occupant": "seat_front"},

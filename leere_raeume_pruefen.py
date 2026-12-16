@@ -3,6 +3,7 @@
 
     python leere_raeume_pruefen.py                  beide Planer (App und Regel-Engine)
     python leere_raeume_pruefen.py app schlafzimmer nur der Planer der App, nur Schlafzimmer
+    python leere_raeume_pruefen.py geprueft         Engine-Pläne, nachgeprüft mit den App-Regeln (wie die 3 Optionen)
 
 Geprüft wird mit fengshui/raumpruefung.py – reine Geometrie, ohne den Regelcode.
 """
@@ -49,9 +50,18 @@ def mit_engine(raum: Raum, schnell: bool = True):
     return to_legacy_layout(p.layout), p.score, [n.label for n in p.not_placed]
 
 
+def mit_engine_geprueft(raum: Raum, schnell: bool = True):
+    """Engine-Plan, nachgeprüft und repariert mit den App-Regeln (so wie die 3 Zimmer-Optionen in der App)."""
+    from fengshui.engine import Planner
+    from fengshui.engine.adapter import app_pruefung, from_legacy_layout, to_legacy_layout
+    p = Planner().plan(from_legacy_layout(Layout(raum, [], Bewohner())).room, explain=False)
+    pr = app_pruefung(p.layout)
+    return to_legacy_layout(pr.layout), pr.ergebnis.score, [n.label for n in p.not_placed]
+
+
 def main(args: list[str]) -> int:
-    planer = {"app": mit_app, "engine": mit_engine}
-    wahl = [a for a in args if a in planer] or list(planer)
+    planer = {"app": mit_app, "engine": mit_engine, "geprueft": mit_engine_geprueft}
+    wahl = [a for a in args if a in planer] or ["app", "engine"]
     typen = [a for a in args if a in TYPEN] or TYPEN
     schlecht = 0
     for name in wahl:
