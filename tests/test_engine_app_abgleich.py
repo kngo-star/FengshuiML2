@@ -1,4 +1,4 @@
-"""Engine-Pläne (3 Zimmer-Optionen) müssen halten, was die App danach prüft.
+"""Engine-Pläne müssen halten, was die App danach prüft (einrichtung_planen.py, leere_raeume_pruefen.py geprueft).
 
 stichproben.py planer fand: Pläne der Regel-Engine verletzten harte App-Regeln – H04 Laufweg in 33 von 65 Zimmern,
 H05 Stuhlplatz in 18, H16 Schreibtisch in 16. Jetzt (1) stellt die Engine Schreibtische so, wie H16 es verlangt, und
@@ -10,12 +10,10 @@ import os
 import pytest
 
 from fengshui import regeln
-from fengshui import rueckfragen as rf
 from fengshui.bewertung import bewerte
 from fengshui.engine import Planner
 from fengshui.engine.adapter import app_pruefung, from_legacy_layout, to_legacy_layout
 from fengshui.modell import Bewohner, Layout, Moebel, Oeffnung, Raum
-from fengshui.synthetik import messen, szenen
 
 KATALOG = os.path.join(os.path.dirname(regeln.__file__), "engine", "config", "furniture.json")
 # H16 (regeln.WANDSEITE): welche Seite an die Wand gehört → so darf die Engine das Möbel stellen
@@ -23,8 +21,8 @@ ERLAUBT = {"vorne": {"front_to_wall"}, "hinten": {"back_to_wall"}}
 
 
 def test_engine_stellt_wandmoebel_so_wie_h16():
-    """Ändert jemand H16 oder den Engine-Katalog, muss das andere mitziehen – sonst zeigt die Vorschau Pläne, die die
-    App danach als unzulässig bewertet (Schreibtisch mit dem Stuhl zur Wand = H16-Verstoß)."""
+    """Ändert jemand H16 oder den Engine-Katalog, muss das andere mitziehen. Die Engine stellt Schreibtische nur mit
+    Blick zur Wand – das erlaubt H16 immer; die Kommandoposition in der Ecke (auch erlaubt) kennt nur die App."""
     typen = json.load(open(KATALOG, encoding="utf-8"))["types"]
     for typ, seite in regeln.WANDSEITE.items():
         if typ in typen:
@@ -65,17 +63,3 @@ def test_pruefung_laesst_gute_plaene_in_ruhe():
     eng = from_legacy_layout(lay)
     pr = app_pruefung(eng)
     assert pr.machbar and pr.aenderungen == [] and pr.layout is eng
-
-
-def test_zimmer_optionen_zeigen_den_app_score_und_halten_die_app_regeln():
-    v = messen({s.name: s for s in szenen()}["Bett hinter Schrank"]).vermessung
-    v.layout.raum.oeffnungen = [o for o in v.layout.raum.oeffnungen if o.typ != "tuer"]
-    for o in rf.zimmer_optionen(v, "schlafzimmer"):
-        gezeigt = bewerte(to_legacy_layout(o.plan.layout))
-        assert o.pruefung is not None and gezeigt.score == pytest.approx(o.score)
-        assert f"Score {o.score:.0f}" in o.unterschrift
-        if gezeigt.machbar:
-            assert "⚠" not in o.unterschrift
-        else:
-            assert "⚠" in o.unterschrift and any("⚠" in a for a in o.annahmen)
-        assert o.plan.feasible, "die Reparatur darf keine harten Engine-Regeln brechen"

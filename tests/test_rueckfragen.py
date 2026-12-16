@@ -77,22 +77,21 @@ def test_raum_erweitern_laesst_moebel_im_foto_stehen(v, wand):
 
 
 # ------------------------------------------------------------------------------------------ 3 Optionen
-def test_drei_verschiedene_eingerichtete_optionen(v, tmp_path):
+def test_drei_optionen_zeigen_das_zimmer_wie_es_ist(v, tmp_path):
+    """Die Optionen fragen nur nach Tür und verdeckter Wand – sie richten nichts neu ein (Nutzer-Feedback Dez. 2026:
+    „sehen aus wie Zimmer aus anderen Häusern“)."""
     ohne_tuer(v)
     original = [(m.name, m.x, m.y) for m in v.layout.moebel]
     optionen = rf.zimmer_optionen(v, "schlafzimmer", ordner=str(tmp_path))
     assert len(optionen) == 3
     assert len({(o.wahl["stelle"]["wand"], o.wahl["stelle"]["mitte"]) for o in optionen}) == 3
     assert len({o.wahl["stelle"]["wand"] for o in optionen}) >= 2
-    from fengshui.engine.adapter import to_legacy_layout
     for o in optionen:
-        assert o.plan.feasible and (tmp_path / o.bild.split("/")[-1]).exists()
-        typen = {f.type for f in o.plan.layout.furniture}
-        assert {"bett", "schrank"} <= typen                       # nie leer, vorhandene Möbel bleiben dabei
-        namen = [f.name for f in o.plan.layout.furniture]
-        assert len(namen) == len(set(namen)), "ein vorhandenes Möbel steht doppelt im Plan"
-        lay = to_legacy_layout(o.plan.layout)
-        assert [p for p in pruefen(lay) if "überlappt" in p or "Tür" in p] == []
+        assert (tmp_path / o.bild.split("/")[-1]).exists() and "Score" not in o.unterschrift
+        assert sorted(m.name for m in o.layout.moebel) == sorted(n for n, _, _ in original), "nichts dazu, nichts weg"
+        if not o.wahl["um"]:                                   # Raum wie gemessen: alles steht, wo es heute steht
+            assert [(m.name, m.x, m.y) for m in o.layout.moebel] == original
+        assert sum(t.typ == "tuer" for t in o.layout.raum.oeffnungen) == 1
     assert [(m.name, m.x, m.y) for m in v.layout.moebel] == original       # Vorschau ändert die Vermessung nicht
 
 
@@ -109,15 +108,13 @@ def test_gewaehlte_option_gilt(v):
     assert not tuer_unsicher(v)                                    # danach wird nicht nochmal gefragt
 
 
-def test_leeres_zimmer_bekommt_drei_moeblierte_optionen():
+def test_leeres_zimmer_bleibt_in_den_optionen_leer():
     from fengshui.demo_zimmer import demo_vermessung
     _, v, _ = demo_vermessung()
     ohne_tuer(v)
     v.layout.moebel = []
-    for o in rf.zimmer_optionen(v, "schlafzimmer", personen=2):
-        bett = next(f for f in o.plan.layout.furniture if f.type == "bett")
-        assert bett.width >= 1.4, "zwei Personen brauchen mindestens 140 cm"
-        assert len(o.plan.layout.furniture) >= 5
+    optionen = rf.zimmer_optionen(v, "schlafzimmer", personen=2)
+    assert len(optionen) == 3 and all(o.layout.moebel == [] for o in optionen)
 
 
 def test_text_fragt_nach_grundriss_und_nennt_optionen(v):
