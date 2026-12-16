@@ -27,6 +27,7 @@ BETT_WAND_BUENDIG = 0.12      # m – näher als das: an die Wand schieben, ohne
 FAST_QUADRATISCH = 0.35       # Kostenunterschied längs/quer: darunter entscheiden die Maße allein nicht (Bett 180 × 200)
 KISSEN_HOEHER = 0.06          # m – Kissen am einen Ende liegen so viel höher als das Fußende
 NACHTTISCH_AM_KOPF = 1.0      # m – so weit neben/hinter dem Kopfende darf der Nachttisch gemessen werden
+NACHTTISCH_TIEFE_MAX = 0.8    # m – steht er HINTER dem Ende, muss danach spätestens so bald die Wand kommen
 
 
 def ausdehnung(pts: np.ndarray, gewicht: Optional[np.ndarray] = None,
@@ -162,9 +163,14 @@ def bett_lage(pts: np.ndarray, pts_h: np.ndarray, L: tuple[float, float], kam_po
     def nachttisch_bei(ax, seite) -> tuple[bool, bool]:
         """(steht einer am Ende?, steht er DAHINTER – also zwischen Bett und Wand?)"""
         q = 1 - ax
+        wand_ab = kennzahlen(ax, seite)[1]
         for n in nachttische:
             raus = (lo[ax] - n[ax]) if seite == 0 else (n[ax] - hi[ax])
             if -0.5 < raus < NACHTTISCH_AM_KOPF and lo[q] - 0.7 < n[q] < hi[q] + 0.7:
+                # Hinter dem Ende (statt daneben) ist es nur ein Nachttisch, wenn gleich dahinter die Wand kommt –
+                # sonst ist es ein Hocker oder eine Bank am Fußende, und das Bett würde verkehrt herum gedreht.
+                if raus > 0.1 and lo[q] - 0.3 < n[q] < hi[q] + 0.3 and wand_ab > raus + NACHTTISCH_TIEFE_MAX:
+                    continue
                 return True, raus > 0.1 and lo[q] - 0.3 < n[q] < hi[q] + 0.3
         return False, False
 
@@ -336,4 +342,6 @@ def moebel_ausrichten(typ: str, lo, hi, sicht: Sichtbar, raum: Raum, kam_pos, wa
     unsicher = [t for t, v in (("Breite", sicht.achse_verdeckt(a)), ("Tiefe", sicht.achse_verdeckt(q))) if v]
     if unsicher:
         mo.notiz = f"{' und '.join(unsicher)} teilweise verdeckt – auf ein übliches Maß ergänzt"
+        # wie beim Bett vermerken: sonst gilt das Standardmaß (Schrank 1,50 m) als gemessen, und niemand fragt nach
+        mo.unsicher = tuple(t.lower() for t in unsicher)
     return mo

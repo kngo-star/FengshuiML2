@@ -132,6 +132,9 @@ def scan_flags(v):
                      depth_known=not laengs)
 
 
+GROSS_GESCHAETZT = {"schrank", "kommode", "regal", "sofa", "schreibtisch", "esstisch", "klavier", "sideboard"}
+
+
 def unklar(v) -> list[str]:
     f = scan_flags(v)
     b = hauptbett(v)
@@ -142,6 +145,10 @@ def unklar(v) -> list[str]:
         out.append("wie der Raum **außerhalb des Fotos** weitergeht (nur ein Teil ist im Bild)")
     if b is not None and "richtung" in b.unsicher:
         out.append("ob das **Bett** längs oder quer liegt")
+    for m in v.layout.moebel:            # große Möbel, deren Breite am Bildrand auf ein Standardmaß ergänzt wurde
+        if m.typ in GROSS_GESCHAETZT and "breite" in getattr(m, "unsicher", ()):
+            out.append(f"wie breit **{m.name}** ist (nur teilweise zu sehen, auf {m.breite:.2f} m geschätzt – im "
+                       "Grundriss mit ✋ oder ➕ korrigieren)")
     return out
 
 
