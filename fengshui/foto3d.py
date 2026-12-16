@@ -108,6 +108,8 @@ class Kamera:
     breite: int
     hoehe: int
     bildwinkel_bekannt: bool = False     # aus Kameradaten (EXIF) oder vorgegeben – sonst nur 70°-Annahme
+    geschaetzt: Optional[float] = None   # Bildwinkel (Grad, lange Bildseite), den MoGe-2 im Foto gesehen hat
+    tiefe_status: str = ""               # welches Tiefenmodell wirklich gelaufen ist (für die Diagnose)
 
 
 def kamera_aus_foto(pfad: str, fov_grad: Optional[float] = None) -> tuple["Kamera", np.ndarray]:
@@ -216,9 +218,71 @@ def objektiv_faktor(kam: Optional["Kamera"]) -> float:
     return float(np.clip(kam.fx / min(kam.breite, kam.hoehe) / EICHUNG_BRENNWEITE, 0.3, 2.0))
 
 
-def schaetze_tiefe(rgb: np.ndarray, modell: str = TIEFENMODELL, kam: Optional["Kamera"] = None) -> np.ndarray:
-    """Metrische Tiefe (Meter, Abstand entlang der Blickachse) für jedes Pixel, geeicht mit TIEFE_EICHUNG und – wenn
-    die Kamera bekannt ist – mit dem Objektiv."""
+MOGE_MODELL = "microsoft/moge-2-vitb-normal"      # Gewichte nur für nicht kommerzielle Nutzung (fremd/moge2/HINWEIS.md)
+MOGE_TOKENS = 1800                                # Auflösung: mehr = feiner, aber langsamer (erlaubt 1200–3600)
+_MOGE: dict = {}
+
+
+def tiefenmodell() -> str:
+    """„moge2“ oder „da2“ (Depth Anything). Umgebungsvariable FENGSHUI_TIEFE, sonst je nach Tempo (tempo.py)."""
+    import os
+    from . import tempo
+    wunsch = os.environ.get("FENGSHUI_TIEFE", "").strip().lower()
+    return wunsch if wunsch in ("moge2", "da2") else tempo.wert("tiefe")
+
+
+def moge_tiefe(rgb: np.ndarray, fov_x: Optional[float] = None) -> tuple[np.ndarray, float]:
+    """(Tiefe in Metern, waagrechter Bildwinkel in Grad) mit MoGe-2. fov_x: bekannter Bildwinkel, sonst geschätzt.
+    Keine Eichung nötig: 54 Fotos mit Tiefensensor im Median ×1,00."""
+    import torch
+    from .fremd.moge2 import MoGeModel
+    if "netz" not in _MOGE:
+        _MOGE["netz"], _MOGE["geraet"] = MoGeModel.from_pretrained(MOGE_MODELL).eval(), rechengeraet()
+    bild = torch.from_numpy(np.array(rgb)).permute(2, 0, 1).float() / 255
+
+    def rechnen(geraet):
+        # .to() IM Versuch: fehlt ein Operator oder Speicher auf der Grafikkarte, geht es auf der CPU weiter
+        o = _MOGE["netz"].to(geraet).infer(bild.to(geraet), num_tokens=MOGE_TOKENS, fov_x=fov_x, use_fp16=False,
+                                           apply_mask=False)
+        t, f = o["depth"].float().cpu().numpy(), float(o["intrinsics"][0, 0])
+        if not np.isfinite(t).mean() > 0.9 or not f > 0:
+            raise RuntimeError("MoGe-2 liefert keine brauchbare Tiefe")
+        return t, f
+    try:
+        t, f = rechnen(_MOGE["geraet"])
+    except Exception:
+        if _MOGE["geraet"] == "cpu":
+            raise
+        _MOGE["geraet"] = "cpu"
+        t, f = rechnen("cpu")
+    t = np.nan_to_num(t, nan=20.0, posinf=20.0, neginf=0.05)
+    return np.clip(t, 0.05, 20.0).astype(np.float32), math.degrees(2 * math.atan(0.5 / f))
+
+
+def schaetze_tiefe(rgb: np.ndarray, modell: Optional[str] = None, kam: Optional["Kamera"] = None) -> np.ndarray:
+    """Metrische Tiefe (Meter, Abstand entlang der Blickachse) für jedes Pixel. Ohne `modell`: MoGe-2, wenn eingestellt
+    und ladbar (es trägt den geschätzten Bildwinkel in kam.geschaetzt ein), sonst Depth Anything – geeicht mit
+    TIEFE_EICHUNG und, wenn die Kamera bekannt ist, mit dem Objektiv."""
+    status = "ok: Depth Anything"
+    if modell is None and tiefenmodell() == "moge2":
+        if "fehler" not in _MOGE:
+            try:
+                H, W = rgb.shape[:2]
+                fest = kam is not None and kam.bildwinkel_bekannt
+                t, fov = moge_tiefe(rgb, math.degrees(2 * math.atan(W / 2 / kam.fx)) if fest else None)
+                if kam is not None:
+                    kam.tiefe_status = "ok: MoGe-2"
+                    if not fest:
+                        kam.geschaetzt = math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * max(W, H) / W))
+                return t
+            except Exception as fehler:          # kein Internet beim ersten Mal, zu wenig Speicher …
+                _MOGE.clear()                    # nicht bei jedem Foto neu versuchen
+                _MOGE["fehler"] = f"{fehler.__class__.__name__}: {str(fehler)[:100]}"
+                print(f"⚠ MoGe-2 nicht verfügbar ({_MOGE['fehler']}) – nehme Depth Anything.")
+        status = f"ok: Depth Anything statt MoGe-2 ({_MOGE['fehler']})"
+    modell = modell or TIEFENMODELL
+    if kam is not None:
+        kam.tiefe_status = status
     import torch
     from PIL import Image
 
@@ -1791,8 +1855,12 @@ def _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kam
         raumtyp = raumtyp_erkennen(erk)
     with uhr("Tiefe"):
         tiefe = schaetze_tiefe(rgb, kam=kam)
-    winkel_hinweis = None
-    if not kam.bildwinkel_bekannt and not (bekannte_breite and bekannte_tiefe):
+    winkel_hinweis, modelle["Tiefe"] = None, kam.tiefe_status or "ok"
+    if kam.geschaetzt and not (bekannte_breite and bekannte_tiefe):
+        winkel = kam.geschaetzt                  # MoGe-2 sieht den Bildwinkel im Foto: typisch 3° daneben, 70° geraten: 13°
+        kam = kamera_mit_bildwinkel(kam, winkel)
+        winkel_hinweis = f"Bildwinkel aus dem Foto geschätzt: {winkel:.0f}° (Foto ohne Kameradaten)."
+    elif not kam.bildwinkel_bekannt and not (bekannte_breite and bekannte_tiefe):
         # Foto ohne Kameradaten (z. B. über die App oder einen Messenger): Bildwinkel so wählen, dass die Wände
         # rechtwinklig zueinander stehen. Ein falscher Winkel verzerrt Raumform UND Raumgröße stark.
         from .raumform import bildwinkel_aus_rechtem_winkel
@@ -1840,7 +1908,6 @@ def _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kam
     fenster_annehmen(v)                      # kein Fenster gefunden: das Übliche annehmen (und in der App fragen)
     himmelsrichtung_setzen(v, pfad)          # Kompass aus dem Foto, falls das Handy ihn gespeichert hat
     from .diagnose import protokoll_erstellen
-    modelle["Tiefe (Depth Anything)"] = "ok"
     v.protokoll = protokoll_erstellen(v, erk, modelle, knapp)
     return v, erk, tiefe
 

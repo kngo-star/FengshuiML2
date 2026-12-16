@@ -3,8 +3,8 @@
 „genau“  – alles: Foto bis 2048 Pixel, YOLOE in vier Läufen (640/960, je gespiegelt), dazu ein zweiter Durchgang
            auf einer aufgeräumten Kopie (LaMa). Mit Grafikkarte (NVIDIA, Apple-Chip) gut eine halbe Minute.
 „schnell“ – für Rechner ohne Grafikkarte: Foto bis 1280 Pixel, YOLOE in zwei Läufen (640, gespiegelt), kein
-           Aufräum-Durchgang. Ein Zehntel der Modellrechnung, die Geometrie rund fünfmal schneller. Tiefe, SegFormer und
-           die Zweitmeinung laufen wie bei „genau“.
+           Aufräum-Durchgang. Ein Zehntel der Modellrechnung, die Geometrie rund fünfmal schneller. Tiefe mit Depth Anything
+           statt MoGe-2; SegFormer und die Zweitmeinung laufen wie bei „genau“.
 
 Gewählt wird beim Start: Umgebungsvariable FENGSHUI_TEMPO=schnell|genau, sonst automatisch (Grafikkarte → genau).
 Während die App läuft, bleibt der Modus fest – Erkennungs-Boxen (Möbelliste ②, Grundriss-Korrekturen) hängen an der
@@ -19,9 +19,9 @@ from typing import Optional
 
 MODI = {
     "genau": {"bild_max": 2048, "varianten": ((640, False), (640, True), (960, False), (960, True)),
-              "aufraeumen": True, "dauer": "mit Grafikkarte etwa 30–60 Sekunden"},
+              "aufraeumen": True, "tiefe": "moge2", "dauer": "mit Grafikkarte etwa 30–60 Sekunden"},
     "schnell": {"bild_max": 1280, "varianten": ((640, False), (640, True)),
-                "aufraeumen": False, "dauer": "ohne Grafikkarte etwa 1–3 Minuten"},
+                "aufraeumen": False, "tiefe": "da2", "dauer": "ohne Grafikkarte etwa 1–3 Minuten"},
 }
 _modus: Optional[str] = None
 

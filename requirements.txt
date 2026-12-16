@@ -4,6 +4,7 @@ gradio>=6
 numpy>=1.21
 # Gradient Boosting (surrogat_trainieren.py):
 scikit-learn>=1.3
+scipy         # Bildwinkel-Schätzung (fremd/moge2)
 joblib
 # Für Foto-Erkennung und Foto-Vermessung:
 ultralytics>=8.3.0
@@ -17,6 +18,6 @@ requests      # Download des LaMa-Modells (foto_korrektur.py)
 # Optional: Tests auch mit `python -m pytest tests` (sonst einfach tests_ausfuehren.py starten)
 pytest        # Tests: python -m pytest tests  (oder tests_ausfuehren.py)
 # Optional, bessere Foto-Vermessung für die neue Engine (fengshui/engine/vision.py):
-# MoGe-2 (1 Foto, metrische Punktwolke + Brennweite, MIT):   pip install git+https://github.com/microsoft/MoGe.git
+# MoGe-2 für die neue Engine (die App bringt ihren Teil schon mit; Gewichte: nicht kommerziell):   pip install git+https://github.com/microsoft/MoGe.git
 # Depth Anything 3 (2 Fotos → eine 3D-Szene, Apache-2.0 für DA3-Metric):  pip install depth-anything-3
 # scipy  # beschleunigt die Laufweg-Prüfung (sonst reiner Python-Fallback)
