@@ -1234,6 +1234,14 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         w = min(abst, key=abst.get)
         return w, abst[w]
 
+    def _ueber_dem_bett(j, px, py) -> bool:
+        """Liegt der Punkt (Raumkoordinaten) im Grundriss auf dem Bett j (mit 15 cm Spielraum)?"""
+        if punkte(j) is None:
+            return True                               # Bett nicht messbar: wie früher nur nach dem Bild urteilen
+        q_ = punkte(j)[0] - ecke
+        (bx0, by0), (bx1, by1) = np.percentile(q_, 2, axis=0), np.percentile(q_, 98, axis=0)
+        return bx0 - 0.15 <= px <= bx1 + 0.15 and by0 - 0.15 <= py <= by1 + 0.15
+
     moebel: list[Moebel] = []
     zaehler: dict[str, int] = {}
     quelle: dict[str, int] = {}
@@ -1386,7 +1394,10 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             continue
         if e.typ in LIEGT_AUF_BETT and float(np.percentile(pts_h, 3)) > AUF_BETT_HOEHE and any(
                 b.typ == "bett" and (min(b.box[2], e.box[2]) - max(b.box[0], e.box[0])) * (min(b.box[3], e.box[3]) - max(b.box[1], e.box[1]))
-                > 0.5 * (e.box[2] - e.box[0]) * (e.box[3] - e.box[1]) and b.box[2] > e.box[0] and b.box[0] < e.box[2] for b in erkennungen):
+                > 0.5 * (e.box[2] - e.box[0]) * (e.box[3] - e.box[1]) and b.box[2] > e.box[0] and b.box[0] < e.box[2]
+                and _ueber_dem_bett(j, cx, cy) for j, b in enumerate(erkennungen)):
+            # Nur im Bild über dem Bett reicht nicht: Ein Hocker direkt vor der Kamera, unten abgeschnitten, zeigt
+            # auch nur seine Sitzfläche (tiefster sichtbarer Punkt 45 cm) – er steht aber am Boden, weit vor dem Bett.
             e.verworfen = "liegt auf dem Bett (Kissen oder Kram), kein Möbel am Boden"
             zaehler[e.typ] -= 1
             continue

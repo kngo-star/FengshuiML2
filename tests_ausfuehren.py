@@ -21,14 +21,16 @@ from tests import (test_alt_h10_fenster, test_buchbeispiele, test_einrichten, te
                    test_engine_konfig, test_engine_planer, test_engine_regeln, test_engine_unsicherheit,
                    test_engine_vision, test_foto_diagnose, test_regelplan, test_regeln, test_segformer_tueren,
                    test_studie, test_szenarien, test_tuer_tippen, test_viewer3d, test_grundriss_korrektur,
-                   test_grundriss_schritte, test_tempo)
+                   test_grundriss_schritte, test_tempo, test_invarianz,
+                   test_stichproben_fehler)
 
 
 def main():
     module = (test_regeln, test_einrichten, test_studie, test_einrichtungsregeln, test_buchbeispiele, test_regelplan,
               test_foto_diagnose, test_szenarien, test_alt_h10_fenster, test_engine_konfig, test_engine_regeln,
               test_engine_planer, test_engine_unsicherheit, test_engine_vision, test_viewer3d, test_segformer_tueren,
-              test_tuer_tippen, test_grundriss_korrektur, test_grundriss_schritte, test_tempo)
+              test_tuer_tippen, test_grundriss_korrektur, test_grundriss_schritte, test_tempo,
+              test_invarianz, test_stichproben_fehler)
     tests = []
     for modul in module:
         for n, f in vars(modul).items():
