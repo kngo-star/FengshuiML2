@@ -25,6 +25,7 @@ BETT_KOPF_HOEHER = 0.12       # m – Kopfteil/Kissen ragen über die Matratze
 BETT_AN_WAND = 0.6            # m – so nah an einer Wand = steht dort an (Messrauschen der Tiefe)
 BETT_WAND_BUENDIG = 0.12      # m – näher als das: an die Wand schieben, ohne weiter nachzudenken
 FAST_QUADRATISCH = 0.35       # Kostenunterschied längs/quer: darunter entscheiden die Maße allein nicht (Bett 180 × 200)
+LAENGS_KURZ, LAENGS_LANG = 1.45, 1.7   # m – in Kopfteil-Richtung ganz sichtbar und kürzer / quer dazu länger: Bett steht längs
 KISSEN_HOEHER = 0.06          # m – Kissen am einen Ende liegen so viel höher als das Fußende
 NACHTTISCH_AM_KOPF = 1.0      # m – so weit neben/hinter dem Kopfende darf der Nachttisch gemessen werden
 NACHTTISCH_TIEFE_MAX = 0.8    # m – steht er HINTER dem Ende, muss danach spätestens so bald die Wand kommen
@@ -192,7 +193,11 @@ def bett_lage(pts: np.ndarray, pts_h: np.ndarray, L: tuple[float, float], kam_po
     rest = [enden[k][0] for k in enden if k != hoechstes]
     verd = [sicht.achse_verdeckt(0), sicht.achse_verdeckt(1)]
     offen = False
-    if enden[hoechstes][0] - float(np.median(rest)) >= BETT_KOPF_HOEHER:
+    ax = hoechstes[0]
+    # Ein Polster oder Brett an der LÄNGSWAND ist kein Kopfteil: Ist das Bett in dieser Richtung ganz zu sehen und viel zu
+    # kurz, quer dazu aber so lang wie ein Bett, steht es längs (WG-Zimmer: 1,93 × 1,01 m gemessen → „180×200“ daraus gemacht).
+    laengspolster = not verd[ax] and ausd[ax] < LAENGS_KURZ and ausd[1 - ax] > LAENGS_LANG
+    if enden[hoechstes][0] - float(np.median(rest)) >= BETT_KOPF_HOEHER and not laengspolster:
         (a, kopf), grund = hoechstes, "Kopfteil"
     else:
         kosten = [bett_kosten(float(ausd[ax]), float(ausd[1 - ax]), verd[ax], verd[1 - ax]) for ax in (0, 1)]

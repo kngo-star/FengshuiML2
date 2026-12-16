@@ -434,7 +434,7 @@ def _h11(layout):
 
 @regel("H14", "Eingang frei",
        "Hinter der Zimmertür braucht es eine freie Fläche zum Ankommen: 1,1 m tief ab der Wand, so breit wie die Tür. "
-       "Kein Bett, Schrank oder Tisch direkt im Eingang – sonst läuft man beim Hereinkommen gegen ein Möbel. "
+       "Kein Bett, Schrank oder Tisch direkt im Eingang, auch kein Stuhl am Schreibtisch – sonst läuft man beim Hereinkommen gegen ein Möbel. "
        "(Menschenverstand – aus Nutzer-Feedback ergänzt; das Buch verlangt nur, dass die Tür frei aufgeht (H03).)",
        "Menschenverstand (Nutzer-Feedback, Dez. 2026), ergänzt Kap. 4", "hart", 6.0, herkunft="verstand")
 def _h14(layout):
@@ -454,9 +454,17 @@ def _h14(layout):
                 continue
             if g.ueberlappung((x1, y1, x2, y2), m.rechteck) > 0.01:
                 bef.append(Befund(1.0, f"{m.name} steht im Eingang ({t.wand})", m.name))
+        for d in layout.finde("schreibtisch"):
+            # Der Stuhl ist meist kein eigenes Möbel in der Liste – sitzen muss dort trotzdem jemand.
+            sx1, sy1, sx2, sy2 = _zone_hinten(d, STUHL_TIEFE)
+            rand = max((d.breite - STUHL_BREITE) / 2, 0.0)
+            sitz = (sx1 + rand, sy1, sx2 - rand, sy2) if d.hinten[1] else (sx1, sy1 + rand, sx2, sy2 - rand)
+            if g.ueberlappung((x1, y1, x2, y2), sitz) > 0.02:
+                bef.append(Befund(1.0, f"Wer am {d.name} sitzt, sitzt mitten im Eingang ({t.wand})", d.name))
     return bef
 
 
+STUHL_BREITE, STUHL_TIEFE = 0.5, 0.6      # m – Platz, den ein Stuhl mit Person hinter dem Tisch belegt
 EINGANG_TIEFE = 1.1       # m ab der Wand – Türaufschlag (0,9 m) + 20 cm zum Ankommen
 
 

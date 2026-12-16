@@ -41,10 +41,17 @@ def raum_daten(layout: Layout) -> dict:
     return d
 
 
+def _braucht_stuhl(m, layout: Layout) -> bool:
+    """Schreibtisch ohne eigenen Stuhl in der Liste: Die Ansicht zeichnet einen dazu (wie der Grundriss)."""
+    return m.typ == "schreibtisch" and not any(
+        k.typ in ("stuhl", "buerostuhl") and math.hypot(k.x - m.x, k.y - m.y) < 1.2 for k in layout.moebel)
+
+
 def moebel_daten(layout: Layout) -> list[dict]:
     return [{"typ": m.typ, "name": m.name or m.typ, "x": _runde(m.x), "y": _runde(m.y), "rot": int(m.rot) % 360,
              "breite": _runde(m.breite), "tiefe": _runde(m.tiefe), "hoehe": _runde(m.hoehe),
-             "rund": bool(m.rund), "wand": bool(m.ist_wandobjekt), "decke": bool(m.ist_deckenobjekt)}
+             "rund": bool(m.rund), "wand": bool(m.ist_wandobjekt), "decke": bool(m.ist_deckenobjekt),
+             "stuhl": _braucht_stuhl(m, layout)}
             for m in layout.moebel]
 
 
@@ -643,6 +650,12 @@ function baueMoebel(m) {
       box(g, 0.34, 0.015, 0.24, 0, h, 0.02, M('#b8c3cc', { metalness: 0.4, roughness: 0.4 }));
       const s = box(g, 0.34, 0.23, 0.012, 0, h + 0.015, 0.14, M('#7f93a6', { metalness: 0.3, roughness: 0.4 }));
       s.rotation.x = 0.25;
+    }
+    if (m.stuhl) {                                      // der Stuhl gehört zum Tisch, steht aber nicht in der Möbelliste
+      const st = new THREE.Group(); st.position.z = d / 2 + 0.16; g.add(st);   // Gruppen: +z = hinten (box() dreht z um)
+      beine(st, 0.42, 0.42, 0.45, M(FARBE.holz), 0.035, 0.02);
+      box(st, 0.44, 0.05, 0.44, 0, 0.45, 0, M(FARBE.holzHell));
+      box(st, 0.4, 0.36, 0.04, 0, 0.5, -0.2, M(FARBE.holz));
     }
   } else if (art === 'nachttisch') {
     if (m.rund) { zyl(g, Math.min(w, d) / 2, 0.03, 0, h - 0.03, 0, M(FARBE.holz)); zyl(g, 0.03, h - 0.03, 0, 0, 0, M(FARBE.holzDunkel), 12); zyl(g, Math.min(w, d) * 0.32, 0.24, 0, 0.02, 0, M('#d8c29a'), 20); }

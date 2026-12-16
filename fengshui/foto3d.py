@@ -311,6 +311,7 @@ FENSTER_UEBER_HEIZKOERPER = 0.9   # m Brüstung, wenn ein Heizkörper darunter h
 TIEFEN_LUECKE = 0.35    # m – so ein Sprung in der Tiefe trennt Möbel und Hintergrund
 
 
+KOMMODE_HOEHE = (0.5, 1.1)   # m – so hoch gemessen ist ein „Schrank“ in Wahrheit eine Kommode
 HINTER_GLAS = 0.12       # m – so weit hinter der Fensterwand liegen fast alle Punkte. Möbel VOR dem Fenster: immer < 0,05;
                          # Pflanzen auf der Fensterbank bis 0,08; Holzkiste auf dem Balkon: 0,15 (36 Fotos + 99 SUN-Zimmer)
 GLAS_ANTEIL = 0.6        # Anteil der Box, der auf Fenster oder Glastür liegt
@@ -1434,6 +1435,9 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             e.verworfen = "steht draußen hinter der Scheibe (Balkon, Garten), nicht im Zimmer"
             hinweise.append(f"{e.typ.capitalize()} hinter der Fensterscheibe gesehen – steht draußen, zählt nicht zum Zimmer.")
             continue
+        if e.typ == "schrank" and KOMMODE_HOEHE[0] <= float(np.percentile(pts_h, 97)) <= KOMMODE_HOEHE[1]:
+            # Ein 70 cm hoher „Schrank“ (Holzkommode am Bildrand) ist eine Kommode – früher fiel er ganz weg
+            e.typ = "kommode"
         if e.typ not in STANDARD_MASSE or e.typ == "teppich":
             e.verworfen = "kein Möbel (Kleinkram, Deko oder flach)"
             continue
