@@ -297,11 +297,22 @@ NICHT_IN_DIE_MITTE = {"schreibtisch", "klavier", "tv", "aquarium"}
 # Welche Seite gehört an die Wand? Schreibtisch: die Tischkante gegenüber vom Stuhl (vorne – dorthin schaut man),
 # Klavier/Fernseher: die Rückseite. Aquarium: egal.
 WANDSEITE = {"schreibtisch": "vorne", "klavier": "hinten", "tv": "hinten"}
+ECKE_RUECKEN = (0.7, 1.2)   # m – Kommandoposition in der Ecke: so viel Platz für den Stuhl bis zur Wand im Rücken
+
+
+def _kommando_in_der_ecke(m: Moebel, raum) -> bool:
+    """Schreibtisch mit dem Rücken zur Wand (Stuhl dazwischen, Blick in den Raum = Kommandoposition, BU-04) und mit
+    einer Seite an einer zweiten Wand: steht in der Ecke, also nicht „mitten im Raum“ (Ivan & Kevin, Dez. 2026)."""
+    dx, dy = m.vorne
+    seitlich = min(g.abstand_zur_wand(m, raum, (dy, -dx)), g.abstand_zur_wand(m, raum, (-dy, dx)))
+    return seitlich <= 0.1 and ECKE_RUECKEN[0] <= g.abstand_zur_wand(m, raum, m.hinten) <= ECKE_RUECKEN[1]
 
 
 @regel("H16", "Schreibtisch & Co. stehen richtig an der Wand",
        "Schreibtisch, Klavier, Fernseher und Aquarium stehen an einer Wand – und zwar mit der langen Seite: der "
-       "Schreibtisch mit der Tischkante gegenüber vom Stuhl, Klavier und Fernseher mit der Rückseite. Ein Tisch, der "
+       "Schreibtisch mit der Tischkante gegenüber vom Stuhl, Klavier und Fernseher mit der Rückseite. Ausnahme: der "
+       "Schreibtisch in der Kommandoposition des Buchs (Rücken zur Wand, Blick in den Raum), wenn er mit einer Seite "
+       "in einer Ecke steht. Ein Tisch, der "
        "irgendwo in der Mitte steht oder nur mit der Schmalseite die Wand berührt, ist im Weg und wirkt zufällig. "
        "(Menschenverstand – Nutzer-Feedback Dez. 2026: „Möbel stehen einfach in der Mitte“.)",
        "Menschenverstand (Nutzer-Feedback Dez. 2026)", "hart", 6.0, herkunft="verstand")
@@ -317,6 +328,8 @@ def _h16(layout):
         else:
             richtung = m.vorne if seite == "vorne" else m.hinten
             if g.abstand_zur_wand(m, layout.raum, richtung) <= 0.1:
+                continue
+            if m.typ == "schreibtisch" and _kommando_in_der_ecke(m, layout.raum):
                 continue
             if g.an_wand(m, layout.raum, 0.1):
                 # (Kinderzimmer-Test Dez. 2026: der Schreibtisch stand mit der Schmalseite an der Wand, der Stuhl

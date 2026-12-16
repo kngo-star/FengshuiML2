@@ -155,27 +155,23 @@ def unklar(v) -> list[str]:
 # ---------------------------------------------------------------------------------------------- 3 Optionen
 @dataclass
 class ZimmerOption:
+    """Eine Annahme über das, was das Foto nicht zeigt (wo die Tür ist, wie weit die verdeckte Wand weg ist) – gezeigt
+    an DEINEM Zimmer, so wie es heute ist. Umgestellt wird erst nach dem grünen Knopf, und dann nur Möbel: Wände,
+    Türen und Fenster bleiben, wo sie sind (Nutzer-Feedback Dez. 2026: Die Optionen sahen aus wie Zimmer aus anderen
+    Häusern, weil die Engine jedes komplett neu eingerichtet hatte)."""
     wahl: dict                       # titel, stelle (Tür), breite, wand + um (Raum größer) → option_anwenden
     annahmen: list[str]
-    layout: Layout                   # Raum dieser Option mit den vorhandenen Möbeln
-    plan: object                     # engine.PlanResult: Einrichtungsvorschlag (mit den App-Regeln nachgeprüft)
+    layout: Layout                   # Raum dieser Option mit den vorhandenen Möbeln, wo sie heute stehen
     bild: str = ""
-    pruefung: object = None          # engine.adapter.AppPruefung – Score und Machbarkeit wie beim Endergebnis
 
     @property
     def titel(self) -> str:
         return self.wahl["titel"]
 
     @property
-    def score(self) -> float:
-        """Score nach den Regeln der App (dieselbe Skala wie das Ergebnis nach dem grünen Knopf)."""
-        return float(self.pruefung.ergebnis.score) if self.pruefung is not None else float(self.plan.score)
-
-    @property
     def unterschrift(self) -> str:
         r = self.layout.raum
-        warnung = " · ⚠ eng" if self.pruefung is not None and not self.pruefung.machbar else ""
-        return f"{self.titel} · ca. {r.breite:.1f} × {r.tiefe:.1f} m · Score {self.score:.0f}{warnung}"
+        return f"{self.titel} · ca. {r.breite:.1f} × {r.tiefe:.1f} m"
 
 
 def _tuer_stellen(v, anzahl: int, sc: dict) -> list[tuple[dict, str]]:
@@ -297,18 +293,14 @@ def option_anwenden(v, option: Optional[dict]) -> bool:
 
 def zimmer_optionen(v, raumtyp: Optional[str] = None, personen: int = 1, pflanzen: Optional[bool] = None,
                     arbeitsplatz: Optional[bool] = None, ordner: Optional[str] = None) -> list[ZimmerOption]:
-    """Drei realistische Zimmer: Tür an verschiedenen Stellen, nicht sichtbare Wände unterschiedlich weit weg. Jedes
-    wird mit der Regel-Engine eingerichtet – vorhandene Möbel ziehen um (movable), Fehlendes kommt dazu."""
-    import dataclasses
-    from .engine import Planner, Profile, load_config
+    """Drei Annahmen zu dem, was das Foto nicht zeigt: Tür an verschiedenen Stellen, verdeckte Wand verschieden weit
+    weg. Jede zeigt das Zimmer, wie es heute ist – nichts wird neu eingerichtet. (personen/pflanzen/arbeitsplatz:
+    bleiben für Aufrufer erhalten, gelten aber erst für den Vorschlag nach dem grünen Knopf.)"""
+    from .engine import load_config
     from .engine import plot
-    from .engine.adapter import app_pruefung, from_legacy_layout
-    from .engine.evaluator import evaluate
+    from .engine.adapter import from_legacy_layout
     cfg = load_config()
     sc = cfg.defaults["scenarios"]
-    if arbeitsplatz is None:                  # ein Schreibtisch steht schon da → hier wird gearbeitet
-        arbeitsplatz = any(m.typ == "schreibtisch" for m in v.layout.moebel) or None
-    profil = Profile(sleepers=max(1, min(2, int(personen or 1))), wants_plants=pflanzen, works_from_home=arbeitsplatz)
     optionen = []
     for k, (stelle, titel) in enumerate(_tuer_stellen(v, sc["count"], sc)):
         v2 = _kopie(v)
@@ -319,24 +311,13 @@ def zimmer_optionen(v, raumtyp: Optional[str] = None, personen: int = 1, pflanze
         option_anwenden(v2, wahl)
         lay = v2.layout
         lay.raum.raumtyp = raumtyp if raumtyp not in (None, "", "auto") else lay.raum.raumtyp
-        # Leichtes, das man nebenbei umstellt, und Wandobjekte braucht der Plan nicht; was er nicht kennt (Klavier),
-        # bleibt stehen und gilt als Hindernis
-        lay.moebel = [m for m in lay.moebel if not m.ist_wandobjekt and not m.ist_deckenobjekt and m.typ not in LEICHTES]
-        for m in lay.moebel:
-            m.gehoert_zu = None
-        eng = from_legacy_layout(lay, status="movable")
-        plan = Planner(cfg).plan(eng.room, list(eng.furniture), profil, explain=False)
-        # Die Vorschau muss halten, was das Ergebnis danach prüft: Engine-Plan mit den App-Regeln nachprüfen und
-        # Verstöße (Laufweg 60 cm, Stuhlplatz, Schreibtisch an der Wand …) mit dem App-Optimierer reparieren
-        pruefung = app_pruefung(plan.layout, cfg)
-        if pruefung.aenderungen:
-            plan = dataclasses.replace(plan, layout=pruefung.layout, evaluation=evaluate(pruefung.layout, cfg))
         annahmen = [f"nicht sichtbare Wand {um:.1f} m weiter weg als geschätzt"] if wand else []
-        if not pruefung.machbar:
-            annahmen.append("⚠ eng: nicht alle praktischen Regeln (z. B. 60 cm Laufweg) lassen sich erfüllen")
-        o = ZimmerOption(wahl, annahmen, lay, plan, pruefung=pruefung)
+        o = ZimmerOption(wahl, annahmen, lay)
         if ordner:
-            o.bild = plot.save(plan.layout, os.path.join(ordner, f"option_{'abcdefg'[k]}.png"), o.unterschrift, cfg)
+            zeigen = lay.kopie()
+            zeigen.moebel = [m for m in lay.moebel if not m.ist_wandobjekt and not m.ist_deckenobjekt]
+            o.bild = plot.save(from_legacy_layout(zeigen), os.path.join(ordner, f"option_{'abcdefg'[k]}.png"),
+                               o.unterschrift, cfg)
         optionen.append(o)
     return optionen
 
@@ -348,6 +329,8 @@ def optionen_text(v, optionen: list[ZimmerOption]) -> str:
     t = "### ❓ Noch unklar\nAus dem Foto kann ich nicht sicher sagen, " + " und ".join(was) + ".\n\n" + GRUNDRISS_TEXT
     if optionen:
         t += ("\n\n**Kein Grundriss da?** Dann tippe unten die Option an, die deinem Zimmer am nächsten kommt "
-              "(rot = Tür, blau = Fenster, gestrichelt umrandet = deine Möbel):\n" +
+              "(rot = Tür, blau = Fenster, gestrichelt umrandet = deine Möbel). Die Bilder zeigen dein Zimmer, wie es "
+              "heute ist – sie fragen nur, wo die Tür ist und wie weit die nicht sichtbare Wand weg ist. Umgestellt "
+              "wird erst nach dem grünen Knopf, und nur Möbel:\n" +
               "\n".join(f"- **{o.titel}** – {'; '.join(o.annahmen) or 'Raum wie gemessen'}" for o in optionen))
     return t

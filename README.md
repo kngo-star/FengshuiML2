@@ -574,13 +574,20 @@ Küche, Bad, Studio), für leere und teilmöblierte Räume, Teilansichten und Gr
 **Neue Regel:** Eintrag in `rules.json` + Prüffunktion mit `@check("name")` in `checks.py` + Testfall in
 `tests/test_engine_regeln.py` (`FAELLE`) – `test_jede_regel_hat_einen_testfall` erzwingt das.
 
-**Engine und App-Regeln:** Die Engine hat eigene Regeln (`rules.json`), die App ihre (`regeln.py`) – und das Endergebnis
-bewertet die App. Darum prüft `engine.adapter.app_pruefung()` jeden Engine-Plan, der in der App zu sehen ist (die
-3 Zimmer-Optionen), mit den App-Regeln nach und repariert harte Verstöße mit dem App-Optimierer – ohne neue harte
-Engine-Verstöße (z. B. Eingangsbereich frei). Die Optionen zeigen dann den Score der App, dieselbe Skala wie das
-Ergebnis; bleibt etwas offen, steht „⚠ eng“ dabei. Schreibtische stellt die Engine so wie H16 (Blick zur Wand);
-`tests/test_engine_app_abgleich.py` schlägt an, wenn jemand nur eine Seite ändert. Wie gut beide zusammenpassen:
-`python stichproben.py planer` (Dez. 2026: harte App-Verstöße in Engine-Plänen 70 → 3, alle H04 in sehr engen Räumen).
+**Engine und App-Regeln:** Die Engine hat eigene Regeln (`rules.json`), die App ihre (`regeln.py`). Wer Engine-Pläne
+zeigt, prüft sie mit `engine.adapter.app_pruefung()` nach: harte App-Verstöße repariert der App-Optimierer, ohne neue
+harte Engine-Verstöße (z. B. Eingangsbereich frei). Schreibtische stellt die Engine mit Blick zur Wand (erlaubt H16
+immer); `tests/test_engine_app_abgleich.py` schlägt an, wenn jemand nur eine Seite ändert. Wie gut beide
+zusammenpassen: `python stichproben.py planer` (Dez. 2026: harte App-Verstöße in Engine-Plänen 70 → 3).
+
+**3 Zimmer-Optionen in der App** (Tür unklar / Teilansicht): Sie zeigen das Zimmer, **wie es heute ist** – nur die Tür
+an verschiedenen Stellen und die nicht sichtbare Wand verschieden weit weg. Sie richten nichts neu ein; umgestellt wird
+erst nach dem grünen Knopf, und nur Möbel. (Bis Dez. 2026 richtete die Engine jede Option komplett neu ein – das sah
+aus wie drei Zimmer aus anderen Häusern.)
+
+**H16 und die Kommandoposition:** Ein Schreibtisch mit Rücken zur Wand (Stuhl dazwischen, 0,7–1,2 m) und Blick in den
+Raum ist erlaubt, wenn er mit einer Seite an einer zweiten Wand steht – in der Ecke. Frei im Raum bleibt er ein harter
+Fehler. (`regeln._kommando_in_der_ecke`)
 
 ### Wenig Platz, große Betten, Personen & Pflanzen (Dez. 2026)
 

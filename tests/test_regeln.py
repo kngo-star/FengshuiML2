@@ -399,3 +399,19 @@ def test_surrogat_merkmale_vollstaendig():
         x = geo_merkmale(zufallslayout(basis, rng))
         assert len(x) == len(merkmal_namen(basis))
         assert np.all(np.isfinite(x))
+
+
+def test_H16_kommandoposition_in_der_ecke_ist_erlaubt():
+    """Ivan & Kevin, Dez. 2026: Schreibtisch mit Rücken zur Wand (Stuhl dazwischen, Blick in den Raum) ist erlaubt,
+    wenn er mit einer Seite in einer Ecke steht – frei im Raum bleibt er ein harter Fehler."""
+    from fengshui.bewertung import bewerte
+    r = Raum("B", 3.4, 4.0, "buero", 2.5, [Oeffnung("tuer", "unten", 2.3, 0.9),
+                                           Oeffnung("fenster", "links", 1.5, 1.2, bruestung=0.9, hoehe=1.3)])
+
+    def h16(x, y, rot):
+        lay = Layout(r, [Moebel("schreibtisch", 1.2, 0.6, 0.75, "Schreibtisch", x=x, y=y, rot=rot)], Bewohner())
+        return [b.text for b in bewerte(lay).befunde["H16"]]
+    assert h16(1.7, 3.7, 0) == []                          # Blick zur Wand
+    assert h16(0.6, 2.8, 180) == []                        # Ecke: Seite links an der Wand, Rücken 0,9 m zur Wand
+    assert "mitten im Raum" in h16(1.7, 2.8, 180)[0]       # gleiche Stellung, aber ohne Wand an der Seite
+    assert h16(0.6, 2.1, 180) != []                        # Ecke, aber 1,6 m bis zur Wand im Rücken
