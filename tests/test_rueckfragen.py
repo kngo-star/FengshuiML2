@@ -76,6 +76,45 @@ def test_raum_erweitern_laesst_moebel_im_foto_stehen(v, wand):
     assert v.layout.raum.breite * v.layout.raum.tiefe > flaeche
 
 
+def _option(wand, um=0.5, tuer=("unten", 0.5)):
+    return {"titel": "Option X", "stelle": {"wand": tuer[0], "anteil": tuer[1]}, "breite": 0.9, "wand": wand, "um": um}
+
+
+@pytest.mark.parametrize("wand", ["links", "rechts", "unten", "oben"])
+def test_option_vergroessert_auch_die_l_form(v, wand):
+    """Eine Option „Wand weiter weg“ schiebt die Wand – eine gewählte L-Form bleibt und wächst mit (Review Dez. 2026:
+    vorher wurde der Umriss gelöscht, das Zimmer war wieder ein Rechteck)."""
+    ohne_tuer(v)
+    r = v.layout.raum
+    B, T = r.breite, r.tiefe
+    r.umriss = [(0.0, 0.0), (B, 0.0), (B, T - 1.0), (B - 1.0, T - 1.0), (B - 1.0, T), (0.0, T)]   # Ecke oben rechts fehlt
+    vorher = r.flaeche
+    assert rf.option_anwenden(v, _option(wand))
+    kante = {"links": T, "rechts": T - 1.0, "unten": B, "oben": B - 1.0}[wand]         # so lang liegt der Umriss an
+    assert len(r.umriss) == 6, "L-Form bleibt"
+    assert r.flaeche == pytest.approx(vorher + 0.5 * kante, abs=0.03)
+    xs, ys = [p[0] for p in r.umriss], [p[1] for p in r.umriss]
+    assert (min(xs), min(ys), max(xs), max(ys)) == pytest.approx((0, 0, r.breite, r.tiefe), abs=0.01)
+
+
+def test_tuer_tipp_ersetzt_nur_die_tuer_der_option(v):
+    """Option gewählt, danach die Tür angetippt: Der Tipp gilt für die Tür, die Raumgröße der Option bleibt – und die
+    Tür landet an der angetippten Stelle, auch wenn die Option die linke Wand verschoben hat."""
+    from fengshui.tuer_tippen import stelle_uebertragen
+    ohne_tuer(v)
+    B = v.layout.raum.breite
+    o = _option("links", tuer=("oben", 0.2))
+    tipp = {"wand": "unten", "mitte": 1.0, "anteil": round(1.0 / B, 4), "quelle": "grundriss"}
+    assert rf.option_anwenden(v, o, tuer_angetippt=True)
+    assert v.layout.raum.breite == pytest.approx(B + 0.5, abs=0.01), "Raumgröße der Option gilt"
+    assert not any(t.typ == "tuer" for t in v.layout.raum.oeffnungen), "die Tür kommt vom Tipp, nicht aus der Option"
+    neu = rf.stelle_im_erweiterten_raum(v, o, tipp)
+    assert stelle_uebertragen(v, neu)["mitte"] == pytest.approx(1.5, abs=0.01), "dieselbe Stelle an der Wand"
+    seite = {"wand": "rechts", "mitte": 2.0, "anteil": 0.5, "quelle": "grundriss"}
+    assert rf.stelle_im_erweiterten_raum(v, o, seite)["mitte"] == 2.0, "Wand parallel zur verschobenen: bleibt"
+    assert rf.stelle_im_erweiterten_raum(v, None, tipp) is tipp
+
+
 # ------------------------------------------------------------------------------------------ 3 Optionen
 def test_drei_optionen_zeigen_das_zimmer_wie_es_ist(v, tmp_path):
     """Die Optionen fragen nur nach Tür und verdeckter Wand – sie richten nichts neu ein (Nutzer-Feedback Dez. 2026:

@@ -118,7 +118,7 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
             korrektur_anwenden(v, korrektur)              # von Hand gedrehte, verschobene, eingezeichnete Möbel
             # Ohne Tipp: aus dem Foto schätzen. Ist die Tür dort unsicher, wird trotzdem sofort mit der besten
             # Schätzung eingerichtet – der Hinweis erscheint zusätzlich, damit man sie antippen und neu klicken kann.
-            _antworten_uebernehmen(v, option, tuer_stelle)      # angetippte Zimmer-Option (Tür + Raumgröße)
+            tuer_stelle = _antworten_uebernehmen(v, option, tuer_stelle)   # Zimmer-Option (Tür + Raumgröße)
             unsicher = not tuer_stelle and not option and tuer_unsicher(v)
             fortschritt(0.3, desc="Wähle und stelle die Möbel nach der Regelbasis …")
             r = zimmer_einrichten(foto, raumtyp, stil, budget, ausgabe_ordner=ordner, bewohner=bewohner,
@@ -204,7 +204,8 @@ def _vermessung_erk(foto: str, raumtyp: str, breite, tiefe=None, art: str = "ein
         if foto_gegen:
             from fengshui.zwei_fotos import zimmer_aus_zwei_fotos
             v, erk, _ = zimmer_aus_zwei_fotos(foto, foto_gegen, raumtyp, kamera_in_ecke=True,
-                                              bekannte_breite=breite or None, bekannte_tiefe=tiefe or None)
+                                              bekannte_breite=breite or None, bekannte_tiefe=tiefe or None,
+                                              korrekturen=korrekturen)
         elif art == "verbessern":
             v, erk, _ = zimmer_aus_foto(foto, raumtyp, kamera_in_ecke=True, foto_von_tuer=True,
                                         bekannte_breite=breite or None, bekannte_tiefe=tiefe or None,
@@ -635,9 +636,10 @@ def moebel_text(liste) -> str:
     return t
 
 
-def moebel_vorbereiten(foto, raumtyp, breite, tiefe, art="einrichten"):
+def moebel_vorbereiten(foto, raumtyp, breite, tiefe, art="einrichten", foto_gegen=None):
     """Nach dem Hochladen: erkannte Möbel nummeriert zeigen (unsichere markiert) und fragen, wo das Fenster ist,
-    wenn keins erkannt wurde – bevor das Ergebnis berechnet wird."""
+    wenn keins erkannt wurde – bevor das Ergebnis berechnet wird. foto_gegen: dieselbe Vermessung wie Grundriss und
+    Ergebnis (zeigt erst Foto 2 das Fenster, wird nicht danach gefragt; die Nummern bleiben die aus Foto 1)."""
     leer = (gr.update(value=None, visible=False), gr.update(value=None, visible=False),
             gr.update(value="", visible=False), None, FENSTER_FRAGE_AUS)
     if not foto:
@@ -645,7 +647,7 @@ def moebel_vorbereiten(foto, raumtyp, breite, tiefe, art="einrichten"):
     try:
         from fengshui.foto import box_schluessel, ist_unsicher, moebel_liste, zeichne_moebel_nummern
         from fengshui.foto3d import hat_fenster, kamera_aus_foto
-        v, erk = _vermessung_erk(foto, raumtyp, breite, tiefe, art)
+        v, erk = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
         # nur, was wirklich im Grundriss steht (z. B. nicht die Topfpflanze auf der Fensterbank)
         benutzt = [v.erkennungen[i] for i in v.quelle.values() if i < len(v.erkennungen)]
         liste = moebel_liste(benutzt or erk)
@@ -734,15 +736,20 @@ def option_gewaehlt(optionen, text, evt: gr.SelectData):
         return gr.update(), gr.update(), gr.update()
     o = optionen[int(evt.index)]
     return o, gr.update(value=(text or "").split("\n\n✔ Gewählt:")[0] + f"\n\n✔ Gewählt: **{o['titel']}** – gilt beim "
-                                                                      "nächsten Klick auf ✨."), None
+                                                                      "nächsten Klick auf ✨. Tippst du danach die Tür an, "
+                                                                      "zählt dein Tipp für die Tür; die Raumgröße der Option "
+                                                                      "bleibt."), None
 
 
 def _antworten_uebernehmen(v, option, tuer_stelle, bett_groesse=None, bett_kopf=None):
-    """Antworten in die Vermessung schreiben. Eine angetippte Tür ist genauer als eine gewählte Option."""
+    """Antworten in die Vermessung schreiben. Eine angetippte Tür ist genauer als die Tür einer gewählten Option – die
+    Raumgröße der Option gilt trotzdem. Rückgabe: die Tür-Stelle, passend zum (vielleicht vergrößerten) Raum."""
     from fengshui import rueckfragen as rf
     rf.bett_setzen(v, bett_groesse, bett_kopf)
-    if option and not tuer_stelle:
-        rf.option_anwenden(v, option)
+    if not option:
+        return tuer_stelle
+    rf.option_anwenden(v, option, tuer_angetippt=bool(tuer_stelle))
+    return rf.stelle_im_erweiterten_raum(v, option, tuer_stelle)
 
 
 def _bett_bedienung():
@@ -816,7 +823,7 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstel
         # Reihenfolge wichtig: Handkorrekturen gelten im gemessenen Grundriss – die Antworten können den Raum vergrößern
         from fengshui.grundriss_korrektur import anwenden as korrektur_anwenden
         korrektur_anwenden(v, korrektur)      # von Hand gedrehte, verschobene, eingezeichnete Möbel
-        _antworten_uebernehmen(v, option, tuer_stelle, bett_groesse, bett_kopf)
+        tuer_stelle = _antworten_uebernehmen(v, option, tuer_stelle, bett_groesse, bett_kopf)
         stelle = stelle_uebertragen(v, tuer_stelle) if tuer_stelle else None
         if stelle:
             tuer_an_stelle(v, stelle)
@@ -1109,7 +1116,8 @@ def _tab_einrichten():
                                      moebelliste=(moebel_tab, moebel_keys)):
         ereignis.then(raumform_vorbereiten, [foto, raum, breite, tiefe, foto_gegen],
                       [form_galerie, form_text, form_optionen, form_wahl])
-        ereignis.then(moebel_vorbereiten, [foto, raum, breite, tiefe], [moebel_bild, moebel_tab, pruef, moebel_keys, fenster]
+        ereignis.then(lambda f, r, b, t, g: moebel_vorbereiten(f, r, b, t, "einrichten", g),
+                      [foto, raum, breite, tiefe, foto_gegen], [moebel_bild, moebel_tab, pruef, moebel_keys, fenster]
                       ).then(_pruefen_titel, [foto, moebel_keys, moebel_tab], [pruef_box]
                              ).then(lambda f, r, b, t, pa, pf, g: rueckfragen_vorbereiten(f, r, b, t, pa, pf, "einrichten", g),
                                     [foto, raum, breite, tiefe, paar, pflanzen, foto_gegen],
