@@ -109,6 +109,9 @@ def wege(layout: Layout, wandnamen: Optional[dict] = None) -> list[Mass]:
     ziele += [(t.name, lambda k, p=R.tisch_seiten(t): any(k.erreicht_punkt(q, 0.55) for q in p)) for t in layout.finde("esstisch")]
     fenster = R.zu_oeffnende_fenster(raum)
     ziele += [(_wand_name("Fenster", fenster, f, wandnamen), lambda k, z=R.fenster_zone(f, raum): k.erreicht_zone(z)) for f in fenster]
+    # Balkon: nicht nur in die Nähe, sondern direkt davor treten können (A01) – die engere Messung zählt
+    ziele += [("Die Balkontür", lambda k, zs=R.balkon_zonen(t, raum): any(k.erreicht_zone(z) for z in zs))
+              for t in R.balkontueren(raum)]
     je: dict[str, float] = {}
     for name, ziel in ziele:                      # zwei Bettseiten, zwei Fensterflügel: die engere zählt
         b = min(WEIT, g.engstelle(layout, ziel, zelle=0.01 if raum.flaeche < 30 else 0.02, hoechstens=WEIT))

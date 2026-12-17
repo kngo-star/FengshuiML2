@@ -384,6 +384,25 @@ def zu_oeffnende_fenster(raum) -> list:
     return [f for f in raum.oeffnungen if f.typ == "fenster" and f.bruestung <= FENSTER_ZU_HOCH]
 
 
+BALKON_VOR = 0.45      # m – so nah (Körpermitte) muss man direkt vor einen Flügel der Balkontür treten können
+BALKON_STRAFE = 0.6    # × 120 (A01): wiegt mehr als jeder Unterschied im Score – man muss auf den Balkon kommen
+
+
+def balkon_zonen(t, raum) -> list[g.Rect]:
+    """Wo muss man stehen können, um auf den Balkon zu gehen? Direkt vor einem Flügel, der aufgeht (Körpermitte höchstens
+    BALKON_VOR von der Tür). Breite Glasfront: festes Feld + ein Flügel an einem Ende – welches, sieht man im Foto nicht,
+    darum genügt eines (wie H03). Ein Hocker oder eine Pflanze mitten davor zählt wie jedes andere Möbel."""
+    fl = g.MAX_FLUEGEL
+    spannen = [(t.von, t.bis)] if t.breite <= fl + 0.3 else [(t.von, t.von + fl), (t.bis - fl, t.bis)]
+    d = BALKON_VOR
+    return [{"unten": (a, 0.0, b, d), "oben": (a, raum.tiefe - d, b, raum.tiefe), "links": (0.0, a, d, b),
+             "rechts": (raum.breite - d, a, raum.breite, b)}[t.wand] for a, b in spannen]
+
+
+def balkontueren(raum) -> list:
+    return [t for t in raum.tueren if t.typ == "balkontuer" and t is not raum.haupttuer]
+
+
 def tisch_seiten(t: Moebel) -> list:
     """Punkte vor den vier Seiten eines Esstischs – eine davon muss man erreichen."""
     x1, y1, x2, y2 = t.rechteck
@@ -391,8 +410,9 @@ def tisch_seiten(t: Moebel) -> list:
 
 
 @regel("A01", "Bewohner kommt überall hin",
-       "Von der Zimmertür führt ein mindestens 60 cm breiter Weg auch zum Fenster (lüften!) und zum Esstisch – nicht nur "
-       "zu Bett, Schreibtisch und Schränken (H04). Eine 27-cm-Lücke am Fußende ist kein Weg.",
+       "Von der Zimmertür führt ein mindestens 60 cm breiter Weg auch zum Fenster (lüften!), zum Esstisch und direkt vor "
+       "die Balkontür – nicht nur zu Bett, Schreibtisch und Schränken (H04). Eine 27-cm-Lücke am Fußende ist kein Weg, "
+       "ein Hocker mitten vor der Balkontür auch nicht.",
        "Menschenverstand (simulierter Bewohner, Dez. 2026), ergänzt H04", "alltag", 120.0, herkunft="verstand")
 def _a01(layout):
     raum = layout.raum
@@ -408,7 +428,23 @@ def _a01(layout):
     for t in layout.finde("esstisch"):
         if not any(karte.erreicht_punkt(p) for p in tisch_seiten(t)):
             bef.append(Befund(0.8, f"Zum {t.name} kommt man nicht auf einem {g.GEHWEG * 100:.0f} cm breiten Weg", t.name))
+    for t in balkontueren(raum):
+        zonen = balkon_zonen(t, raum)
+        if any(karte.erreicht_zone(z) for z in zonen):
+            continue
+        tief = [_vor_der_wand(z, t.wand, g.GEHWEG) for z in zonen]
+        davor = sorted({m.name for m in _boden(layout) for z in tief if g.ueberlappung(z, m.rechteck) > 0.01})
+        bef.append(Befund(BALKON_STRAFE, f"Vor die Balkontür ({t.wand}) kann man nicht treten – davor ist kein "
+                                         f"{g.GEHWEG * 100:.0f} cm breiter Platz frei" + (f" ({', '.join(davor)})" if davor else ""),
+                          davor[0] if davor else "Balkontür"))
     return bef
+
+
+def _vor_der_wand(zone: g.Rect, wand: str, tiefe: float) -> g.Rect:
+    """Dieselbe Zone, aber `tiefe` Meter weit in den Raum (für die Frage: Was steht davor?)."""
+    x1, y1, x2, y2 = zone
+    return {"unten": (x1, y1, x2, y1 + tiefe), "oben": (x1, y2 - tiefe, x2, y2), "links": (x1, y1, x1 + tiefe, y2),
+            "rechts": (x2 - tiefe, y1, x2, y2)}[wand]
 
 
 @regel("A02", "Alles lässt sich bequem benutzen",

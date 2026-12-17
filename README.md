@@ -633,7 +633,7 @@ Ein Vorschlag kann nach dem Buch gut und im Alltag unbrauchbar sein: In einem 2,
 
 | Frage | Grenze | Regel |
 |---|---|---|
-| Komme ich von der Tür zu Bett, Tisch, Schrank – und ans Fenster? | 60 cm breiter Weg | H04, A01 |
+| Komme ich von der Tür zu Bett, Tisch, Schrank – ans Fenster und direkt vor die Balkontür (kein Hocker, keine Pflanze davor)? | 60 cm breiter Weg | H04, A01 |
 | Kann ich den Stuhl zurückschieben, aussteigen, Türen und Schubladen öffnen? | 90 / 60 / 60 cm | H05, H06, A02 |
 | Sitze ich mit dem Rücken zur Tür? | Tür vorn oder seitlich | K03 |
 | Bleibt der freie Boden eine Fläche? | ≥ 85 % am Stück; steht etwas quer im Raum, 90 cm daneben | A03 |
