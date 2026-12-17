@@ -62,6 +62,19 @@ KANTE_RELATIV = 0.04              # Tiefensprung je Rasterschritt, ab dem ein Pi
 HINDERNIS_WANDABSTAND = 0.25      # m – Wandpunkte weiter innen als das gehören zu einem Hindernis
 HINDERNIS_MIN_PUNKTE = 3          # so viele Punkte je 10-cm-Zelle (Rauschen der Tiefenschätzung ignorieren)
 MIN_SICHTBAR = 4                   # so viele Prüfpunkte eines Möbels müssen im Bild liegen (steckt_in_wand)
+STECKT_SPEICHER = 200_000          # so viele Antworten von steckt_in_wand merkt sich eine Vermessung (siehe _Speicher)
+
+
+class _Speicher(dict):
+    """Zwischenspeicher einer Vermessung, der beim Kopieren leer anfängt: Eine Kopie wird oft verändert (Raum erweitert,
+    andere Tür), und Zehntausende gemerkte Antworten mitzukopieren kostete nur Zeit."""
+    stempel: tuple = ()
+
+    def __deepcopy__(self, memo):
+        return _Speicher()
+
+    def __copy__(self):
+        return _Speicher()
 STANDARD_KAMERAHOEHE = 1.4         # Handy auf Brusthöhe
 KAMERAHOEHE_PLAUSIBEL = (0.9, 2.0)  # ausserhalb: Warnung im Ergebnis
 KAMERAHOEHE_UEBLICH = (1.2, 1.6)    # so hoch hält man das Handy beim Fotografieren (Brust- bis Augenhöhe)
@@ -643,9 +656,32 @@ class Vermessung:
         Menschenverstand aus dem Foto: Wo das Foto an einer Stelle etwas Festes zeigt (Wand, Pfosten, Rahmen),
         das näher an der Kamera ist als das Möbel, steht das Möbel dahinter – also außerhalb des Raums oder
         mitten in der Wand. Die Raumvermessung ist ein Rechteck und kennt Nischen, Pfosten und Vorsprünge nicht;
-        diese Prüfung fängt das ab. Teile außerhalb des Bildes oder hinter der Kamera zählen nicht."""
+        diese Prüfung fängt das ab. Teile außerhalb des Bildes oder hinter der Kamera zählen nicht.
+
+        Die Antworten werden gemerkt: Beim Einrichten prüft jede Bewertung alle Möbel, auch die unbewegten – dieselben
+        Plätze also tausendfach (vorher ~40 % der Rechenzeit). Gleiche Eingabe, gleiche Antwort, bitgenau; ändern sich
+        Geometrie, Tiefenbild oder Kamera, gilt der Speicher nicht mehr."""
         if self.tiefe is None or self.kamera is None or self.geometrie is None:
             return 0.0
+        g = self.geometrie
+        k = self.kamera
+        stempel = (id(g), g["links"], g["unten"], id(g["rot"]), id(self.tiefe), id(k), k.fx, k.fy, k.cx, k.cy)
+        speicher = self.__dict__.get("_steckt")
+        if speicher is None or speicher.stempel != stempel:
+            speicher = _Speicher()
+            speicher.stempel = stempel
+            speicher.objekte = (g, g["rot"], self.tiefe, self.kamera)     # hält sie fest: ids bleiben eindeutig
+            self._steckt = speicher
+        schluessel = (tuple(rechteck), hoehe, toleranz, tuple(hoehen) if hoehen else None)
+        wert = speicher.get(schluessel)
+        if wert is None:
+            if len(speicher) >= STECKT_SPEICHER:
+                speicher.clear()
+            wert = speicher[schluessel] = self._steckt_rechnen(rechteck, hoehe, toleranz, hoehen)
+        return wert
+
+    def _steckt_rechnen(self, rechteck: tuple[float, float, float, float], hoehe: float, toleranz: float,
+                        hoehen: Optional[tuple[float, float]]) -> float:
         x1, y1, x2, y2 = rechteck
         xs = np.linspace(x1 + 0.05, x2 - 0.05, 5) if x2 - x1 > 0.1 else np.array([(x1 + x2) / 2])
         ys = np.linspace(y1 + 0.05, y2 - 0.05, 5) if y2 - y1 > 0.1 else np.array([(y1 + y2) / 2])
