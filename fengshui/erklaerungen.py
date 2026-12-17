@@ -35,6 +35,16 @@ ERKLAERUNG: dict[str, dict[str, str]] = {
     "H11": {"warum": "Steht ein Schrank oder eine große Pflanze direkt vor der Tischkante, kann man den Tisch kaum benutzen "
                      "und schaut gegen ein Hindernis.",
             "abhilfe": "Mindestens 40 cm vor der Tischkante frei lassen oder den Tisch umstellen."},
+    # ------------------------------------------------------------------ Alltag: simulierter Bewohner
+    "A01": {"warum": "Zum Lüften musst du ans Fenster, zum Essen an den Tisch. Ist der Weg schmaler als 60 cm, klettert oder "
+                     "quetscht man sich durch – nach zwei Wochen bleibt das Fenster zu.",
+            "abhilfe": "Das Möbel an der Engstelle an eine Wand rücken oder durch ein schmaleres ersetzen."},
+    "A02": {"warum": "Ein Möbel braucht mehr Platz als seine Grundfläche: Stuhl zurückschieben, Schublade öffnen, aus dem "
+                     "Bett steigen.",
+            "abhilfe": "90 cm hinter dem Schreibtisch, 60 cm neben dem Bett und vor Schränken; Schiebetüren sparen Platz."},
+    "A03": {"warum": "Zusammenhängender freier Boden lässt ein kleines Zimmer groß wirken. Steht das Bett quer, entstehen zwei "
+                     "enge Restflächen statt einer nutzbaren.",
+            "abhilfe": "Das größte Möbel längs an eine Wand stellen, kleine Möbel neben- statt gegenüber."},
     "H07": {"warum": "Spiegel und Bilder brauchen eine echte Wand; über Türen/Fenstern stören sie Licht und Durchgang.",
             "abhilfe": "An eine geschlossene Wandfläche hängen."},
     # ------------------------------------------------------------------ Kommandoposition

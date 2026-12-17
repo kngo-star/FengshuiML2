@@ -122,7 +122,7 @@ def _gewichtete_strafen(erg: Ergebnis, gewichte: dict[str, float]) -> dict[str, 
 def analysiere_konflikte(layout: Layout, iterationen: int = 2000, neustarts: int = 4, seed: int = 2026,
                          gewichte: Optional[dict[str, float]] = None, max_regeln: int = 12,
                          fortschritt: Callable[[str], None] = print) -> Konfliktbericht:
-    weich = [r for r in anwendbare_regeln(layout.raum.raumtyp) if r.kategorie != "hart"]
+    weich = [r for r in anwendbare_regeln(layout.raum.raumtyp) if r.kategorie not in ("hart", "alltag")]
     basis = {r.id: (gewichte or {}).get(r.id, r.gewicht) for r in weich}
     titel = {r.id: r.titel for r in weich}
 

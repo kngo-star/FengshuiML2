@@ -404,13 +404,124 @@ def _diagnose_speichern(pfad: str, rgb: np.ndarray, erk: list, v: Vermessung, da
 # Mindestgewinn je Änderung. „gross“: Nutzer wollen eine echte Neuanordnung sehen, keine 30-cm-Schubser
 # (Feedback Dez. 2026: „nicht nur minimal Bewegung“).
 UMSTELLEN = {
-    "gross": {"preis_pro_meter": 0.15, "preis_drehung": 0.2, "grundpreis": 0.3, "min_gewinn": 0.8, "neu_planen": True},
+    "gross": {"preis_pro_meter": 0.15, "preis_drehung": 0.2, "grundpreis": 0.3, "min_gewinn": 0.8, "neu_planen": True,
+              "neustarts": 1},            # der systematische Plan findet es fast immer; mehr Zufallsläufe kosteten nur Zeit
     "wenig": {"preis_pro_meter": 1.0, "preis_drehung": 1.0, "grundpreis": 2.0, "min_gewinn": 3.0},
 }
 # Strafe für Möbel in Bereiche, die das Foto nicht zeigt (dort könnte etwas stehen): beim kompletten Neuordnen
 # nur ein Abschlag, sonst darf das Bett nie an die Wand neben der Kamera – auch wenn sie dort frei ist.
 UNSICHTBAR_GEWICHT = {"gross": 4.0, "wenig": 40.0}
 HINDERNIS_GEWICHT = 20.0      # je Möbel × Anteil auf einem Hindernis (Heizkörper, Pfosten …)
+
+
+def anordnen(v: Vermessung, erk: list, bewohner=None, gewichte: Optional[dict] = None, umstellen: str = "gross",
+             preis_pro_meter: float = 1.0, profil: Optional[dict] = None, tuer_geschaetzt: Optional[bool] = None) -> dict:
+    """Die vorhandenen Möbel besser stellen und auswerten – ohne Foto-Modelle, darum schnell (Sekunden). Nur das läuft neu, wenn
+    sich Tür, Raumtyp oder Bettmaß ändern."""
+    import time
+
+    from .alltag import Merker, kompromisse, pruefe, tuer_einfluss
+    from .analyse import analysiere
+    from .einrichten import TUER_ORTE, tuer_orte_waende, tuer_unsicher
+    from .foto import foto_empfehlungen, zu_profil
+    from .optimierer import korrigiere
+    if not any(not m.ist_wandobjekt and not m.ist_deckenobjekt for m in v.layout.moebel):
+        raise ValueError("Keine Möbel erkannt – ist das ein Zimmerfoto? Bett, Sofa, Schreibtisch o. Ä. "
+                         "sollten gut sichtbar sein.")
+    start = time.perf_counter()
+    ist = v.fuer_optimierer()
+    if bewohner is not None:
+        ist.bewohner = bewohner
+    aufwand = UMSTELLEN.get(umstellen, UMSTELLEN["wenig"])
+    if umstellen == "wenig":
+        aufwand = dict(aufwand, preis_pro_meter=preis_pro_meter)
+
+    def zusatzkosten(lay):
+        # nicht gesehene Bereiche + feste Hindernisse aus dem Foto (Heizkörper samt Freiraum, Pfosten, Nischen):
+        # ohne Letzteres stellte „Zimmer verbessern“ das Bett vor den Heizkörper
+        k = v.unsichtbar_strafe(lay, UNSICHTBAR_GEWICHT.get(umstellen, 40.0))
+        for m in lay.moebel:
+            if m.ist_wandobjekt or m.ist_deckenobjekt or m.typ in ("teppich",):
+                continue
+            k += HINDERNIS_GEWICHT * v.hindernis_anteil(m.rechteck)
+        return k
+
+    merker = Merker()
+    neu, e_neu, aenderungen, e_ist = korrigiere(ist, gewichte, **aufwand, ausgabe=False, zusatzkosten=zusatzkosten,
+                                                merker=merker)
+    bild = (v.kamera.breite, v.kamera.hoehe) if v.kamera is not None else (1, 1)
+    hinweise = [(h.stufe, h.regel, h.text) for h in foto_empfehlungen(erk, bild, v.layout.raum.raumtyp)]
+    profil_foto = {k: w for k, w in zu_profil(erk, v.layout.raum.raumtyp).items() if w is not None}
+    profil_foto.update(profil or {})
+    wandnamen = {w: TUER_ORTE[o] for o, w in tuer_orte_waende(v).items()}
+    geschaetzt = tuer_unsicher(v) if tuer_geschaetzt is None else tuer_geschaetzt
+    alltag_ist, alltag_neu = pruefe(ist, wandnamen), pruefe(neu, wandnamen)
+    try:
+        einfluss = tuer_einfluss(v, neu) if geschaetzt else None
+    except Exception as fehler:                             # nur ein Zusatz – darf den Vorschlag nie verhindern
+        print(f"Hinweis: Einfluss der Tür nicht geprüft ({fehler}).")
+        einfluss = None
+    return {"vermessung": v, "erkennungen": erk, "ist": ist, "layout_neu": neu, "vorher": e_ist, "nachher": e_neu,
+            "aenderungen": aenderungen, "raumtyp": v.layout.raum.raumtyp, "wandnamen": wandnamen,
+            "alltag_vorher": alltag_ist, "alltag_nachher": alltag_neu,
+            "kompromisse": kompromisse(neu, e_neu, merker, alltag_neu), "tuer_geschaetzt": geschaetzt, "tuer_einfluss": einfluss,
+            "analyse": analysiere(ist, e_ist, neu, e_neu, aenderungen, hinweise, profil=profil_foto),
+            "zeit_anordnen": time.perf_counter() - start}
+
+
+def nummern(aenderungen: list, layout: Layout) -> dict[str, int]:
+    """Nummer je umgestelltem Möbel – dieselbe in Text, Grundriss und 3D. Was mitwandert (Nachttisch, Lampe), hat keine eigene."""
+    mit = {m.name for m in layout.moebel if m.gehoert_zu}
+    return {n: i for i, n in enumerate((a.name for a in aenderungen if a.name not in mit), 1)}
+
+
+def ansichten_speichern(r: dict, stamm: str, ordner: str) -> dict:
+    """2D-Grundriss (heute | Vorschlag) und 3D-Ansicht aus einem anordnen()-Ergebnis."""
+    import os
+
+    from .kurzbericht import raum_text, raummass
+    from .viewer3d import viewer_speichern
+    from .visualisierung import zeichne_vergleich
+    v, ist, neu = r["vermessung"], r["ist"], r["layout_neu"]
+    raum = v.layout.raum
+    dateien = {"grundriss": os.path.join(ordner, f"{stamm}_grundriss.png"), "ansicht_3d": os.path.join(ordner, f"{stamm}_3d.html")}
+    zeichne_vergleich(ist, neu, nummern(r["aenderungen"], neu), dateien["grundriss"],
+                      (f"Heute – Score {r['vorher'].score:.0f}", f"Vorschlag – Score {r['nachher'].score:.0f}"), r["wandnamen"],
+                      r["tuer_geschaetzt"], v.kamera_pos, v.geschaetzte_waende)
+    try:
+        viewer_speichern(dateien["ansicht_3d"], ist, neu, titel=f"Dein {raum_text(raum.raumtyp)} in 3D",
+                         untertitel=raummass(v) + " · aus deinem Foto vermessen"
+                         + (" · Tür nur geschätzt" if r["tuer_geschaetzt"] else ""),
+                         score_heute=r["vorher"].score, score_vorschlag=r["nachher"].score, kamera=v,
+                         aenderungen=[a for a in r["aenderungen"] if a.name in nummern(r["aenderungen"], neu)])
+    except Exception as fehler:
+        print(f"Hinweis: 3D-Ansicht nicht erzeugt ({fehler}).")
+    return dateien
+
+
+def fotos_speichern(r: dict, pfad: str, ordner: str, zeigen: bool = False) -> dict:
+    """Das Foto mit den Möbeln an der neuen Stelle (Lücken füllt LaMa – auf der CPU der langsamste Schritt), die Erklär-Version,
+    die Übersicht und die Diagnose-Dateien."""
+    import os
+
+    from PIL import Image
+
+    from .foto3d import kamera_aus_foto
+    v, neu, aenderungen = r["vermessung"], r["layout_neu"], r["aenderungen"]
+    _, rgb = kamera_aus_foto(pfad)
+    korr, erkl, legende = korrigiere_foto(rgb, v, neu, aenderungen)
+    stamm = os.path.splitext(os.path.basename(pfad))[0]
+    dateien = {k: os.path.join(ordner, f"{stamm}_{n}") for k, n in (
+        ("korrigiert", "korrigiert.jpg"), ("aenderungen", "aenderungen.jpg"), ("vorher_nachher", "vorher_nachher.png"),
+        ("erkennung", "erkennung.jpg"), ("erkennungen", "erkennungen.json"), ("grundriss_code", "grundriss.py"),
+        ("diagnose", "diagnose.txt"))}
+    _diagnose_speichern(pfad, rgb, r["erkennungen"], v, dateien)
+    Image.fromarray(korr).save(dateien["korrigiert"], quality=92)
+    Image.fromarray(erkl).save(dateien["aenderungen"], quality=92)
+    vorher_nachher(rgb, erkl, korr, legende, r["vorher"].score, r["nachher"].score, datei=dateien["vorher_nachher"],
+                   zeigen=zeigen, analyse_zeilen=r["analyse"].kurz(7), nicht_pruefbar=r["analyse"].nicht_pruefbar,
+                   grundriss=(v, neu, aenderungen))
+    return {"korrigiert": korr, "erklaerung": erkl, "legende": legende, "dateien": dateien}
 
 
 def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "ausgabe",
@@ -432,9 +543,7 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
     <name>_vorher_nachher.png (alles nebeneinander mit Erklärung).
     """
     import os
-    from PIL import Image
-    from .foto3d import kamera_aus_foto, zimmer_aus_foto
-    from .optimierer import korrigiere
+    from .foto3d import zimmer_aus_foto
 
     os.makedirs(ausgabe_ordner, exist_ok=True)
     if vermessung is not None:              # (Vermessung, Erkennungen) von einem früheren zimmer_aus_foto-Aufruf
@@ -452,59 +561,8 @@ def foto_korrigieren(pfad: str, raumtyp: str = "auto", ausgabe_ordner: str = "au
     if not stelle and tuer and tuer not in ("auto", "frage"):
         from .einrichten import tuer_setzen     # „in_tuer“ / „hinten“ / „links“ / … – wie beim Einrichten
         tuer_setzen(v, tuer, tuer_lage or "nah", tuer_abstand or 0.0)
-    if not any(not m.ist_wandobjekt and not m.ist_deckenobjekt for m in v.layout.moebel):
-        raise ValueError("Keine Möbel erkannt – ist das ein Zimmerfoto? Bett, Sofa, Schreibtisch o. Ä. "
-                         "sollten gut sichtbar sein.")
-    _, rgb = kamera_aus_foto(pfad)
-    ist = v.fuer_optimierer()
-    if bewohner is not None:
-        ist.bewohner = bewohner
-    aufwand = UMSTELLEN.get(umstellen, UMSTELLEN["wenig"])
-    if umstellen == "wenig":
-        aufwand = dict(aufwand, preis_pro_meter=preis_pro_meter)
-    def zusatzkosten(lay):
-        # nicht gesehene Bereiche + feste Hindernisse aus dem Foto (Heizkörper samt Freiraum, Pfosten, Nischen):
-        # ohne Letzteres stellte „Zimmer verbessern“ das Bett vor den Heizkörper
-        k = v.unsichtbar_strafe(lay, UNSICHTBAR_GEWICHT.get(umstellen, 40.0))
-        for m in lay.moebel:
-            if m.ist_wandobjekt or m.ist_deckenobjekt or m.typ in ("teppich",):
-                continue
-            k += HINDERNIS_GEWICHT * v.hindernis_anteil(m.rechteck)
-        return k
-
-    neu, e_neu, aenderungen, e_ist = korrigiere(ist, gewichte, **aufwand, ausgabe=False, zusatzkosten=zusatzkosten)
-    korr, erkl, legende = korrigiere_foto(rgb, v, neu, aenderungen)
-    from .analyse import analysiere
-    from .foto import foto_empfehlungen
-    hinweise = [(h.stufe, h.regel, h.text) for h in
-                foto_empfehlungen(erk, (rgb.shape[1], rgb.shape[0]), v.layout.raum.raumtyp)]
-    from .foto import zu_profil
-    profil_foto = {k: w for k, w in zu_profil(erk, v.layout.raum.raumtyp).items() if w is not None}
-    profil_foto.update(profil or {})
-    analyse = analysiere(ist, e_ist, neu, e_neu, aenderungen, hinweise, profil=profil_foto)
+    r = anordnen(v, erk, bewohner, gewichte, umstellen, preis_pro_meter, profil)
     stamm = os.path.splitext(os.path.basename(pfad))[0]
-    dateien = {"korrigiert": os.path.join(ausgabe_ordner, f"{stamm}_korrigiert.jpg"),
-               "aenderungen": os.path.join(ausgabe_ordner, f"{stamm}_aenderungen.jpg"),
-               "vorher_nachher": os.path.join(ausgabe_ordner, f"{stamm}_vorher_nachher.png"),
-               "erkennung": os.path.join(ausgabe_ordner, f"{stamm}_erkennung.jpg"),
-               "erkennungen": os.path.join(ausgabe_ordner, f"{stamm}_erkennungen.json"),
-               "grundriss_code": os.path.join(ausgabe_ordner, f"{stamm}_grundriss.py"),
-               "diagnose": os.path.join(ausgabe_ordner, f"{stamm}_diagnose.txt"),
-               "ansicht_3d": os.path.join(ausgabe_ordner, f"{stamm}_3d.html")}
-    _diagnose_speichern(pfad, rgb, erk, v, dateien)
-    Image.fromarray(korr).save(dateien["korrigiert"], quality=92)
-    Image.fromarray(erkl).save(dateien["aenderungen"], quality=92)
-    vorher_nachher(rgb, erkl, korr, legende, e_ist.score, e_neu.score, datei=dateien["vorher_nachher"],
-                   zeigen=zeigen, analyse_zeilen=analyse.kurz(7), nicht_pruefbar=analyse.nicht_pruefbar,
-                   grundriss=(v, neu, aenderungen))
-    try:                                    # 3D-Ansicht zum Drehen (heute ↔ Vorschlag) – ein Extra
-        from .viewer3d import viewer_speichern
-        raum = v.layout.raum
-        viewer_speichern(dateien["ansicht_3d"], ist, neu, titel=f"Dein Zimmer ({raum.raumtyp}) in 3D",
-                         untertitel=f"ca. {raum.breite:.1f} × {raum.tiefe:.1f} m · vermessen aus deinem Foto",
-                         score_heute=e_ist.score, score_vorschlag=e_neu.score, kamera=v, aenderungen=aenderungen)
-    except Exception as fehler:
-        print(f"Hinweis: 3D-Ansicht nicht erzeugt ({fehler}).")
-    return {"vermessung": v, "vorher": e_ist, "nachher": e_neu, "layout_neu": neu,
-            "aenderungen": aenderungen, "legende": legende, "korrigiert": korr, "erklaerung": erkl,
-            "raumtyp": v.layout.raum.raumtyp, "dateien": dateien, "analyse": analyse}
+    ansichten = ansichten_speichern(r, stamm, ausgabe_ordner)
+    fotos = fotos_speichern(r, pfad, ausgabe_ordner, zeigen)
+    return {**r, **fotos, "dateien": {**ansichten, **fotos["dateien"]}}

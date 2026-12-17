@@ -22,7 +22,7 @@ ANZAHL_VORSCHLAEGE = 8
 
 def _anderer_geschmack(gewichte, rng):
     """Zufällig veränderte Gewichte der weichen Regeln: ein „anderer Geschmack“ (manche Regeln egal, manche 3×)."""
-    basis = {r.id: (gewichte or {}).get(r.id, r.gewicht) for r in REGELN if r.kategorie != "hart"}
+    basis = {r.id: (gewichte or {}).get(r.id, r.gewicht) for r in REGELN if r.kategorie not in ("hart", "alltag")}
     return {k: w * rng.choice([0.0, 0.5, 1.0, 2.0, 3.0]) for k, w in basis.items()}
 
 

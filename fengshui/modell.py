@@ -65,6 +65,7 @@ class Oeffnung:
     bruestung: float = 0.0   # Fenster: Höhe der Fensterbank über Boden (m)
     hoehe: float = 2.0
     haupttuer: bool = True   # die Zimmertür, durch die man hereinkommt
+    geschaetzt: bool = False # nicht im Foto gesehen, nur angenommen („du standest beim Foto in der Tür“)
 
     @property
     def bis(self) -> float:

@@ -231,7 +231,7 @@ def test_regel_ids_eindeutig_und_vollstaendig():
     for r in REGELN:
         assert r.titel and r.beschreibung and r.quelle, f"{r.id}: Titel/Beschreibung/Quelle fehlt"
         assert r.gewicht > 0, f"{r.id}: Gewicht muss > 0 sein"
-        assert r.kategorie in {"hart", "kommando", "chi", "zonen", "stil"}, f"{r.id}: unbekannte Kategorie"
+        assert r.kategorie in {"hart", "alltag", "kommando", "chi", "zonen", "stil"}, f"{r.id}: unbekannte Kategorie"
 
 
 def test_buchregeln_verweisen_auf_existierende_pruefungen():
@@ -350,7 +350,7 @@ def test_herkunft_buch_oder_menschenverstand():
         if r.herkunft == "buch":
             assert r.id in verknuepft, f"{r.id} heißt 'Buch', ist aber mit keiner Buchregel verknüpft"
         else:
-            assert r.kategorie == "hart" or r.gewicht <= 1.0, f"{r.id}: Menschenverstand-Regeln sollen das Buch nicht übertönen"
+            assert r.kategorie in ("hart", "alltag") or r.gewicht <= 1.0, f"{r.id}: Menschenverstand-Regeln sollen das Buch nicht übertönen"
 
 
 def test_runde1_feedback_wird_erkannt():

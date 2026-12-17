@@ -29,8 +29,11 @@ die Tür im Bild oder direkt hinter dir.
 """
 from __future__ import annotations
 
+import copy
+import hashlib
 import math
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -757,11 +760,16 @@ class Vermessung:
         """Gleiche Möbel, aber Nachttische/Couchtisch hängen am Hauptmöbel (für optimiere())."""
         lay = self.layout.kopie()
         moebel_verknuepfen(lay)
+        for m in lay.moebel:
+            if m.ist_deckenobjekt:           # hängt am Stromanschluss in der Decke – die Möbel weichen, nicht die Lampe
+                m.fest = True
         return lay
 
 
 NAH_AM_BETT = 0.6        # m – so nah muss ein Nachttisch am Bett stehen, um dazuzugehören
 NAH_AM_SOFA = 1.2        # m – so nah muss ein Couchtisch am Sofa stehen
+LEUCHTE_STEHT_AUF = ("nachttisch", "schreibtisch", "beistelltisch", "kommode", "sideboard", "konsole")
+NAH_AN_ABLAGE = 0.15     # m – so nah muss eine Tischleuchte an der Ablage sein, um darauf zu stehen
 
 
 def _seite_von(kind: Moebel, eltern: Moebel) -> str:
@@ -809,9 +817,16 @@ def moebel_verknuepfen(lay: Layout) -> None:
         if m.typ == "nachttisch":
             bett, d_bett = naechstes(m, betten)
             if bett is not None and d_bett <= NAH_AM_BETT:
-                m.gehoert_zu, m.seite = bett.name, _seite_von(m, bett)
+                seite = _seite_von(m, bett)
+                # je Bettseite einer – ein zweiter auf derselben Seite bleibt ein eigenes Möbel (sonst ständen beide ineinander)
+                if not any(k.gehoert_zu == bett.name and k.seite == seite for k in lay.moebel if k is not m):
+                    m.gehoert_zu, m.seite = bett.name, seite
         if m.typ == "stuhl" and tische:
             m.gehoert_zu = min(tische, key=lambda t: (t.x - m.x) ** 2 + (t.y - m.y) ** 2).name
+        if m.typ == "tischleuchte" and not m.gehoert_zu:      # zieht mit ihrem Tisch um, statt in der Luft zu bleiben
+            ablage, d = naechstes(m, [o for o in lay.moebel if o.typ in LEUCHTE_STEHT_AUF])
+            if ablage is not None and d <= NAH_AN_ABLAGE:
+                m.gehoert_zu, m.seite = ablage.name, "auf_rand" if ablage.typ == "schreibtisch" else "auf"
 
 
 def _median(st: list) -> float:
@@ -1555,7 +1570,7 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         pos = kam_pos[0] if wand in ("unten", "oben") else kam_pos[1]
         L = raum.wandlaenge(wand)
         von = float(np.clip(pos - 0.45, 0.05, L - 0.95))
-        raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), 0.9))
+        raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), 0.9, geschaetzt=True))
         hinweise.append(f"Tür hinter der Kamera angenommen (Wand '{wand}').")
     if not raum.zimmertueren:
         hinweise.append("Keine Zimmertür gefunden – bitte Tür eintragen oder `foto_von_tuer=True` setzen, "
@@ -1862,8 +1877,50 @@ def _auswerten(tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, 
     return v, erk, tiefe
 
 
-def _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_tuer,
-                       fov_grad, bekannte_breite, bekannte_tiefe, randobjekte_fest, korrekturen):
+@dataclass
+class KIBefund:
+    """Was die Modelle im Foto gesehen haben – hängt nur vom Foto ab, nicht von Raumtyp, Maßen, Tür oder Korrekturen."""
+    kam: "Kamera"
+    erk: list
+    lab: Optional[np.ndarray]
+    tiefe: np.ndarray
+    modelle: dict
+    knapp: list
+
+
+KI_SPEICHER = 4                         # Fotos – je Foto etwa 20 MB (Tiefenkarte, Flächenkarte)
+_KI: "OrderedDict[tuple, KIBefund]" = OrderedDict()
+
+
+def _foto_kennung(pfad: str) -> str:
+    with open(pfad, "rb") as f:
+        return hashlib.sha1(f.read()).hexdigest()
+
+
+def ki_schluessel(pfad: str, yolo_modell: Optional[str] = None, conf: float = 0.2, fov_grad: Optional[float] = None) -> tuple:
+    """Gleicher Schlüssel = gleiches Ergebnis der Modelle. Der Inhalt des Fotos zählt, nicht der Dateiname."""
+    from . import foto as foto_modul, segment, tempo
+    return (_foto_kennung(pfad), tempo.modus(), tiefenmodell(), yolo_modell, conf, fov_grad,
+            foto_modul.erkenne, segment.segmentiere, schaetze_tiefe)          # (Tests tauschen die Modelle aus)
+
+
+def ki_bekannt(pfad: str) -> bool:
+    """Wurde dieses Foto schon analysiert? Dann braucht eine Änderung an Tür, Raumtyp oder Maßen keine Modelle mehr."""
+    try:
+        return ki_schluessel(pfad) in _KI
+    except OSError:
+        return False
+
+
+def _ki_auswerten(uhr, tmp, rgb, pfad, kam, yolo_modell, conf, fov_grad) -> KIBefund:
+    """Alle Modelle einmal über das Foto laufen lassen – oder das gemerkte Ergebnis nehmen (als Kopie: die Vermessung trägt
+    in die Erkennungen ein, was sie verworfen hat)."""
+    schluessel = ki_schluessel(pfad, yolo_modell, conf, fov_grad)
+    if schluessel in _KI:
+        _KI.move_to_end(schluessel)
+        b = _KI[schluessel]
+        modelle = dict(b.modelle, **{"Zwischenspeicher": "ok: Foto war schon analysiert, Modelle nicht neu gerechnet"})
+        return KIBefund(copy.copy(b.kam), copy.deepcopy(b.erk), b.lab, b.tiefe, modelle, list(b.knapp))
     from . import foto as foto_modul
     from . import tempo
     from .foto import erkenne
@@ -1887,15 +1944,27 @@ def _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kam
     erk = segment.einbauschraenke(list(erk))
     if lab is not None:
         erk = list(erk) + segment.erkennungen_aus_segmentierung(lab, erk, tueren=segment.TUEREN_UEBERNEHMEN)
+    with uhr("Tiefe"):
+        tiefe = schaetze_tiefe(rgb, kam=kam)
+    modelle["Tiefe"] = kam.tiefe_status or "ok"
+    if not any(m.startswith("AUSFALL") for m in modelle.values()):       # ein Ausfall (kein Internet …) wird neu versucht
+        _KI[schluessel] = KIBefund(copy.copy(kam), copy.deepcopy(list(erk)), lab, tiefe, dict(modelle), list(knapp))
+        while len(_KI) > KI_SPEICHER:
+            _KI.popitem(last=False)
+    return KIBefund(kam, list(erk), lab, tiefe, modelle, knapp)
+
+
+def _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kamera_in_ecke, foto_von_tuer,
+                       fov_grad, bekannte_breite, bekannte_tiefe, randobjekte_fest, korrekturen):
+    b = _ki_auswerten(uhr, tmp, rgb, pfad, kam, yolo_modell, conf, fov_grad)
+    kam, erk, lab, tiefe, modelle, knapp = b.kam, b.erk, b.lab, b.tiefe, b.modelle, b.knapp
     if korrekturen:
         from .foto import korrekturen_anwenden
         erk = korrekturen_anwenden(erk, korrekturen)
     if raumtyp in (None, "", "auto"):
         from .foto import raumtyp_erkennen
         raumtyp = raumtyp_erkennen(erk)
-    with uhr("Tiefe"):
-        tiefe = schaetze_tiefe(rgb, kam=kam)
-    winkel_hinweis, modelle["Tiefe"] = None, kam.tiefe_status or "ok"
+    winkel_hinweis = None
     if kam.geschaetzt and not (bekannte_breite and bekannte_tiefe):
         winkel = kam.geschaetzt                  # MoGe-2 sieht den Bildwinkel im Foto: typisch 3° daneben, 70° geraten: 13°
         kam = kamera_mit_bildwinkel(kam, winkel)
@@ -1945,6 +2014,7 @@ def _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kam
         from .raumform import umriss_eintragen
         umriss_eintragen(v, lab)
     v.hinweise += luecken_schliessen(v)      # Möbel vor verdeckter Lücke an die Wand (Perspektive)
+    v.hinweise += tuer_neben_moebel(v)       # wo heute ein Möbel steht, ist keine Tür
     fenster_annehmen(v)                      # kein Fenster gefunden: das Übliche annehmen (und in der App fragen)
     himmelsrichtung_setzen(v, pfad)          # Kompass aus dem Foto, falls das Handy ihn gespeichert hat
     from .diagnose import protokoll_erstellen
@@ -2173,6 +2243,37 @@ GROSSES_MOEBEL = 0.6      # m² – kleinere Stücke (Nachttisch, Hocker) weiche
 WAND_ANKER_FLAECHE = 1.0  # m² – so große Möbel (Bett, Sofa, Schrank) dürfen die Lage der Wand korrigieren
 WAND_MAX_KUERZEN = 1.0    # m – um höchstens so viel wird eine Raumseite gekürzt
 BODEN_RAND = 0.05         # m – Abstand der Wand hinter dem letzten sichtbaren Bodenpunkt
+
+
+def tuer_neben_moebel(v: "Vermessung") -> list[str]:
+    """Eine nur ANGENOMMENE Tür (hinter der Kamera) darf nicht dort liegen, wo heute ein Möbel steht: Das Möbel ist im Foto
+    zu sehen, die Tür nicht. Sie rückt an derselben Wand zur nächsten freien Stelle – so weit, dass die Kamera noch in der
+    Türöffnung steht. (WG-Zimmer Dez. 2026: Die angenommene Tür schlug in die Kommode, darum galt das Zimmer schon
+    heute als „nicht machbar“.) Gibt es keine freie Stelle, bleibt die Annahme."""
+    from .geometrie import ueberlappung
+    from .modell import FLACH
+    from .regeln import eingang_zone
+    raum = v.layout.raum
+    tuer = next((o for o in raum.oeffnungen if o.typ == "tuer" and o.geschaetzt), None)
+    if tuer is None:
+        return []
+    boden = [m for m in v.layout.moebel if not m.ist_wandobjekt and m.typ not in FLACH]
+
+    def im_weg(von: float) -> list:
+        probe = Oeffnung("tuer", tuer.wand, von, tuer.breite)
+        return [m for m in boden if ueberlappung(eingang_zone(probe, raum), m.rechteck) > 0.01]
+    stoert = im_weg(tuer.von)
+    if not stoert:
+        return []
+    kam = v.kamera_pos[0] if tuer.wand in ("unten", "oben") else v.kamera_pos[1]
+    bis = raum.wandlaenge(tuer.wand) - tuer.breite
+    for k in range(1, int(tuer.breite / 0.05) + 1):
+        for von in (round(tuer.von + 0.05 * k, 2), round(tuer.von - 0.05 * k, 2)):
+            if 0.0 <= von <= bis and von - 0.1 <= kam <= von + tuer.breite + 0.1 and not im_weg(von):
+                alt, tuer.von = tuer.von, von
+                return [f"Angenommene Tür um {abs(von - alt) * 100:.0f} cm verschoben – dort steht heute "
+                        f"{', '.join(m.name for m in stoert)}."]
+    return []
 
 
 def _wand_heranziehen(v: "Vermessung", m, achse: int, alle) -> Optional[str]:

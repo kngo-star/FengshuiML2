@@ -23,8 +23,8 @@ LEICHTES = {"stuhl", "hocker", "beistelltisch", "tischleuchte", "stehleuchte", "
 KOPF_LAGEN = {"gegenüber": 0, "links": 90, "rechts": -90, "vorn bei mir": 180}     # Grad zur Blickrichtung
 WAND_NAH = 0.1             # m – so nah an einer Wand gilt das Bett als angestellt
 KOPF_AN_WAND = 1.0         # m – nach einer Antwort zum Kopfende: bis zu dieser Lücke an die Wand rücken
-GRUNDRISS_TEXT = ("📐 **Hast du einen Grundriss oder eine Skizze von oben?** Dann trag Breite und Tiefe unter "
-                  "„⚙️ Genauer machen“ ein und tippe im Plan auf die Wand mit der Tür – genauer geht es nicht.")
+GRUNDRISS_TEXT = ("📐 **Hast du einen Grundriss oder eine Skizze von oben?** Dann trag oben Breite und Tiefe "
+                  "ein und tippe im Plan auf die Wand mit der Tür – genauer geht es nicht.")
 
 
 # ---------------------------------------------------------------------------------------------- Bett
@@ -44,7 +44,7 @@ def bett_frage(v) -> Optional[str]:
         return None
     r = v.layout.raum
     anteil = b.breite * b.tiefe / max(r.breite * r.tiefe, 0.1)
-    t = (f"🛏 **Bett gemessen: {b.breite:.2f} × {b.tiefe:.2f} m** (Breite × Länge, {anteil:.0%} der Zimmerfläche"
+    t = (f"🛏 **Bett gemessen: {b.breite * 100:.0f} × {b.tiefe * 100:.0f} cm** (Breite × Länge, {anteil:.0%} der Zimmerfläche"
          f"{'; ' + b.notiz if b.notiz else ''}).")
     if "richtung" in b.unsicher:
         t += (" ⚠ Im Foto ist nur eine Ecke zu sehen – **ob es längs oder quer liegt, kann ich nicht erkennen.** "
@@ -156,7 +156,7 @@ def unklar(v) -> list[str]:
 @dataclass
 class ZimmerOption:
     """Eine Annahme über das, was das Foto nicht zeigt (wo die Tür ist, wie weit die verdeckte Wand weg ist) – gezeigt
-    an DEINEM Zimmer, so wie es heute ist. Umgestellt wird erst nach dem grünen Knopf, und dann nur Möbel: Wände,
+    an DEINEM Zimmer, so wie es heute ist. Umgestellt wird erst nach „✨ Zimmer verbessern“, und dann nur Möbel: Wände,
     Türen und Fenster bleiben, wo sie sind (Nutzer-Feedback Dez. 2026: Die Optionen sahen aus wie Zimmer aus anderen
     Häusern, weil die Engine jedes komplett neu eingerichtet hatte)."""
     wahl: dict                       # titel, stelle (Tür), breite, wand + um (Raum größer) → option_anwenden
@@ -295,7 +295,7 @@ def zimmer_optionen(v, raumtyp: Optional[str] = None, personen: int = 1, pflanze
                     arbeitsplatz: Optional[bool] = None, ordner: Optional[str] = None) -> list[ZimmerOption]:
     """Drei Annahmen zu dem, was das Foto nicht zeigt: Tür an verschiedenen Stellen, verdeckte Wand verschieden weit
     weg. Jede zeigt das Zimmer, wie es heute ist – nichts wird neu eingerichtet. (personen/pflanzen/arbeitsplatz:
-    bleiben für Aufrufer erhalten, gelten aber erst für den Vorschlag nach dem grünen Knopf.)"""
+    bleiben für Aufrufer erhalten, gelten aber erst für den Vorschlag nach „✨ Zimmer verbessern“.)"""
     from .engine import load_config
     from .engine import plot
     from .engine.adapter import from_legacy_layout
@@ -331,6 +331,6 @@ def optionen_text(v, optionen: list[ZimmerOption]) -> str:
         t += ("\n\n**Kein Grundriss da?** Dann tippe unten die Option an, die deinem Zimmer am nächsten kommt "
               "(rot = Tür, blau = Fenster, gestrichelt umrandet = deine Möbel). Die Bilder zeigen dein Zimmer, wie es "
               "heute ist – sie fragen nur, wo die Tür ist und wie weit die nicht sichtbare Wand weg ist. Umgestellt "
-              "wird erst nach dem grünen Knopf, und nur Möbel:\n" +
+              "wird erst nach dem Klick auf ✨, und nur Möbel:\n" +
               "\n".join(f"- **{o.titel}** – {'; '.join(o.annahmen) or 'Raum wie gemessen'}" for o in optionen))
     return t

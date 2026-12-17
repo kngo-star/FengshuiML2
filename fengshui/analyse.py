@@ -16,7 +16,7 @@ from .buchregeln import BuchRegel, abdeckung, abgeleitetes_profil, pruefe_profil
 from .erklaerungen import FOTO_ERKLAERUNG, erklaerung
 from .modell import Layout
 
-KATEGORIE_NAME = {"hart": "Praktisch", "kommando": "Kommandoposition", "chi": "Chi-Fluss",
+KATEGORIE_NAME = {"hart": "Praktisch", "alltag": "Alltag", "kommando": "Kommandoposition", "chi": "Chi-Fluss",
                   "zonen": "Zonen", "stil": "Gestaltung", "ausstattung": "Ausstattung"}
 PRIO_SCHWERE = {1: 1.6, 2: 0.9, 3: 0.4}
 NUR_WOHNUNG = {"wohnung", "garten", "balkon", "unterwegs"}
@@ -203,12 +203,12 @@ def analysiere(ist: Layout, e_ist: Ergebnis, neu: Optional[Layout] = None, e_neu
                                       [br.wenn[:1].upper() + br.wenn[1:]], [], br.warum, br.abhilfe or br.dann, br,
                                       umstellbar=False))
 
-    a.probleme.sort(key=lambda p: (p.geloest, -(p.kategorie == "hart"), -p.schwere))
+    a.probleme.sort(key=lambda p: (p.geloest, -(p.kategorie == "hart"), -(p.kategorie == "alltag"), -p.schwere))
 
     # ---------- 3. Was schon gut ist
     vorhanden = {m.typ for m in ist.moebel}
     for r in e_ist.regeln:
-        if e_ist.befunde[r.id] or r.kategorie == "hart":
+        if e_ist.befunde[r.id] or r.kategorie in ("hart", "alltag"):
             continue
         buch = regeln_zu_pruefung(r.id, rt)
         if not buch:

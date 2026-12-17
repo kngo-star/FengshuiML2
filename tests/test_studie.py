@@ -96,7 +96,7 @@ def test_relativer_score_und_formel():
     assert relativer_score(50, 100) == 50 and relativer_score(120, 100) == 100 and relativer_score(5, 0) == 0
     lay = layout(raum(), frei(bett(), 2.0, 2.0, 180), frei(schreibtisch(), 3.2, 0.4, 0))
     erg = bewerte(lay)
-    summe = sum(r.gewicht * erg.strafen[r.id] for r in erg.regeln if r.kategorie != "hart")
+    summe = sum(r.gewicht * erg.strafen[r.id] for r in erg.regeln if r.kategorie not in ("hart", "alltag"))
     assert abs(score_aus_summe(summe) - erg.score) < 1e-9        # gleiche Formel wie bewertung.py
 
 

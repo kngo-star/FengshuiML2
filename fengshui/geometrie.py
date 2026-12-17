@@ -261,54 +261,169 @@ def anteil_im_polygon(r: Rect, poly: list[Punkt], n: int = 6) -> float:
 
 
 # ---------------------------------------------------------------- Laufwege
-def erreichbarkeit(layout: Layout, ziele: list[Punkt], aufloesung: float = 0.1,
-                   durchgang: float = 0.6) -> list[bool]:
-    """Breitensuche auf einem Raster: Sind die Zielpunkte von der Haupttür aus
-    mit einem Durchgang von `durchgang` Metern erreichbar?"""
-    raum = layout.raum
-    t = raum.haupttuer
-    if t is None:
+GEHWEG = 0.6               # m – so breit soll jeder Weg im Zimmer sein
+REICHWEITE = 0.25          # m – so weit neben der Person darf ein Ziel liegen und gilt noch als erreicht
+KARTE_ZELLE = 0.05         # m – Raster der Laufkarte (höchstens; die Zellen teilen den Raum genau auf, darum sieht die Karte
+                           # ein gedrehtes oder gespiegeltes Zimmer gleich)
+EINGANG_STREIFEN = 0.65    # m – bis hierhin steht man nach dem Hereinkommen …
+EINGANG_SEITE = 0.15       # m – … und so weit neben der Türmitte
+
+
+class Laufkarte:
+    """Wo kommt eine Person hin, die `durchgang` Meter Platz braucht? EINE Karte für alle Wege-Fragen (harte Regel H04,
+    Alltags-Prüfung, freie Bodenfläche) – so können sich die Prüfungen nicht widersprechen.
+
+    frei[i, j]: Die Person kann mit ihrer Mitte in dieser Zelle stehen. da[i, j]: … und kommt von der Zimmertür dorthin.
+    Möbel werden um den halben Durchgang vergrößert; die runden Ecken sind durch fünf Rechtecke angenähert (viel
+    schneller als ein Abstand je Zelle, höchstens 4 cm daneben – und nur an Ecken)."""
+    ECKEN = ((1.0, 0.0), (0.92, 0.38), (0.71, 0.71), (0.38, 0.92), (0.0, 1.0))
+
+    def __init__(self, raum: Raum, rechtecke: list[Rect], durchgang: float = GEHWEG, zelle: float = KARTE_ZELLE):
+        import numpy as np
+        self.raum, self.radius = raum, durchgang / 2
+        self.rechtecke = rechtecke
+        self.nx, self.ny = max(1, math.ceil(raum.breite / zelle - 1e-6)), max(1, math.ceil(raum.tiefe / zelle - 1e-6))
+        self.zx, self.zy = raum.breite / self.nx, raum.tiefe / self.ny
+        r = self.radius
+        self.frei = np.zeros((self.nx, self.ny), bool)
+        self.frei[self._zellen((r, r, raum.breite - r, raum.tiefe - r), True)] = True
+        for x1, y1, x2, y2 in rechtecke:
+            for fx, fy in self.ECKEN:
+                self.frei[self._zellen((x1 - fx * r, y1 - fy * r, x2 + fx * r, y2 + fy * r))] = False
+        self.da = self._von_der_tuer()
+
+    def _zellen(self, r: Rect, mit_rand: bool = False) -> tuple[slice, slice]:
+        """Zellen, deren Mitte in diesem Rechteck liegt (mit_rand: genau auf dem Rand zählt mit)."""
+        e = -1e-6 if mit_rand else 1e-6
+        aus = []
+        for von, bis, z, n in ((r[0], r[2], self.zx, self.nx), (r[1], r[3], self.zy, self.ny)):
+            a = math.ceil((von + e) / z - 0.5)
+            b = math.floor((bis - e) / z - 0.5) + 1
+            aus.append(slice(min(max(a, 0), n), min(max(b, 0), n)))
+        return aus[0], aus[1]
+
+    def _start(self):
+        t = self.raum.haupttuer
+        if t is None:
+            return None
+        b, d, s, m = self.raum.breite, self.raum.tiefe, EINGANG_STREIFEN, (t.von + t.bis) / 2
+        von, bis = m - EINGANG_SEITE, m + EINGANG_SEITE
+        return self._zellen({"unten": (von, 0.0, bis, s), "oben": (von, d - s, bis, d), "links": (0.0, von, s, bis),
+                             "rechts": (b - s, von, b, bis)}[t.wand], True)
+
+    def _von_der_tuer(self):
+        import numpy as np
+        start = self._start()
+        if start is None:                          # keine Tür bekannt: alles Freie gilt als erreichbar (wie bisher)
+            return self.frei.copy()
+        if not self.frei[start].any():
+            return np.zeros_like(self.frei)
+        try:
+            from scipy.ndimage import label
+            teile, _ = label(self.frei)
+            nummern = np.unique(teile[start])
+            nummern = nummern[nummern > 0]
+            return teile == nummern[0] if len(nummern) == 1 else np.isin(teile, nummern)
+        except ImportError:                        # ohne scipy: gleiche Suche in reinem Python
+            da = np.zeros_like(self.frei)
+            frei, (sx, sy) = self.frei.tolist(), start
+            q = deque((i, j) for i in range(sx.start, sx.stop) for j in range(sy.start, sy.stop) if frei[i][j])
+            for i, j in q:
+                da[i, j] = True
+                frei[i][j] = False
+            while q:
+                i, j = q.popleft()
+                for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                    if 0 <= a < self.nx and 0 <= b < self.ny and frei[a][b]:
+                        frei[a][b] = False
+                        da[a, b] = True
+                        q.append((a, b))
+            return da
+
+    def erreicht_punkt(self, p: Punkt, reichweite: Optional[float] = None) -> bool:
+        """Kommt man so nah an den Punkt, dass man ihn benutzen kann?"""
+        w = self.radius + REICHWEITE if reichweite is None else reichweite
+        sx, sy = self._zellen((p[0] - w, p[1] - w, p[0] + w, p[1] + w), True)
+        teil = self.da[sx, sy]
+        if not teil.any():
+            return False
+        i, j = teil.nonzero()
+        dx = (i + sx.start + 0.5) * self.zx - p[0]
+        dy = (j + sy.start + 0.5) * self.zy - p[1]
+        return bool((dx * dx + dy * dy <= w * w + 1e-9).any())
+
+    def erreicht_zone(self, zone: Rect) -> bool:
+        """Kann man (mit der Körpermitte) irgendwo in diesem Rechteck stehen?"""
+        return bool(self.da[self._zellen(zone, True)].any())
+
+    def belegt(self):
+        import numpy as np
+        b = np.zeros((self.nx, self.ny), bool)
+        for r in self.rechtecke:
+            b[self._zellen(r)] = True
+        return b
+
+    def gehflaeche(self):
+        """Bodenfläche, über die man beim Herumgehen läuft (nicht nur die Körpermitte). Raster wie frei/da."""
+        import numpy as np
+        k = int(round(self.radius / min(self.zx, self.zy)))
+        s = np.zeros((self.nx + 2 * k + 1, self.ny + 2 * k + 1), np.int32)      # Summentabelle: Fenstersumme ohne Schleife
+        s[k + 1:k + 1 + self.nx, k + 1:k + 1 + self.ny] = self.da
+        s = s.cumsum(0).cumsum(1)
+        s = np.pad(s, ((0, k), (0, k)), mode="edge")
+        n, m, w = self.nx, self.ny, 2 * k + 1
+        summe = s[w:w + n, w:w + m] - s[:n, w:w + m] - s[w:w + n, :m] + s[:n, :m]
+        return (summe > 0) & ~self.belegt()
+
+    def flaechen(self) -> tuple[float, float]:
+        """(freie Bodenfläche, davon zusammenhängend begehbar) in m²."""
+        z = self.zx * self.zy
+        return float((~self.belegt()).sum()) * z, float(self.gehflaeche().sum()) * z
+
+
+def hindernisse(layout: Layout) -> list[Rect]:
+    """Alles, um das man herumgehen muss."""
+    return [m.rechteck for m in layout.moebel if not m.ist_wandobjekt and m.typ not in FLACH]
+
+
+_KARTE: tuple = (None, None)      # zuletzt gerechnete Karte: mehrere Regeln fragen dasselbe Layout nacheinander
+
+
+def laufkarte(layout: Layout, durchgang: float = GEHWEG, zelle: float = KARTE_ZELLE) -> Laufkarte:
+    global _KARTE
+    r, t = layout.raum, layout.raum.haupttuer
+    rechtecke = hindernisse(layout)
+    schluessel = (r.breite, r.tiefe, (t.wand, t.von, t.breite) if t else None, durchgang, zelle, tuple(rechtecke))
+    alt, karte = _KARTE
+    if alt != schluessel:
+        karte = Laufkarte(r, rechtecke, durchgang, zelle)
+        _KARTE = (schluessel, karte)
+    return karte
+
+
+def erreichbarkeit(layout: Layout, ziele: list[Punkt], durchgang: float = GEHWEG) -> list[bool]:
+    """Sind die Zielpunkte von der Haupttür aus mit einem Durchgang von `durchgang` Metern erreichbar?"""
+    if layout.raum.haupttuer is None:
         return [True] * len(ziele)
-    nx = int(round(raum.breite / aufloesung))
-    ny = int(round(raum.tiefe / aufloesung))
-    radius = durchgang / 2
-    hindernisse = [m.rechteck for m in layout.moebel if not m.ist_wandobjekt and m.typ not in FLACH]
-    import numpy as np
-    cx = (np.arange(nx) + 0.5) * aufloesung
-    cy = (np.arange(ny) + 0.5) * aufloesung
-    X, Y = np.meshgrid(cx, cy, indexing="ij")
-    maske = (X >= radius) & (Y >= radius) & (X <= raum.breite - radius) & (Y <= raum.tiefe - radius)
-    for r in hindernisse:
-        dx = np.maximum(np.maximum(r[0] - X, 0.0), X - r[2])
-        dy = np.maximum(np.maximum(r[1] - Y, 0.0), Y - r[3])
-        maske &= (dx * dx + dy * dy) >= radius * radius
-    frei = maske.tolist()
+    karte = laufkarte(layout, durchgang)
+    return [karte.erreicht_punkt(z) for z in ziele]
 
-    sx, sy = punkt_vor_oeffnung(t, raum, abstand=radius + 0.05)
-    start = (min(nx - 1, max(0, int(sx / aufloesung))), min(ny - 1, max(0, int(sy / aufloesung))))
-    besucht = [[False] * ny for _ in range(nx)]
-    if frei[start[0]][start[1]]:
-        q = deque([start])
-        besucht[start[0]][start[1]] = True
-        while q:
-            i, j = q.popleft()
-            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                a, b = i + di, j + dj
-                if 0 <= a < nx and 0 <= b < ny and frei[a][b] and not besucht[a][b]:
-                    besucht[a][b] = True
-                    q.append((a, b))
 
-    ergebnis = []
-    for zx, zy in ziele:
-        ok = False
-        reichweite = radius + 0.25
-        for i in range(max(0, int((zx - reichweite) / aufloesung)), min(nx, int((zx + reichweite) / aufloesung) + 1)):
-            for j in range(max(0, int((zy - reichweite) / aufloesung)), min(ny, int((zy + reichweite) / aufloesung) + 1)):
-                cx, cy = (i + 0.5) * aufloesung, (j + 0.5) * aufloesung
-                if besucht[i][j] and math.hypot(cx - zx, cy - zy) <= reichweite:
-                    ok = True
-                    break
-            if ok:
-                break
-        ergebnis.append(ok)
-    return ergebnis
+def engstelle(layout: Layout, ziel, genau: float = 0.01, zelle: float = 0.02, hoechstens: float = 1.5) -> float:
+    """Wie breit ist die engste Stelle auf dem breitesten Weg von der Tür zum Ziel (Meter, höchstens `hoechstens`)?
+    ziel: Funktion Laufkarte -> bool. 0 = kein Weg. Feines Raster, nur für den Bericht (nicht im Optimierer)."""
+    if layout.raum.haupttuer is None:
+        return hoechstens
+    rechtecke = hindernisse(layout)
+
+    def geht(breite: float) -> bool:
+        return ziel(Laufkarte(layout.raum, rechtecke, breite, zelle))
+    unten, oben = 0.1, hoechstens
+    if not geht(unten):
+        return 0.0
+    if geht(oben):
+        return oben
+    while oben - unten > genau:
+        mitte = (unten + oben) / 2
+        unten, oben = (mitte, oben) if geht(mitte) else (unten, mitte)
+    return unten

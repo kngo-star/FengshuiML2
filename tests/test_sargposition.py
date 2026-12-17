@@ -16,7 +16,7 @@ def _zimmer(bett_x: float = 1.5) -> Layout:
 
 def test_sargposition_wiegt_am_staerksten():
     k04 = regel_nach_id("K04")
-    weich = [r for r in __import__("fengshui.regeln", fromlist=["REGELN"]).REGELN if r.kategorie != "hart"]
+    weich = [r for r in __import__("fengshui.regeln", fromlist=["REGELN"]).REGELN if r.kategorie not in ("hart", "alltag")]
     assert k04.gewicht == max(r.gewicht for r in weich) and k04.gewicht >= 6
     erg = bewerte(_zimmer())
     assert erg.strafen["K04"] == 1.0 and erg.score < 50          # eine Sargposition kostet mehr als die Hälfte

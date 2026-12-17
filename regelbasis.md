@@ -2004,16 +2004,23 @@ Prüfart: 🟢 Grundriss (automatisch) · 🔵 Foto (automatisch) · 🟣 Profil
 | H05 | hart | 6.0 | **Platz für den Schreibtischstuhl** | BU-15 |
 | H06 | hart | 4.0 | **Schränke zugänglich** | OR-06 |
 | H07 | hart | 6.0 | **Wandobjekte nicht auf Türen/Fenstern** | KS-18 |
+| A01 | alltag | 120.0 | **Bewohner kommt überall hin** |  |
+| A02 | alltag | 50.0 | **Alles lässt sich bequem benutzen** |  |
+| A03 | alltag | 40.0 | **Freie Bodenfläche bleibt zusammen** |  |
+| H16 | hart | 6.0 | **Schreibtisch & Co. stehen richtig an der Wand** |  |
 | H08 | hart | 6.0 | **Schränke stehen an der Wand** |  |
 | H09 | hart | 6.0 | **Spiegel und Bilder nicht verdecken** |  |
 | H10 | hart | 6.0 | **Kein hohes Möbel vor dem Fenster** |  |
 | H11 | hart | 6.0 | **Arbeitsplatz frei benutzbar** |  |
+| H14 | hart | 6.0 | **Eingang frei** |  |
+| H15 | hart | 6.0 | **Bett steht nie frei im Raum** |  |
 | H12 | hart | 6.0 | **Vom Sofa aus fernsehen können** |  |
 | H13 | stil | 1.0 | **Sessel mit Blick zum Fernseher** |  |
 | K01 | kommando | 3.0 | **Schildkröte: feste Wand im Rücken** | GL-14, AN-01, AN-04, WZ-06, WZ-10, BU-04, SZ-19, SZ-58 |
-| K02 | kommando | 2.5 | **Kein Fenster im Rücken** | AN-02, WZ-24, BU-14, SZ-20 |
+| K02 | kommando | 4.0 | **Kein Fenster im Rücken** | AN-02, WZ-24, BU-14, SZ-20 |
+| K18 | kommando | 1.0 | **Bett nicht längs unter dem Fenster** |  |
 | K03 | kommando | 3.0 | **Tür im Blick** | AN-01, AN-03, AN-04, WZ-06, BU-04, BU-22, BU-24, SZ-23, SZ-56, SZ-58 |
-| K04 | kommando | 3.0 | **Füße nicht zur Tür (Sargposition)** | SZ-28, SZ-30 |
+| K04 | kommando | 6.0 | **Füße nicht zur Tür (Sargposition)** | SZ-28, SZ-30 |
 | K05 | chi | 1.0 | **Füße nicht zum großen Fenster** | SZ-29 |
 | K06 | chi | 2.0 | **Abstand zur Tür** | AN-04, BU-13, SZ-31, GR-06 |
 | K07 | kommando | 1.5 | **Bett nicht an der Türwand** | SZ-24 |

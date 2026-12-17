@@ -29,6 +29,7 @@ import os
 from dataclasses import dataclass, field, replace
 from typing import Callable, Optional
 
+from .alltag import Merker
 from .bewertung import Ergebnis, bewerte
 from .regelplan import fakten as regel_fakten
 from .regelplan import ort_kosten, uebernehmen
@@ -40,7 +41,8 @@ from .optimierer import begruende, kinder_platzieren, optimiere
 BETTGROESSEN = ["bett-90", "bett-120", "bett-140", "bett-160", "bett-180"]
 MAX_KLEINER = 3           # so viele andere Stücke (Tisch, Schrank, Sofa …) dürfen eine Stufe kleiner werden (katalog: kleiner)
 MAX_BETT_KLEINER = 2      # höchstens zwei Größen schmaler (160 → 120), dann lieber Stücke weglassen
-WAND_STRAFE = 200.0       # Möbel steckt laut Foto in einer Wand/einem Pfosten: praktisch verboten
+WAND_STRAFE = 450.0       # Möbel steckt laut Foto in einer Wand/einem Pfosten: schlimmer als jeder Alltags-Mangel (höchstens
+                          # ~300 Punkte), aber lösbar – darum unter dem Sockel der harten Regeln (bewertung.HART_SOCKEL)
 KAMERA_FREI = 0.7         # m – um den Fotostandort bleibt alles frei (dort stand man; ein Möbel verdeckt sonst das Bild)
 KAMERA_SICHT_NAH = 1.6    # m – so nah vor der Kamera kein hohes Möbel im Blickfeld …
 KAMERA_SICHT_WINKEL = 35  # Grad – … innerhalb dieses halben Öffnungswinkels
@@ -213,6 +215,9 @@ def _plan(raum, bewohner: Bewohner, produkte: dict, mit_tv: bool = True) -> list
 
 
 # ====================================================================== 2. Platzierung
+EXTRA_STOERT = 6.0      # Score-Punkte: so viel besser ohne das Zusatzstück → es bleibt weg („weniger ist mehr“, OR-04)
+
+
 @dataclass
 class Einrichtung:
     layout: Layout
@@ -227,6 +232,7 @@ class Einrichtung:
     stil: str = "natur"
     budget: str = "mittel"
     regeln: list[str] = field(default_factory=list)     # angewandte Einrichtungsregeln (E-…)
+    merker: object = None                               # alltag.Merker der Suche (für die Begründung der Kompromisse)
 
     @property
     def nummern(self) -> dict[str, int]:
@@ -349,7 +355,7 @@ def _ort(m: Moebel, layout: Layout) -> str:
     wand = VEKTOR_WAND[m.hinten]
     if abst[wand] < 0.15:
         entlang = m.x if wand in ("unten", "oben") else m.y
-        return f"an der Wand „{wand}“, Mitte {entlang:.1f} m vom Wandanfang"
+        return f"an der Wand „{wand}“, Mitte {entlang:.1f} m vom Wandanfang".replace(".", ",")
     naechste = min(abst, key=abst.get)
     if abst[naechste] < 0.15:
         return f"an der Wand „{naechste}“"
@@ -357,7 +363,7 @@ def _ort(m: Moebel, layout: Layout) -> str:
 
 
 def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
-               gewichte: Optional[dict] = None, iterationen: int = 3000, neustarts: int = 6,
+               gewichte: Optional[dict] = None, iterationen: int = 3000, neustarts: int = 2,
                seed: Optional[int] = None, sichtbar: Optional[Callable] = None, sichtbar_gewicht: float = 4.0,
                mit_tv: bool = True, produkte: Optional[dict] = None, ausgabe: bool = True,
                max_runden: int = 8, mit_regeln: bool = True, angaben: Optional[dict] = None,
@@ -419,14 +425,18 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                 if m.fest or m.gehoert_zu or m.ist_deckenobjekt:
                     continue
                 k += sichtbar_gewicht * (0.5 if m.ist_wandobjekt else 1.0) * max(0.0, 0.7 - sichtbar(m.rechteck))
-        if blockiert is not None:
-            for m in lay.moebel:
-                if m.fest or m.ist_deckenobjekt or m.typ in ("teppich", "tischleuchte"):
-                    continue
-                if m.ist_wandobjekt:            # Bild/Spiegel: hängt auf ca. 1,2–1,9 m – nicht über einen Pfosten
-                    k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe, hoehen=(1.2, 1.9))
-                else:
-                    k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe)
+        return k + steckt(lay)
+
+    def steckt(lay: Layout) -> float:
+        """Kosten für Stücke, die im Foto auf einem Pfosten, Vorsprung oder hinter der Wand ständen."""
+        k = 0.0
+        for m in lay.moebel if blockiert is not None else ():
+            if m.fest or m.ist_deckenobjekt or m.typ in ("teppich", "tischleuchte"):
+                continue
+            if m.ist_wandobjekt:                # Bild/Spiegel: hängt auf ca. 1,2–1,9 m – nicht über einen Pfosten
+                k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe, hoehen=(1.2, 1.9))
+            else:
+                k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe)
         return k
 
     # ---- platzieren; wenn es nicht passt, das unwichtigste Stück weglassen und noch einmal
@@ -445,9 +455,10 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
         if ausgabe:
             print(f"  Stelle {sum(1 for m in moebel if not m.fest)} Stücke nach der Regelbasis … "
                   f"(Runde {runde + 1})")
+        merker = Merker()                       # je Runde neu: Es sind jedes Mal andere Möbel
         lay, erg = optimiere(start, iterationen=iterationen, neustarts=neustarts, gewichte=gewichte,
                              seed=(seed or 0) + runde, anzahl_ergebnisse=1, ausgabe=False,
-                             zusatzkosten=zusatz)[0]
+                             zusatzkosten=zusatz, merker=merker)[0]
         if erg.machbar:
             break
         # Menschenverstand: Passt das Bett nicht (steht im Eingang, vor der Balkontür …), lieber ein schmaleres
@@ -495,9 +506,21 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
         weggelassen += [w.name for w in wuensche if w.name in weg]
         wuensche = [w for w in wuensche if w.name not in weg]
 
+    # ---- Ein Zusatzstück, das selbst stört (Lesesessel mit dem Rücken zum Fernseher, weil nur dort Platz war), bleibt weg.
+    if mit_regeln and erg.machbar:
+        for w in [w for w in wuensche if w.name in regel_stuecke and w.prio > 1 and _braucht_boden(produkte[w.pid])]:
+            weg = _abhaengige(wuensche, w.name)
+            probe = lay.kopie()
+            probe.moebel = [m for m in probe.moebel if m.name not in weg]
+            erg2 = bewerte(probe, gewichte)
+            if erg2.machbar and erg2.alltag <= erg.alltag + 0.5 and erg2.score - steckt(probe) >= erg.score - steckt(lay) + EXTRA_STOERT:
+                lay, erg = probe, erg2
+                weggelassen += [x.name for x in wuensche if x.name in weg]
+                wuensche = [x for x in wuensche if x.name not in weg]
+
     # ---- Gegenprobe: Mehr Stücke nur, wenn die Feng-Shui-Bewertung nicht deutlich leidet. Ist der Score niedrig,
     #      wird einmal ohne die zusätzlichen Bodenstücke aus den Einrichtungsregeln gerechnet.
-    if mit_regeln and erg.machbar and erg.score < 80:
+    if mit_regeln and erg.machbar and (erg.score < 80 or erg.alltag > 5 or steckt(lay) > EXTRA_STOERT):
         extra = [w for w in wuensche if w.name in regel_stuecke and _braucht_boden(produkte[w.pid])]
         if extra:
             weg = set().union(*(_abhaengige(wuensche, w.name) for w in extra))
@@ -506,11 +529,13 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                                                       if produkte[w.pid].typ != "zubehoer"]
             start = Layout(raum, moebel, basis.bewohner)
             kinder_platzieren(start)
+            merker2 = Merker()
             lay2, erg2 = optimiere(start, iterationen=iterationen, neustarts=neustarts, gewichte=gewichte,
                                    seed=(seed or 0) + 100, anzahl_ergebnisse=1, ausgabe=False,
-                                   zusatzkosten=zusatz)[0]
-            if erg2.machbar and erg2.score > erg.score + 10:
-                lay, erg = lay2, erg2
+                                   zusatzkosten=zusatz, merker=merker2)[0]
+            if erg2.machbar and (erg2.alltag < erg.alltag - 5 or (erg2.alltag <= erg.alltag + 0.5 and
+                                                                  erg2.score - steckt(lay2) > erg.score - steckt(lay) + 10)):
+                lay, erg, merker = lay2, erg2, merker2
                 weggelassen += [w.name for w in wuensche if w.name in weg]
                 wuensche = rest
     if weggelassen:
@@ -532,14 +557,14 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
                 probe.moebel.append(_moebel_aus(w, produkte[w.pid]))
             kinder_platzieren(probe)
             erg2 = bewerte(probe, gewichte)
-            if erg2.machbar and erg2.score >= erg.score - 0.5:
+            if erg2.machbar and erg2.score >= erg.score - 0.5 and erg2.alltag <= erg.alltag + 0.5:
                 lay, erg = probe, erg2
                 wuensche += dazu
                 angewandt += a2.regeln
 
     # ---- Abhilfe aus dem Buch (SZ-28): Zeigt das Fußende trotz allem zur Tür (Sargposition), kommt ein Paravent
     #      zwischen Bett und Tür – aber nur, wenn alles machbar bleibt und der Score dadurch steigt.
-    if erg.machbar and "paravent" in produkte and erg.strafen.get("K04", 0) > 0:
+    if erg.machbar and "paravent" in produkte and erg.strafen.get("K04", 0) > 0.3:
         abhilfe = sargposition_abhilfe(lay, erg, produkte["paravent"], gewichte, blockiert)
         if abhilfe is not None:
             lay, erg = abhilfe
@@ -617,7 +642,7 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
         hinweise.append("Im Foto wurde keine Tür gefunden. Ohne Tür fehlen die Regeln zur Kommandoposition – "
                         "am besten so fotografieren, dass die Tür im Bild ist, oder aus der Tür heraus.")
     return Einrichtung(lay, erg, positionen, aussehen, deko, elemente, hinweise, weggelassen,
-                       {w.name for w in wuensche if produkte[w.pid].typ != "zubehoer"}, stil, budget, angewandt)
+                       {w.name for w in wuensche if produkte[w.pid].typ != "zubehoer"}, stil, budget, angewandt, merker)
 
 
 def sargposition_abhilfe(lay: Layout, erg: Ergebnis, produkt: Produkt, gewichte: Optional[dict] = None,
@@ -654,7 +679,7 @@ def sargposition_abhilfe(lay: Layout, erg: Ergebnis, produkt: Produkt, gewichte:
                     probe.moebel.append(m)
                     e2 = bewerte(probe, gewichte)
                     if (e2.machbar and e2.strafen.get("K04", 0) < erg.strafen.get("K04", 0)
-                            and e2.score > erg.score and (beste is None or e2.score > beste[1].score)):
+                            and e2.alltag <= erg.alltag + 0.5 and e2.score > erg.score and (beste is None or e2.score > beste[1].score)):
                         beste = (probe, e2)
     return beste
 
@@ -710,11 +735,13 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
     zeichne_grundriss(e, d["grundriss.png"], v)
     d["3d.html"] = os.path.join(ausgabe_ordner, f"{stamm}_3d.html")
     try:                                  # 3D-Ansicht zum Drehen (leer ↔ eingerichtet) – ein Extra
+        from .kurzbericht import raum_text, raummass
         from .viewer3d import viewer_speichern
         rm = e.layout.raum
-        viewer_speichern(d["3d.html"], basis, e.layout, titel=f"Dein {rm.raumtyp.capitalize()} in 3D",
-                         untertitel=f"ca. {rm.breite:.1f} × {rm.tiefe:.1f} m · Stil „{stil}“",
-                         score_vorschlag=e.ergebnis.score, kamera=v, heute_text="Leer", neu_text="Eingerichtet")
+        viewer_speichern(d["3d.html"], basis, e.layout, titel=f"Dein {raum_text(rm.raumtyp)} in 3D",
+                         untertitel=raummass(v) + f" · Stil „{stil}“",
+                         score_vorschlag=e.ergebnis.score, kamera=v, heute_text="Leer", neu_text="Eingerichtet",
+                         nummern=e.nummern)
     except Exception as fehler:
         print(f"  (3D-Ansicht nicht erzeugt: {fehler})")
 
@@ -731,11 +758,13 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
                 (bild_als_daten(d["eingerichtet_nummern.jpg"]), "Nachher: Nummern = Einkaufsliste"),
                 (bild_als_daten(d["grundriss.png"]), "Grundriss mit denselben Nummern")],
         kacheln=kacheln, elemente={el: e.elemente.get(el, []) for el in ELEMENTE}, hinweise=e.hinweise)
+    from .kurzbericht import ist_begruendung, waende_benennen
+    wandnamen = {w: TUER_ORTE[o] for o, w in tuer_orte_waende(v).items()}      # „links“ im Plan → „links im Bild“
     with open(d["einkaufsliste.html"], "w", encoding="utf-8") as f:
-        f.write(seite)
-    liste_eingebettet = einkaufsliste_html(          # dieselbe Liste ohne Bilder, für die Web-Oberfläche
-        e.positionen, shops, stil, budget, "", "", kacheln=kacheln,
-        elemente={el: e.elemente.get(el, []) for el in ELEMENTE}, hinweise=e.hinweise, eingebettet=True)
+        f.write(waende_benennen(seite, wandnamen))
+    liste_eingebettet = waende_benennen(einkaufsliste_html(     # für die App: ohne Bilder und ohne, was schon darüber steht
+        e.positionen, shops, stil, budget, "", "", elemente={el: e.elemente.get(el, []) for el in ELEMENTE},
+        hinweise=[h for h in e.hinweise if not ist_begruendung(h)], eingebettet=True), wandnamen)
     with open(d["einkaufsliste.txt"], "w", encoding="utf-8") as f:
         f.write(e.text(shops))
     with open(d["einkaufsliste.json"], "w", encoding="utf-8") as f:
@@ -855,8 +884,10 @@ def tuer_hinter_kamera(v) -> bool:
     pos = v.kamera_pos[0] if wand in ("unten", "oben") else v.kamera_pos[1]
     L = raum.wandlaenge(wand)
     von = min(max(pos - 0.45, 0.05), max(0.05, L - 0.95))
-    raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), 0.9))
+    raum.oeffnungen.append(Oeffnung("tuer", wand, round(von, 2), 0.9, geschaetzt=True))
     v.hinweise.append(f"Keine Tür im Foto gefunden – angenommen: Du standest in der Tür (Wand „{wand}“).")
+    from .foto3d import tuer_neben_moebel
+    v.hinweise += tuer_neben_moebel(v)
     return True
 
 
@@ -1019,7 +1050,7 @@ def tuer_frage_text(v) -> str:
                       ") habe ich als **Abstellraum-/Kniestock-Klappe** gewertet, nicht als Zimmertür.")
     return ("### 📍 Wo ist die Zimmertür?\n" + vermutung + " Die Tür bestimmt, wo das Bett hin darf.\n\n"
             "Tippe links **im Foto auf die Tür** oder **im Grundriss auf die Wand mit der Tür** – standest du beim "
-            "Foto in der Tür, klick **„🧍 Ich stand beim Foto in der Tür“**. Dann nochmal auf den grünen Knopf. "
+            "Foto in der Tür, klick **„🧍 Ich stand beim Foto in der Tür“**. Dann nochmal auf ✨. "
             "Ohne Tipp rechne ich mit der Vermutung.")
 
 

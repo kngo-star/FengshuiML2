@@ -97,8 +97,8 @@ def szene_daten(heute: Layout, vorschlag: Optional[Layout] = None, *, titel: str
                 untertitel: str = "", score_heute: Optional[float] = None,
                 score_vorschlag: Optional[float] = None, kamera=None,
                 aenderungen: Optional[Iterable] = None, neu_text: str = "Vorschlag",
-                heute_text: str = "Heute") -> dict:
-    """Alles, was die Seite braucht, als JSON-taugliches dict."""
+                heute_text: str = "Heute", nummern: Optional[dict] = None) -> dict:
+    """Alles, was die Seite braucht, als JSON-taugliches dict. nummern: Möbelname → Nummer (Einkaufsliste, Grundriss)."""
     heute, vorschlag = heute.kopie(), (vorschlag.kopie() if vorschlag is not None else None)
     _eindeutige_namen(heute)
     _eindeutige_namen(vorschlag)
@@ -119,8 +119,10 @@ def szene_daten(heute: Layout, vorschlag: Optional[Layout] = None, *, titel: str
             schritte.append({"nr": nr, "name": name, "text": texte.get(name, f"{name} umstellen")})
         for m in vorschlag.moebel:
             if m.name not in alt_namen:
-                schritte.append({"nr": len(schritte) + 1, "name": m.name, "text": f"{m.name} neu dazu",
-                                 "neu": True})
+                schritte.append({"nr": (nummern or {}).get(m.name, len(schritte) + 1), "name": m.name,
+                                 "text": f"{m.name} neu dazu", "neu": True})
+        if nummern:
+            schritte.sort(key=lambda s: s["nr"])
     return {"titel": titel or "3D-Ansicht", "untertitel": untertitel,
             "heute": {"raum": raum_daten(heute), "moebel": moebel_daten(heute)},
             "vorschlag": ({"raum": raum_daten(vorschlag), "moebel": moebel_daten(vorschlag)}
@@ -205,10 +207,13 @@ _SEITE = r"""<!DOCTYPE html>
     font-size:12px; font-weight:600; padding:3px 8px; border-radius:999px; background:rgba(255,255,255,.9);
     color:var(--tinte); border:1px solid var(--linie); }
   .etikett.bewegt { background:var(--akzent); color:#fff; border-color:#fff; }
+  .etikett small { opacity:.65; font-weight:500; }
   .etikett .n { display:inline-block; margin-right:5px; font-weight:800; }
   #fehler { position:absolute; inset:0; display:none; place-items:center; text-align:center; padding:30px;
     color:var(--grau); }
-  @media (max-width: 720px) { #schritte { display:none; } #kopf .hilfe { display:none; } }
+  /* schmal (Spalte neben dem Grundriss): Umschalter oben, Titelkarte darunter – sonst verdeckt eine die andere */
+  @media (max-width: 860px) { #kopf { top:64px; padding:8px 12px; max-width:min(300px, calc(100vw - 28px)); } #kopf h1 { font-size:15px; }
+    #modus { left:14px; right:auto; } #schritte { display:none; } #kopf .hilfe { display:none; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "__THREE__", "three/addons/": "__ADDONS__" } }
@@ -979,14 +984,15 @@ function etikettenZeichnen() {
   for (const [n, o] of Object.entries(objekte)) {
     const e = etiketten[n];
     const m = o.daten;
-    const zeigen = namenAn && o.gruppe.visible && o.gruppe.scale.x > 0.6 && !(m.typ === 'teppich');
+    const zeigen = namenAn && o.gruppe.visible && o.gruppe.scale.x > 0.6 && !/^(teppich|tischleuchte)$/.test(m.typ);
     if (!zeigen) { e.style.display = 'none'; continue; }
     const hoch = (o.gruppe.userData.decke ? -0.85 : (o.gruppe.userData.hoch !== undefined ? m.hoehe : Math.max(m.hoehe, 0.3))) + 0.12;
     v3.copy(o.gruppe.position).add(new THREE.Vector3(0, hoch, 0)).project(kamera);
     if (v3.z > 1 || v3.z < -1) { e.style.display = 'none'; continue; }
     const bewegt = zustand === 'vorschlag' && nummer[n];
     e.className = 'etikett' + (bewegt ? ' bewegt' : '');
-    e.innerHTML = (bewegt ? `<span class="n">${nummer[n]}</span>` : '') + n.replace(/</g, '&lt;');
+    const masse = m.decke || m.wand ? '' : ` <small>${Math.round(m.breite * 100)} × ${Math.round(m.tiefe * 100)}</small>`;   // cm, wie im Grundriss
+    e.innerHTML = (bewegt ? `<span class="n">${nummer[n]}</span>` : '') + n.replace(/</g, '&lt;') + masse;
     e.style.display = 'block';
     e.style.left = ((v3.x + 1) / 2 * w) + 'px';
     e.style.top = ((1 - v3.y) / 2 * h) + 'px';

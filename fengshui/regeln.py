@@ -9,6 +9,9 @@ Ein Befund hat eine Strafe zwischen 0 (perfekt) und 1 (voll verletzt).
 
 Kategorien:
     hart      – physikalisch/praktisch nötig (Überlappung, Tür muss aufgehen, Laufwege)
+    alltag    – simulierter Bewohner: kommt man überall hin, kann man alles benutzen, bleibt der Boden zusammen?
+                Steht zwischen „hart“ und den Buchregeln: geht vor, wenn es irgendwie möglich ist, zählt aber nicht in
+                den Feng-Shui-Score (der bleibt rein nach dem Buch). Auswertung in Worten und cm: alltag.py
     kommando  – Kommandoposition (5 Tiere: Schildkröte hinten, Vogel vorne, Drache/Tiger seitlich)
     chi       – Chi-Fluss (Türen, Fenster, Korridore, Spiegel, Balken)
     zonen     – Funktionszonen (Schlafen/Arbeiten getrennt, Ruhe-Bereich ums Bett)
@@ -33,6 +36,7 @@ class Befund:
     strafe: float
     text: str
     moebel: str = ""
+    alltag: float = 0.0        # so viel wiegt der Befund zusätzlich im Alltag (Punkte, siehe bewertung.Ergebnis.alltag)
 
 
 @dataclass
@@ -133,6 +137,16 @@ def _bett_seitenzonen(b: Moebel, breite: float = 0.5) -> list[g.Rect]:
     return [(xa, y1 - breite, xb, y1), (xa, y2, xb, y2 + breite)]
 
 
+VOLLE_DECKUNG = 0.3      # ab so viel der Möbelbreite zählt „in einer Linie“ voll; eine gestreifte Ecke nur anteilig
+
+
+def _deckung(m: Moebel, richtung, o) -> float:
+    """Wie sehr liegen Möbel und Öffnung in einer Linie (0–1)? Bei 6 von 100 cm liegt niemand „mit den Füßen zur Tür“ –
+    und so genau ist ein vermessenes Foto auch nicht (±10–20 cm)."""
+    a, b = g.spanne_quer(m, richtung)
+    return min(1.0, max(0.0, min(b, o.bis) - max(a, o.von)) / (VOLLE_DECKUNG * max(b - a, 1e-6)))
+
+
 def _tuer_winkel_strafe(winkel: float, seitlich_ok: bool) -> float:
     if winkel <= 95:
         return 0.0
@@ -192,51 +206,40 @@ def _h03(layout):
        "Freier Weg von der Tür zum Bett (beide Seiten bei Paaren), zum Schreibtischstuhl, zum Sofa, zu Schränken. "
        "Kein Durchquetschen.", "Kap. 4 Büro/Schlafzimmer, Kap. 5", "hart", 6.0)
 def _h04(layout):
-    ziele, namen = [], []
+    if layout.raum.haupttuer is None:
+        return []
+    karte = g.laufkarte(layout)
+    return [Befund(1.0, f"{name} ist von der Tür aus nicht bequem erreichbar", name)
+            for name, punkte in wege_ziele(layout) if not any(karte.erreicht_punkt(p) for p in punkte)]
+
+
+def wege_ziele(layout) -> list[tuple[str, list]]:
+    """Wohin muss man von der Tür aus kommen? (Name, Punkte) – einer der Punkte genügt. Beim Paar zählt jede Bettseite."""
+    ziele = []
     for m in _boden(layout):
         if m.typ == "bett":
-            zonen = _bett_seitenzonen(m, 0.3)
-            pkt = [((z[0] + z[2]) / 2, (z[1] + z[3]) / 2) for z in zonen]
-            if layout.bewohner.paar:
-                for p in pkt:
-                    ziele.append(p); namen.append(m.name)
-            else:
-                ziele.append(pkt); namen.append(m.name)   # eine Seite reicht
+            pkt = [((z[0] + z[2]) / 2, (z[1] + z[3]) / 2) for z in _bett_seitenzonen(m, 0.3)]
+            ziele += [(m.name, [p]) for p in pkt] if layout.bewohner.paar else [(m.name, pkt)]
         elif m.typ == "schreibtisch":
-            ziele.append(g.personenpunkt(m)); namen.append(m.name)
+            ziele.append((m.name, [g.personenpunkt(m)]))
         elif m.typ in ("sofa", "sessel"):
             # Sitzmöbel: von vorne ODER seitlich (vor dem Sofa steht oft der Couchtisch)
             z = _zone_vorne(m, 0.35)
             fx, fy = m.vorne
             rx, ry = fy, -fx
             halb = m.breite / 2 + 0.35
-            pkt = [((z[0] + z[2]) / 2, (z[1] + z[3]) / 2),
-                   (m.x + rx * halb + fx * 0.2, m.y + ry * halb + fy * 0.2),
-                   (m.x - rx * halb + fx * 0.2, m.y - ry * halb + fy * 0.2)]
-            ziele.append(pkt); namen.append(m.name)
+            ziele.append((m.name, [((z[0] + z[2]) / 2, (z[1] + z[3]) / 2),
+                                   (m.x + rx * halb + fx * 0.2, m.y + ry * halb + fy * 0.2),
+                                   (m.x - rx * halb + fx * 0.2, m.y - ry * halb + fy * 0.2)]))
         elif m.typ in ("schrank", "kommode", "regal", "herd", "spuele", "kuehlschrank", "wc", "waschbecken",
                        "badewanne", "dusche"):
             z = _zone_vorne(m, 0.35)
-            ziele.append(((z[0] + z[2]) / 2, (z[1] + z[3]) / 2)); namen.append(m.name)
+            ziele.append((m.name, [((z[0] + z[2]) / 2, (z[1] + z[3]) / 2)]))
     for t in layout.raum.tueren:                          # Balkon / zweite Tür: auch dorthin muss man kommen
         if t is not layout.raum.haupttuer:
-            ziele.append(g.punkt_vor_oeffnung(t, layout.raum, 0.45))
-            namen.append("Die Balkontür" if t.typ == "balkontuer" else "Die zweite Tür")
-    if not ziele:
-        return []
-    flach, idx = [], []
-    for k, z in enumerate(ziele):
-        if isinstance(z, list):
-            for p in z:
-                flach.append(p); idx.append(k)
-        else:
-            flach.append(z); idx.append(k)
-    ok = g.erreichbarkeit(layout, flach)
-    erreicht = [False] * len(ziele)
-    for k, o in zip(idx, ok):
-        erreicht[k] = erreicht[k] or o
-    return [Befund(1.0, f"{n} ist von der Tür aus nicht bequem erreichbar", n)
-            for n, e in zip(namen, erreicht) if not e]
+            ziele.append(("Die Balkontür" if t.typ == "balkontuer" else "Die zweite Tür",
+                          [g.punkt_vor_oeffnung(t, layout.raum, 0.45)]))
+    return ziele
 
 
 @regel("H05", "Platz für den Schreibtischstuhl",
@@ -253,13 +256,84 @@ def _h05(layout):
     return bef
 
 
+FRONT_TYPEN = ("schrank", "kommode", "regal", "herd", "spuele", "kuehlschrank", "waschbecken", "wc")
+FRONT_FREI = 0.6               # m vor Türen und Schubladen
+WEIT = 1.5                     # m – mehr wird nicht gemessen
+SPIEL = 0.015                  # m – Rechenraster: 59 cm gelten als 60
+STUHL_SPIEL = 0.036            # m – 87 cm hinter dem Tisch reichen
+
+
+def _abstaende(layout: Layout, m: Moebel, richtung: tuple[int, int], von: float, bis: float, ausser: list) -> list[float]:
+    """Freie Strecke ab der Kante von m in `richtung`, alle 5 cm zwischen `von` und `bis` (Koordinate entlang der Kante)."""
+    raum, (rx, ry) = layout.raum, richtung
+    x1, y1, x2, y2 = m.rechteck
+    kante = {(1, 0): x2, (-1, 0): x1, (0, 1): y2, (0, -1): y1}[richtung]
+    wand = g.abstand_zur_wand(m, raum, richtung)
+    andere = [o.rechteck for o in _boden(layout) if o is not m and o not in ausser]
+    n = max(1, int(round((bis - von) / 0.05)))
+    aus = []
+    for i in range(n):
+        s, frei = von + (i + 0.5) * (bis - von) / n, wand
+        for r in andere:
+            quer = (r[1], r[3]) if rx else (r[0], r[2])
+            if not quer[0] < s < quer[1]:
+                continue
+            nah, fern = (r[0], r[2]) if rx else (r[1], r[3])
+            d = (nah - kante) if rx + ry > 0 else (kante - fern)
+            hinter_mir = (fern <= kante) if rx + ry > 0 else (nah >= kante)
+            if not hinter_mir:
+                frei = min(frei, max(0.0, d))
+        aus.append(max(0.0, frei))
+    return sorted(aus)
+
+
+def freie_tiefe(layout, m, richtung, von, bis, ausser, anteil: float) -> float:
+    """So tief ist die Fläche frei – ein `anteil` der Kante darf verstellt sein (dieselbe Toleranz wie in den Regeln)."""
+    d = _abstaende(layout, m, richtung, von, bis, ausser)
+    return min(WEIT, d[min(len(d) - 1, int(anteil * len(d)))])
+
+
+def _kante(m: Moebel, richtung) -> tuple[float, float]:
+    x1, y1, x2, y2 = m.rechteck
+    return (y1, y2) if richtung[0] else (x1, x2)
+
+
+# Die vier Strecken des simulierten Bewohners. Regel A02 und die Auskunft in alltag.py messen beide hiermit – was in der Tabelle als
+# Mangel steht, kostet also auch in der Suche, und umgekehrt.
+def stuhl_tiefe(layout, d: Moebel) -> float:
+    """So weit lässt sich der Stuhl hinter dem Schreibtisch zurückschieben (70 cm breiter Streifen hinter der Tischmitte)."""
+    eigene = [k for k in _kinder(layout, d) if k.typ in ("stuhl", "hocker")]
+    mitte, halb = (d.y if d.hinten[0] else d.x), min(d.breite, STUHL_BAND) / 2
+    return freie_tiefe(layout, d, d.hinten, mitte - halb, mitte + halb, eigene, 0.15)
+
+
+def einstieg_tiefe(layout, b: Moebel) -> float:
+    """Platz neben dem Bett auf der besseren Längsseite, ohne die ersten 55 cm am Kopfteil (Nachttisch)."""
+    nacht = [k for k in _kinder(layout, b) if k.typ == "nachttisch"]
+    hx, hy = b.vorne
+    seiten = []
+    for richtung in ((hy, hx), (-hy, -hx)):
+        von, bis = _kante(b, richtung)
+        von, bis = (von + 0.55, bis) if hx + hy > 0 else (von, bis - 0.55)
+        seiten.append(freie_tiefe(layout, b, richtung, von, bis, nacht, 0.3))
+    return max(seiten)
+
+
+def front_tiefe(layout, m: Moebel) -> float:
+    return freie_tiefe(layout, m, m.vorne, *_kante(m, m.vorne), [], 0.1)
+
+
+def essstuhl_tiefe(layout, stuhl: Moebel, tisch: Moebel) -> float:
+    return freie_tiefe(layout, stuhl, stuhl.hinten, *_kante(stuhl, stuhl.hinten), [tisch], 0.3)
+
+
 @regel("H06", "Schränke zugänglich",
        "Vor Schrank-/Kommodenfronten 60 cm frei lassen.", "praktisch", "hart", 4.0)
 def _h06(layout):
     bef = []
     for m in _boden(layout):
-        if m.typ in ("schrank", "kommode", "regal", "herd", "spuele", "kuehlschrank", "waschbecken", "wc"):
-            s = _zone_frei(layout, _zone_vorne(m, 0.6), [m])
+        if m.typ in FRONT_TYPEN:
+            s = _zone_frei(layout, _zone_vorne(m, FRONT_FREI), [m])
             if s > 0.1:
                 bef.append(Befund(s, f"Vor {m.name} ist zu wenig Platz", m.name))
     return bef
@@ -270,12 +344,139 @@ def _h06(layout):
 def _h07(layout):
     bef = []
     for w in layout.moebel:
-        if not w.ist_wandobjekt:
-            continue
+        if not w.ist_wandobjekt or w.fest:
+            continue                  # fest = hängt schon da (Fernseher): kein Fehler des Vorschlags, sondern Messgrenze
         wand = VEKTOR_WAND[(-w.vorne[0], -w.vorne[1])]
         a, c = g.spanne_quer(w, (-w.vorne[0], -w.vorne[1]))
         if g.oeffnungen_an_wand(layout.raum, wand, a, c):
             bef.append(Befund(1.0, f"{w.name} hängt über einer Tür/einem Fenster", w.name))
+    return bef
+
+
+# ------------------------------------------------------------ Alltag: der simulierte Bewohner
+# Ergänzt H04 (Wege zu Bett, Schreibtisch, Schränken), H05/H06 (Stuhl, Schranktüren), H10/H14 (Fenster, Eingang) um das,
+# was dort fehlte: Das Bett stand quer im 2,3-m-Zimmer und niemand kam mehr ans Fenster – alle Regeln waren erfüllt.
+# Gewichte = Punkte im Optimierer (der ganze Feng-Shui-Score hat 100). Reihenfolge, wenn nicht alles geht: hinkommen >
+# benutzen > Rücken zur Tür > Bodenfläche. Ein versperrter Weg wiegt mehr als jeder Score – er bleibt nur, wenn es keine
+# machbare Anordnung ohne ihn gibt.
+ALLTAG_RUECKEN = 30.0          # Schreibtisch mit dem Rücken zur Tür (Befund kommt aus K03)
+FENSTER_GRIFF_TIEFE = 0.95     # m – von der Körpermitte bis zur Scheibe: über eine 60 cm tiefe Kommode kommt man noch dran
+FENSTER_GRIFF_SEITE = 0.7      # m – und so weit seitlich vom mittleren Drittel
+FENSTER_ZU_HOCH = 1.5          # m Brüstung – Oberlicht, das öffnet man nicht im Vorbeigehen
+STUHL_BAND = 0.7               # m breit – der Streifen hinter der Tischmitte, in dem Stuhl und Person sich bewegen
+STUHL_ZURUECK = 0.9            # m hinter der Tischkante: Stuhl zurückschieben und aufstehen (H05: 0,7 m = Minimum)
+EINSTIEG = 0.6                 # m neben dem Bett: aussteigen und stehen
+ESSSTUHL_ZURUECK = 0.35        # m hinter dem Essstuhl
+BODEN_ZIEL = 0.85              # Anteil der freien Bodenfläche, der zusammenhängend begehbar ist (Rest: tote Ecken)
+DURCHGANG = 0.9                # m neben einem Möbel, das den Raum in zwei Teile trennt (0,6 m = gerade noch ein Weg, H14)
+BODEN_SCHLECHT = 0.45          # ab hier volle Strafe: der halbe Raum ist abgeschnitten
+
+
+def fenster_zone(f, raum) -> g.Rect:
+    """Wo muss man stehen können, um das Fenster zu öffnen?"""
+    m, rand = f.von + f.breite / 2, f.breite / 6 + FENSTER_GRIFF_SEITE
+    a, b, t = m - rand, m + rand, FENSTER_GRIFF_TIEFE
+    return {"unten": (a, 0.0, b, t), "oben": (a, raum.tiefe - t, b, raum.tiefe), "links": (0.0, a, t, b),
+            "rechts": (raum.breite - t, a, raum.breite, b)}[f.wand]
+
+
+def zu_oeffnende_fenster(raum) -> list:
+    return [f for f in raum.oeffnungen if f.typ == "fenster" and f.bruestung <= FENSTER_ZU_HOCH]
+
+
+def tisch_seiten(t: Moebel) -> list:
+    """Punkte vor den vier Seiten eines Esstischs – eine davon muss man erreichen."""
+    x1, y1, x2, y2 = t.rechteck
+    return [(t.x, y1 - 0.35), (t.x, y2 + 0.35), (x1 - 0.35, t.y), (x2 + 0.35, t.y)]
+
+
+@regel("A01", "Bewohner kommt überall hin",
+       "Von der Zimmertür führt ein mindestens 60 cm breiter Weg auch zum Fenster (lüften!) und zum Esstisch – nicht nur "
+       "zu Bett, Schreibtisch und Schränken (H04). Eine 27-cm-Lücke am Fußende ist kein Weg.",
+       "Menschenverstand (simulierter Bewohner, Dez. 2026), ergänzt H04", "alltag", 120.0, herkunft="verstand")
+def _a01(layout):
+    raum = layout.raum
+    if raum.haupttuer is None:
+        return []
+    bef, karte = [], g.laufkarte(layout)
+    fenster = zu_oeffnende_fenster(raum)
+    zu = [f for f in fenster if not karte.erreicht_zone(fenster_zone(f, raum))]
+    for f in zu:
+        # An wenigstens ein Fenster muss man heran. Kommt man an ein anderes, wiegt ein zugestelltes weniger.
+        bef.append(Befund((1.0 if len(zu) == len(fenster) else 0.4) / len(zu),
+                          f"Zum Fenster ({f.wand}) kommt man nicht auf einem {g.GEHWEG * 100:.0f} cm breiten Weg", "Fenster"))
+    for t in layout.finde("esstisch"):
+        if not any(karte.erreicht_punkt(p) for p in tisch_seiten(t)):
+            bef.append(Befund(0.8, f"Zum {t.name} kommt man nicht auf einem {g.GEHWEG * 100:.0f} cm breiten Weg", t.name))
+    return bef
+
+
+@regel("A02", "Alles lässt sich bequem benutzen",
+       "Am Schreibtisch 90 cm, um den Stuhl zurückzuschieben und aufzustehen (70 cm sind das harte Minimum, H05). Am Bett "
+       "mindestens eine Längsseite mit 60 cm zum Aussteigen. Vor Schranktüren und Schubladen volle 60 cm Tiefe. Hinter jedem "
+       "Essstuhl 35 cm.",
+       "Menschenverstand (simulierter Bewohner, Dez. 2026), ergänzt H05/H06", "alltag", 50.0, herkunft="verstand")
+def _a02(layout):
+    bef = []
+    for d in layout.finde("schreibtisch"):
+        tief = stuhl_tiefe(layout, d)
+        if tief < STUHL_ZURUECK - STUHL_SPIEL:     # 0,7 m → volle 0,5 (darunter greift H05)
+            bef.append(Befund(min(0.5, (STUHL_ZURUECK - tief) * 2.5), f"Hinter {d.name} sind nur {tief * 100:.0f} cm frei, um den Stuhl "
+                                                                      f"zurückzuschieben (Ziel {STUHL_ZURUECK * 100:.0f} cm)", d.name))
+    for b in layout.finde("bett"):
+        tief = einstieg_tiefe(layout, b)
+        if tief < EINSTIEG - SPIEL:
+            s = min(_zone_frei(layout, z, [b] + [k for k in _kinder(layout, b) if k.typ == "nachttisch"])
+                    for z in _bett_seitenzonen(b, EINSTIEG))
+            bef.append(Befund(min(1.0, max(0.05, (EINSTIEG - tief) / EINSTIEG * 0.5, (s - 0.3) / 0.5)),
+                              f"An keiner Längsseite von {b.name} sind {EINSTIEG * 100:.0f} cm zum Aussteigen frei", b.name))
+    for m in _boden(layout):                       # H06 lässt ein Zehntel der Fläche verstellt – hier zählt die Tiefe in cm
+        if m.typ in FRONT_TYPEN and 0.01 < _zone_frei(layout, _zone_vorne(m, FRONT_FREI), [m]) <= 0.1:
+            tief = front_tiefe(layout, m)
+            if tief < FRONT_FREI - SPIEL:
+                bef.append(Befund(max(0.05, min(0.3, (FRONT_FREI - tief) / FRONT_FREI)),
+                                  f"Vor {m.name} sind nur {tief * 100:.0f} cm frei (Ziel {FRONT_FREI * 100:.0f} cm)", m.name))
+    for t in layout.finde("esstisch"):
+        stuehle = [k for k in _kinder(layout, t) if k.typ == "stuhl"]
+        eng = [k for k in stuehle if essstuhl_tiefe(layout, k, t) < ESSSTUHL_ZURUECK - SPIEL]
+        if eng:
+            bef.append(Befund(0.5 * len(eng) / len(stuehle), f"{len(eng)} von {len(stuehle)} Stühlen am {t.name} lassen "
+                                                             "sich nicht zurückschieben", t.name))
+    return bef
+
+
+def raumteiler(layout) -> list[tuple[Moebel, float, float]]:
+    """Möbel, die den Raum quer teilen: (Möbel, Durchgang daneben, Raumbreite dort). Teilen heißt: Es nimmt mindestens die
+    halbe Breite ein, beidseits bleibt Platz zum Stehen – und daneben sind weniger als 90 cm frei."""
+    b, t = layout.raum.breite, layout.raum.tiefe
+    aus = []
+    for m in _boden(layout):
+        if m.typ == "paravent" or m.fest:
+            continue
+        x1, y1, x2, y2 = m.rechteck
+        for weit, a, c, lang, vorn, hinten in ((t, y1, y2, b, x1, x2), (b, x1, x2, t, y1, y2)):
+            rest = max(a, weit - c)
+            if c - a >= weit / 2 and min(vorn, lang - hinten) >= 0.5 and rest < DURCHGANG - 0.015:
+                aus.append((m, max(0.0, rest), weit))
+    return aus
+
+
+@regel("A03", "Freie Bodenfläche bleibt zusammen",
+       "Der freie Boden ist eine zusammenhängende Fläche, über die man gehen kann. Ein Möbel – meist das quer stehende "
+       "Bett – soll ein kleines oder schmales Zimmer nicht in zwei Teile schneiden; muss es sein, bleiben daneben 90 cm.",
+       "Menschenverstand (simulierter Bewohner, Dez. 2026)", "alltag", 40.0, herkunft="verstand")
+def _a03(layout):
+    if layout.raum.haupttuer is None:
+        return []
+    bef = []
+    frei, begehbar = g.laufkarte(layout).flaechen()
+    s = (BODEN_ZIEL - begehbar / frei) / (BODEN_ZIEL - BODEN_SCHLECHT) if frei > 0 else 0.0
+    if s > 0.02:
+        bef.append(Befund(min(1.0, s), f"Nur {begehbar / frei:.0%} der freien Bodenfläche hängen zusammen ({begehbar:.1f} von "
+                                       f"{frei:.1f} m²)"))
+    for m, rest, weit in raumteiler(layout):
+        bef.append(Befund(min(0.4, 0.1 + (DURCHGANG - rest)), f"{m.name} teilt den Raum quer: daneben bleiben nur {rest * 100:.0f} cm "
+                                                              f"von {weit * 100:.0f} cm", m.name))
     return bef
 
 
@@ -432,6 +633,17 @@ def _h11(layout):
     return bef
 
 
+def eingang_zone(t, raum) -> g.Rect:
+    """Freie Fläche zum Ankommen hinter einer Zimmertür."""
+    x1, y1, x2, y2 = g.tuer_schwenkbereich(t, raum)
+    nx, ny = WAND_NORMALE[t.wand]
+    if nx > 0: x2 = x1 + EINGANG_TIEFE
+    if nx < 0: x1 = x2 - EINGANG_TIEFE
+    if ny > 0: y2 = y1 + EINGANG_TIEFE
+    if ny < 0: y1 = y2 - EINGANG_TIEFE
+    return x1, y1, x2, y2
+
+
 @regel("H14", "Eingang frei",
        "Hinter der Zimmertür braucht es eine freie Fläche zum Ankommen: 1,1 m tief ab der Wand, so breit wie die Tür. "
        "Kein Bett, Schrank oder Tisch direkt im Eingang, auch kein Stuhl am Schreibtisch – sonst läuft man beim Hereinkommen gegen ein Möbel. "
@@ -443,12 +655,7 @@ def _h14(layout):
     for t in raum.tueren:
         if t.typ != "tuer":
             continue
-        x1, y1, x2, y2 = g.tuer_schwenkbereich(t, raum)
-        nx, ny = WAND_NORMALE[t.wand]
-        if nx > 0: x2 = x1 + EINGANG_TIEFE
-        if nx < 0: x1 = x2 - EINGANG_TIEFE
-        if ny > 0: y2 = y1 + EINGANG_TIEFE
-        if ny < 0: y1 = y2 - EINGANG_TIEFE
+        x1, y1, x2, y2 = eingang_zone(t, raum)
         for m in _boden(layout):
             if m.typ in ("tischleuchte", "pendelleuchte"):
                 continue
@@ -561,6 +768,7 @@ def _k02(layout):
                 s = 0.6
             else:
                 s = 0.3
+            s *= _deckung(m, hinten, f)
             bef.append(Befund(s, f"{m.name} hat ein Fenster ({f.wand}, Brüstung {f.bruestung:.2f} m) im Rücken", m.name))
     return bef
 
@@ -602,6 +810,10 @@ def _k03(layout):
     for m in _haupt(layout):
         p = g.personenpunkt(m)
         w = g.winkel_zu(p, m.vorne, tm)
+        if m.typ == "schreibtisch" and ruecken_zur_tuer(m, layout.raum):
+            bef.append(Befund(1.0, f"Am {m.name} sitzt du mit dem Rücken zur Tür (die Tür liegt {w:.0f}° neben der "
+                                   "Blickrichtung)", m.name, alltag=ALLTAG_RUECKEN))
+            continue
         s = _tuer_winkel_strafe(w, seitlich_ok=(m.typ == "schreibtisch"))
         if s > 0:
             bef.append(Befund(s, f"Von {m.name} aus liegt die Tür {w:.0f}° neben der Blickrichtung", m.name))
@@ -609,6 +821,19 @@ def _k03(layout):
             # (ein Paravent verdeckt die Tür absichtlich: Buch SZ-28 geht hier SZ-23 vor)
             bef.append(Befund(0.5, f"Sicht von {m.name} zur Tür ist durch hohe Möbel verdeckt", m.name))
     return bef
+
+
+RUECKEN_AB = 100     # Grad – Tür in der Wand hinter dir: ab hier kommt jemand von hinten herein
+
+
+def ruecken_zur_tuer(m: Moebel, raum) -> bool:
+    """Sitzt man an diesem Tisch mit dem Rücken zur Tür? Ja ab 135° – und schon ab 100°, wenn die Tür in der Wand hinter
+    dem Stuhl ist. (Vorher galten 120° als „seitlich“: Der Tisch stand an der Fensterwand, die Tür lag genau dahinter.)"""
+    t = raum.haupttuer
+    if t is None:
+        return False
+    w = g.winkel_zu(g.personenpunkt(m), m.vorne, g.punkt_vor_oeffnung(t, raum, 0.05))
+    return w > 135 or (w > RUECKEN_AB and VEKTOR_WAND[m.hinten] == t.wand)
 
 
 @regel("K04", "Füße nicht zur Tür (Sargposition)",
@@ -626,8 +851,9 @@ def _k04(layout):
                 abgeschirmt = not g.sichtlinie_frei(fuss, g.punkt_vor_oeffnung(t, layout.raum, 0.05),
                                                     _hohe_hindernisse(layout, b))       # Paravent in der Linie
                 schutz = abgeschirmt or _zone_frei(layout, _zone_vorne(b, 0.6), [b]) > 0.3
-                bef.append(Befund(0.5 if schutz else 1.0,
-                                  f"Fußende von {b.name} zeigt direkt auf die {t.typ}" +
+                anteil = _deckung(b, b.vorne, t)
+                bef.append(Befund((0.5 if schutz else 1.0) * anteil,
+                                  f"Fußende von {b.name} zeigt {'direkt' if anteil > 0.9 else 'mit einer Ecke'} auf die {t.typ}" +
                                   (" (Möbel am Fußende mildert)" if schutz else ""), b.name))
         for o in layout.raum.oeffnungen:
             if o.typ == "schranktuer" and g.schaut_zur_oeffnung(b, o):
@@ -830,7 +1056,7 @@ def _k14(layout):
 
 @regel("K15", "Langer Raum: Möbel quer stellen",
        "In langen Räumen fließt das Chi zu schnell. Möbel (auch das Bett) quer zur Längsachse stellen; "
-       "Bett nicht ungeschützt am Ende des Raums.", "Kap. 4 Wohnzimmer/Schlafzimmer – lange Räume", "chi", 1.0)
+       "Bett nicht ungeschützt am Ende des Raums. (Gilt nur, wenn am Fußende ein 60-cm-Weg bleibt.)", "Kap. 4 Wohnzimmer/Schlafzimmer – lange Räume", "chi", 1.0)
 def _k15(layout):
     raum = layout.raum
     if raum.seitenverhaeltnis < 1.6:
@@ -840,6 +1066,8 @@ def _k15(layout):
     for m in _haupt(layout):
         if m.typ != "bett":
             continue
+        if min(raum.breite, raum.tiefe) - m.tiefe < g.GEHWEG - 0.01:
+            continue          # quer bliebe am Fußende kein Weg: Das Bett würde den Raum zerschneiden statt ihn zu ordnen
         laengs = (m.vorne[1] != 0) == lang_achse_y
         if laengs:
             bef.append(Befund(0.7, f"{m.name} liegt längs im langen Raum (wie in einem Korridor)", m.name))

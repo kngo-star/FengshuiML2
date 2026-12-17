@@ -34,7 +34,7 @@ GEWICHTE_ANPASSEN = False
 
 
 def weiche_regel_ids(raumtyp: str) -> list[str]:
-    return [r.id for r in anwendbare_regeln(raumtyp) if r.kategorie != "hart"]
+    return [r.id for r in anwendbare_regeln(raumtyp) if r.kategorie not in ("hart", "alltag")]
 
 
 def merkmale(layout: Layout) -> dict[str, float]:

@@ -187,3 +187,201 @@ def zeichne_mehrere(ergebnisse, datei: Optional[str] = None, zeigen: bool = True
         plt.show()
     else:
         plt.close(fig)
+
+
+# ---------------------------------------------------------------------------------------------- Heute | Vorschlag
+GEHFLAECHE, ABGESCHNITTEN = "#cfe8d5", "#f3c9c0"
+NEU = "#1b7f5b"
+
+
+def _dunkel(farbe: str) -> bool:
+    r, gr, b = (int(farbe[i:i + 2], 16) for i in (1, 3, 5)) if farbe.startswith("#") and len(farbe) == 7 else (200, 200, 200)
+    return 0.3 * r + 0.59 * gr + 0.11 * b < 100
+
+
+def _beschriften(ax, m, px_je_m: float, raum=None, andere=()):
+    """Name und Maße (cm, Breite × Tiefe wie im Text und in 3D) – quer, hochkant oder klein, je nachdem, was hineinpasst."""
+    x1, y1, x2, y2 = m.rechteck
+    b, h = (x2 - x1) * px_je_m, (y2 - y1) * px_je_m          # in Punkt (1/72 Zoll)
+    masse = f"{m.breite * 100:.0f} × {m.tiefe * 100:.0f}"
+    schrift = "#ffffff" if _dunkel(FARBEN.get(m.typ, "#cccccc")) else "#1c1a17"
+    zeilen = [f"{m.name}\n{masse}", m.name]
+    for text in zeilen:
+        n, laengste = text.count("\n") + 1, max(len(t) for t in text.split("\n"))
+        for groesse in (9.5, 8.5, 7.5, 6.5, 6.0):
+            for breit, hoch, winkel in ((b, h, 0), (h, b, 90)):
+                if laengste * groesse * 0.63 <= breit - 3 and n * groesse * 1.25 <= hoch - 2:
+                    ax.text(m.x, m.y, text, ha="center", va="center", fontsize=groesse, color=schrift, rotation=winkel,
+                            linespacing=1.15, zorder=7)
+                    return
+    # zu klein: Name daneben – dort, wo kein anderes Möbel und keine Wand im Weg ist
+    halb, hoch = len(m.name) * 6.5 * 0.29 / px_je_m, 8.5 / px_je_m
+    B, T = (raum.breite, raum.tiefe) if raum is not None else (ax.get_xlim()[1], ax.get_ylim()[1])
+    mitte = min(max(m.x, halb + 0.05), B - halb - 0.05)
+    stellen = [(mitte, y2 + 0.03 + hoch / 2), (mitte, y1 - 0.03 - hoch / 2), (x2 + 0.05 + halb, m.y), (x1 - 0.05 - halb, m.y)]
+
+    def stoert(x, y):
+        r = (x - halb, y - hoch / 2, x + halb, y + hoch / 2)
+        aussen = max(0.0, -r[0]) + max(0.0, r[2] - B) + max(0.0, -r[1]) + max(0.0, r[3] - T)
+        return aussen * 10 + sum(g.ueberlappung(r, o.rechteck) for o in andere if o is not m)
+    x, y = min(stellen, key=lambda s: stoert(*s))
+    ax.text(x, y, m.name, ha="center", va="center", fontsize=6.5, color="#4a443b", zorder=7)
+
+
+TOTE_ECKE = 0.25      # m² – kleinere Reste zwischen Möbeln sind normal und werden nicht rot markiert
+
+
+def _grosse_teile(maske, ab: float):
+    """Nur zusammenhängende Flächen ab `ab` Zellen behalten."""
+    import numpy as np
+    try:
+        from scipy.ndimage import label
+    except ImportError:
+        return maske
+    teile, _ = label(maske)
+    gross = np.bincount(teile.ravel()) >= ab
+    gross[0] = False
+    return gross[teile]
+
+
+def _plan(ax, lay: Layout, titel: str, px_je_m: float, nummern: dict, wandnamen: dict, tuer_geschaetzt: bool, kamera=None,
+          geschaetzte_waende=()):
+    import numpy as np
+    from matplotlib.patches import Circle, Ellipse, Polygon, Rectangle, Wedge
+    raum = lay.raum
+    B, T = raum.breite, raum.tiefe
+    ax.set_aspect("equal")
+    ax.set_xlim(-0.42, B + 0.42)
+    ax.set_ylim(-0.42, T + 0.42)
+    ax.axis("off")
+    ax.add_patch(Rectangle((0, 0), B, T, fc="#faf6ee", ec="none", zorder=0))
+    if raum.haupttuer is not None:              # wo man gehen kann (grün) und wo freier Boden abgeschnitten ist (rot)
+        karte = g.laufkarte(lay)
+        geht, frei = karte.gehflaeche(), ~karte.belegt()
+        frei = _grosse_teile(frei & ~geht, TOTE_ECKE / (karte.zx * karte.zy)) | geht
+        bild = np.zeros((karte.ny, karte.nx, 4))
+        for maske, farbe in ((frei & ~geht, ABGESCHNITTEN), (geht, GEHFLAECHE)):
+            bild[maske.T] = [int(farbe[i:i + 2], 16) / 255 for i in (1, 3, 5)] + [1.0]
+        ax.imshow(bild, origin="lower", extent=(0, B, 0, T), interpolation="nearest", zorder=0.5, aspect="equal")
+    umriss = getattr(raum, "umriss", None) or []
+    if len(umriss) >= 3:
+        ax.add_patch(Polygon(umriss, closed=True, fill=False, lw=1.2, ls="--", ec="#6b6255", zorder=5))
+    ax.add_patch(Rectangle((0, 0), B, T, fill=False, lw=4, ec="#2b2b2b", zorder=5, joinstyle="miter"))
+    for o in raum.oeffnungen:
+        (xa, ya), (xb, yb) = o.endpunkte(raum)
+        if o.typ == "tuer":
+            farbe = "#e67e22" if tuer_geschaetzt else "#c0392b"
+            ax.plot([xa, xb], [ya, yb], color="white", lw=6, solid_capstyle="butt", zorder=6)
+            ax.plot([xa, xb], [ya, yb], color=farbe, lw=6, ls=(0, (1.2, 0.6)) if tuer_geschaetzt else "-", zorder=6.1,
+                    solid_capstyle="butt", dash_capstyle="butt")
+            z = g.tuer_schwenkbereich(o, raum)
+            ecke = {"unten": ((z[0], 0), 0, 90), "oben": ((z[0], T), 270, 360), "links": ((0, z[1]), 0, 90),
+                    "rechts": ((B, z[1]), 90, 180)}[o.wand]
+            ax.add_patch(Wedge(ecke[0], min(o.breite, g.MAX_FLUEGEL), ecke[1], ecke[2], fc=farbe, alpha=0.10, ec=farbe, lw=0.8,
+                               zorder=1))
+            text = "Tür (geschätzt)" if tuer_geschaetzt else "Tür"
+        else:
+            farbe = {"balkontuer": "#7b2cbf", "fenster": "#0096c7"}.get(o.typ, "#9c8f7a")
+            ax.plot([xa, xb], [ya, yb], color=farbe, lw=6, solid_capstyle="butt", zorder=6)
+            text = {"balkontuer": "Balkontür", "fenster": "Fenster"}.get(o.typ, "")
+        mx, my = o.mitte(raum)
+        dx, dy = {"unten": (0, -0.17), "oben": (0, 0.17), "links": (-0.17, 0), "rechts": (0.17, 0)}[o.wand]
+        ax.text(mx + dx, my + dy, text, ha="center", va="center", fontsize=7.5, color=farbe, fontweight="bold",
+                rotation=90 if dx else 0, zorder=8)
+    for wand, (x, y) in {"unten": (B / 2, -0.35), "oben": (B / 2, T + 0.35), "links": (-0.35, T / 2), "rechts": (B + 0.35, T / 2)}.items():
+        laenge = raum.wandlaenge(wand)
+        quer = {"links", "rechts"} if wand in ("unten", "oben") else {"unten", "oben"}
+        ca = "≈ " if quer & set(geschaetzte_waende) else ""
+        name = wandnamen.get(wand, wand)
+        ax.text(x, y, f"{name} · {ca}{laenge:.2f} m".replace(".", ",") if wand in ("unten", "links") else name, ha="center", va="center",
+                fontsize=7.5, color="#6b6255", rotation=90 if wand in ("links", "rechts") else 0, zorder=8)
+    if kamera is not None:
+        ax.plot(*kamera, marker="o", ms=5, color="#333", mec="white", zorder=9)
+        ax.text(kamera[0] + 0.07, kamera[1], "Foto", fontsize=6.5, color="#333", va="center", zorder=9)
+    for m in sorted(lay.moebel, key=lambda m: (m.typ != "teppich", m.ist_deckenobjekt, m.ist_wandobjekt, m.typ in FLACH_KLEIN)):
+        x1, y1, x2, y2 = m.rechteck
+        farbe = FARBEN.get(m.typ, "#cccccc")
+        if m.ist_deckenobjekt:
+            ax.add_patch(Circle((m.x, m.y), max(x2 - x1, 0.3) / 2, fill=False, ec="#b8860b", ls=":", lw=1.1, zorder=8))
+            ax.text(m.x, m.y, m.name.replace("Pendelleuchte", "Decken-\nlampe"), ha="center", va="center", fontsize=5.8, color="#8a6508", zorder=8)
+            continue
+        neu = m.name in nummern
+        rand = dict(ec=NEU if neu else "#4a443b", lw=2.2 if neu else 1.0)
+        if m.typ == "tischleuchte":                      # klein, damit der Name des Tisches lesbar bleibt
+            ax.add_patch(Circle((m.x, m.y), 0.08, fc=farbe, zorder=4, ec="#4a443b", lw=0.8))
+            continue
+        if m.rund:
+            ax.add_patch(Ellipse((m.x, m.y), x2 - x1, y2 - y1, fc=farbe, zorder=4, **rand))
+        else:
+            ax.add_patch(Rectangle((x1, y1), x2 - x1, y2 - y1, fc=farbe, zorder=3, **rand))
+        if m.typ in FLACH_KLEIN:
+            continue
+        hx, hy = m.hinten
+        if not m.ist_wandobjekt and not m.rund:                  # dunkle Kante = Kopfteil / Rücken
+            k = {(0, 1): ((x1, x2), (y2, y2)), (0, -1): ((x1, x2), (y1, y1)), (1, 0): ((x2, x2), (y1, y2)), (-1, 0): ((x1, x1), (y1, y2))}[(hx, hy)]
+            if m.typ != "schreibtisch":
+                ax.plot(*k, color="#4d3b2a", lw=3, zorder=4, solid_capstyle="butt")
+        if m.typ == "bett":
+            lang, tief = m.breite - 0.22, 0.3
+            cx, cy = m.x + hx * (m.tiefe / 2 - 0.24), m.y + hy * (m.tiefe / 2 - 0.24)
+            w, h = (lang, tief) if hy else (tief, lang)
+            ax.add_patch(Rectangle((cx - w / 2, cy - h / 2), w, h, fc="#fffaf2", ec="#8a7457", lw=0.8, zorder=4))
+        elif m.typ == "schreibtisch" and not any(k.typ == "stuhl" and k.gehoert_zu == m.name for k in lay.moebel):
+            _stuhl(ax, m)
+        if not m.ist_wandobjekt:
+            _beschriften(ax, m, px_je_m, raum, [o for o in lay.moebel if o.typ not in FLACH_KLEIN and not o.ist_deckenobjekt])
+        if neu:
+            ax.text(x1, y2, str(nummern[m.name]), fontsize=7.5, color="white", fontweight="bold", ha="center", va="center",
+                    zorder=10, bbox=dict(boxstyle="circle,pad=0.22", fc=NEU, ec="white", lw=0.8))
+    ax.set_title(titel, fontsize=12, fontweight="bold", color="#2b2b2b", loc="left", pad=6)
+
+
+FLACH_KLEIN = {"tischleuchte", "teppich"}
+
+
+def zeichne_plan(layout: Layout, datei: Optional[str] = None, titel: str = "", nummern: Optional[dict] = None, wandnamen: Optional[dict] = None,
+                 tuer_geschaetzt: bool = False, kamera=None, geschaetzte_waende=()):
+    """Ein Grundriss im selben Stil wie zeichne_vergleich (für „Leeres Zimmer einrichten“: Nummern = Einkaufsliste)."""
+    import matplotlib.pyplot as plt
+    B, T = layout.raum.breite + 0.84, layout.raum.tiefe + 0.84
+    s = min(7.2 / B, 7.2 / T)
+    fig = plt.figure(figsize=(B * s, T * s + 0.45), facecolor="white")
+    ax = fig.add_axes([0, 0, 1, T * s / (T * s + 0.45)])
+    _plan(ax, layout, titel, s * 72, nummern or {}, wandnamen or {}, tuer_geschaetzt, kamera, geschaetzte_waende)
+    if datei:
+        fig.savefig(datei, dpi=150)
+    plt.close(fig)
+    return datei
+
+
+def zeichne_vergleich(heute: Layout, vorschlag: Layout, nummern: dict, datei: Optional[str] = None, titel=("Heute", "Vorschlag"),
+                      wandnamen: Optional[dict] = None, tuer_geschaetzt: bool = False, kamera=None, geschaetzte_waende=()):
+    """Beide Grundrisse im selben Maßstab: breite Zimmer untereinander, hohe nebeneinander. nummern: Möbelname → Nummer in der
+    Liste „Umstellen“ (grün umrandet). Grüner Boden = begehbar mit 60 cm, rötlich = frei, aber abgeschnitten."""
+    import matplotlib.pyplot as plt
+    B, T = heute.raum.breite + 0.84, heute.raum.tiefe + 0.84
+    unter = B > 1.15 * T
+    s = min(7.6 / B, 4.4 / T) if unter else min(4.4 / B, 7.6 / T)            # Zoll je Meter
+    kopf, fuss = 0.42, 0.42
+    groesse = (B * s, 2 * (T * s + kopf) + fuss) if unter else (2 * B * s, T * s + kopf + fuss)
+    fig = plt.figure(figsize=groesse, facecolor="white")
+    W, H = groesse
+    plaetze = ([(0, fuss + T * s + kopf, B * s, T * s), (0, fuss, B * s, T * s)] if unter else
+               [(0, fuss, B * s, T * s), (B * s, fuss, B * s, T * s)])
+    for (x, y, w, h), lay, t, nr, kam in zip(plaetze, (heute, vorschlag), titel, ({}, nummern), (kamera, None)):
+        ax = fig.add_axes([x / W, y / H, w / W, h / H])
+        _plan(ax, lay, t, s * 72, nr, wandnamen or {}, tuer_geschaetzt, kam, geschaetzte_waende)
+    from matplotlib.patches import Rectangle
+    ax = fig.add_axes([0, 0, 1, fuss / H * 0.8])
+    ax.axis("off")
+    ax.set_xlim(0, W)
+    ax.set_ylim(0, 1)
+    x = 0.15
+    for farbe, rand, text in ((GEHFLAECHE, "none", "begehbar (60 cm)"), (ABGESCHNITTEN, "none", "frei, aber zu eng"), ("white", NEU, "umgestellt")):
+        ax.add_patch(Rectangle((x, 0.3), 0.2, 0.42, fc=farbe, ec=rand, lw=2))
+        ax.text(x + 0.27, 0.5, text, fontsize=8, va="center", color="#4a443b")
+        x += 0.42 + len(text) * 0.075
+    if datei:
+        fig.savefig(datei, dpi=150)
+    plt.close(fig)
+    return datei

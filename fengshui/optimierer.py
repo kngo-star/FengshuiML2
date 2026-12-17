@@ -11,7 +11,7 @@ import math
 import random
 from typing import Optional
 
-from .bewertung import Ergebnis, bewerte
+from .bewertung import HART_SOCKEL, Ergebnis, bewerte
 from .modell import VEKTOR_ROT, VORNE_ZUR_WAND, WAND_NORMALE, WAENDE, Layout, Moebel
 
 
@@ -95,7 +95,9 @@ def _stuehle_um_tisch(layout: Layout, tisch: Moebel, stuehle: list[Moebel]) -> N
     for vorz, gruppe in zip((1, -1), (lang[0::2], lang[1::2])):
         k = len(gruppe)
         for i, s in enumerate(gruppe):
-            entlang = ((i + 1) / (k + 1) - 0.5) * laenge   # gleichmäßig, Abstand zu den Ecken
+            # gleichmäßig mit Abstand zu den Ecken – aber nie ineinander (2 Stühle an 1,20 m standen nur 40 cm auseinander)
+            schritt = max(laenge / (k + 1), s.breite + 0.03)
+            entlang = (i - (k - 1) / 2) * schritt
             raus = vorz * (abst + s.tiefe / 2 - 0.12)      # leicht unter den Tisch geschoben
             s.x = tisch.x + a_vec[0] * entlang + n_vec[0] * raus
             s.y = tisch.y + a_vec[1] * entlang + n_vec[1] * raus
@@ -107,13 +109,30 @@ def _stuehle_um_tisch(layout: Layout, tisch: Moebel, stuehle: list[Moebel]) -> N
         s.rot = VEKTOR_ROT[(-vorz * a_vec[0], -vorz * a_vec[1])]
 
 
+def einzelner_nachttisch(layout: Layout, m: Moebel) -> Optional[Moebel]:
+    """Ein einzelner Nachttisch darf links oder rechts vom Bett stehen – steht das Bett in der Ecke, passt nur eine Seite."""
+    kinder = [k for k in layout.moebel if k.gehoert_zu == m.name and k.seite in ("links", "rechts")]
+    return kinder[0] if len(kinder) == 1 and not kinder[0].fest else None
+
+
+def _stufe(layout: Layout, m: Moebel) -> int:
+    n, p = 0, m
+    while p is not None and p.gehoert_zu and n < 5:
+        n, p = n + 1, layout.nach_name(p.gehoert_zu)
+    return n
+
+
 def kinder_platzieren(layout: Layout) -> None:
     """Nachttische, Couchtisch, Bank am Fußende usw. relativ zum Elternmöbel setzen."""
     for tisch in layout.finde("esstisch"):
         stuehle = [k for k in layout.moebel if k.gehoert_zu == tisch.name and k.typ == "stuhl"]
         if stuehle:
             _stuehle_um_tisch(layout, tisch, stuehle)
-    for k in layout.moebel:
+    kinder = [k for k in layout.moebel if k.gehoert_zu]
+    eltern = {k.gehoert_zu for k in kinder}
+    if any(k.name in eltern for k in kinder):              # Leuchte auf dem Nachttisch am Bett: erst der Nachttisch
+        kinder.sort(key=lambda k: _stufe(layout, k))
+    for k in kinder:
         if not k.gehoert_zu or (k.typ == "stuhl" and (p := layout.nach_name(k.gehoert_zu)) and p.typ == "esstisch"):
             continue
         p = layout.nach_name(k.gehoert_zu)
@@ -172,6 +191,9 @@ def _nachbar(layout: Layout, rng: random.Random, temperatur_anteil: float) -> La
     if not bew:
         return neu
     m = rng.choice(bew)
+    nacht = einzelner_nachttisch(neu, m)
+    if nacht is not None and rng.random() < 0.15:
+        nacht.seite = "rechts" if nacht.seite == "links" else "links"
     zug = rng.random()
     if m.ist_wandobjekt:
         if zug < 0.5:
@@ -229,7 +251,7 @@ PLAN_BONUS = 1.0          # bei (fast) gleichen Kosten gewinnt der nachvollziehb
 
 
 def gesamtkosten(erg: Ergebnis) -> float:
-    return erg.harte_strafe * HART + (100.0 - erg.score)
+    return (0.0 if erg.machbar else HART_SOCKEL + erg.harte_strafe * HART) + erg.alltag + (100.0 - erg.score)
 
 
 # ------------------------------------------------------------------ Plan wie ein Innenarchitekt
@@ -257,6 +279,25 @@ def _mit_kindern(layout: Layout, namen: set[str]) -> set[str]:
         neu |= dazu
 
 
+def _stellen_an_wand(m: Moebel, layout: Layout, wand: str, halb: float, L: float) -> list[float]:
+    """Mittelpunkte entlang einer Wand: alle 15 cm, dazu beide Ecken und bündig neben Möbel, Türen und Fenster. In kleinen
+    Zimmern liegt die einzige gute Lösung oft genau dort – das Raster ließ die zweite Ecke aus und 5 cm fehlten dann."""
+    stellen = {round(halb, 3), round(L - halb, 3)}
+    pos = halb
+    while pos <= L - halb + 1e-9:
+        stellen.add(round(pos, 3))
+        pos += SCHRITT_WAND
+    kanten = [(o.von - 0.01, o.bis + 0.01) for o in layout.raum.oeffnungen if o.wand == wand]
+    for o in layout.moebel:
+        if o is m or o.name == m.name or o.ist_deckenobjekt or o.ist_wandobjekt or o.gehoert_zu == m.name or o.typ == "teppich":
+            continue
+        x1, y1, x2, y2 = o.rechteck
+        kanten.append((x1 - 0.01, x2 + 0.01) if wand in ("unten", "oben") else (y1 - 0.01, y2 + 0.01))
+    for a, b in kanten:
+        stellen |= {round(p, 3) for p in (a - halb, b + halb) if halb - 1e-6 <= p <= L - halb + 1e-6}
+    return sorted(stellen)
+
+
 def kandidaten_plaetze(m: Moebel, layout: Layout):
     """Alle sinnvollen Plätze für ein Möbel, in fester Reihenfolge: (x, y, rot, Beschreibung)."""
     raum = layout.raum
@@ -278,11 +319,23 @@ def kandidaten_plaetze(m: Moebel, layout: Layout):
         halb = ausdehnung_entlang / 2
         if L < 2 * halb:
             continue
-        pos = halb
-        while pos <= L - halb + 1e-9:
+        for pos in _stellen_an_wand(m, layout, wand, halb, L):
             an_wand_setzen(probe, layout, wand, pos)
             plaetze.append((probe.x, probe.y, probe.rot, f"Wand „{wand}“"))
-            pos += SCHRITT_WAND
+    if m.typ == "schreibtisch":                           # Kommandoposition: in der Ecke, Rücken zur Wand, Blick in den Raum
+        from .regeln import STUHL_ZURUECK                 # (H16 erlaubt sie – angeboten hat sie bisher nur der Zufall)
+        b, t = raum.breite, raum.tiefe
+        for wand, (nx, ny) in WAND_NORMALE.items():
+            probe.rot = VEKTOR_ROT[(nx, ny)]
+            dx, dy = probe.ausdehnung
+            ab = STUHL_ZURUECK + 0.02
+            if nx:
+                x = ab + dx / 2 if nx > 0 else b - ab - dx / 2
+                stellen = [(x, dy / 2), (x, t - dy / 2)]
+            else:
+                y = ab + dy / 2 if ny > 0 else t - ab - dy / 2
+                stellen = [(dx / 2, y), (b - dx / 2, y)]
+            plaetze += [(x, y, probe.rot, f"Ecke, Rücken zur Wand „{wand}“") for x, y in stellen]
     if m.typ in FREI_STEHEND:                             # frei im Raum, vier Blickrichtungen
         for rot in (0, 90, 180, 270):
             probe.rot = rot
@@ -297,44 +350,128 @@ def kandidaten_plaetze(m: Moebel, layout: Layout):
     return plaetze
 
 
-def planen(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusatzkosten=None,
-           protokoll: Optional[list] = None) -> Layout:
-    """Konstruktiver Plan ohne Zufall: Ein Stück nach dem anderen (Ankermöbel zuerst) kommt an den Platz,
-    der mit den schon gestellten Stücken die wenigsten Regelverstöße ergibt. Noch nicht gestellte Stücke
-    sind solange „nicht im Raum“. protokoll: bekommt je Stück (Name, Ort).
+PLAN_BUDGET = 12          # × iterationen: so viele Anordnungen darf der Plan prüfen (halb fürs Stellen, halb fürs Nachrücken).
+                          # Wenige Möbel = viele Varianten; ein volles Wohnzimmer mit 14 Stücken = eine, dafür nicht minutenlang
+STRAHL_MAX = 40
+VARIANTEN_NACHRUECKEN = 12
+JE_ELTERN = 8             # so viele Plätze je Teil-Plan laufen weiter (letztes Stück: nur der beste) – sonst besteht der
+                          # Strahl bald nur noch aus Varianten derselben Idee
+
+
+def plaene(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusatzkosten=None, budget: int = 15000,
+           protokoll: Optional[list] = None, merker=None) -> list[Layout]:
+    """Konstruktive Pläne ohne Zufall, bester zuerst: Ein Stück nach dem anderen (Ankermöbel zuerst) kommt an die Plätze,
+    die mit den schon gestellten Stücken die wenigsten Regelverstöße ergeben. Noch nicht gestellte Stücke sind solange
+    „nicht im Raum“.
+
+    Statt nur EINEN Platz je Stück zu behalten, laufen mehrere Teil-Pläne nebeneinander weiter (Strahlsuche): In schmalen
+    Zimmern ist der beste Platz fürs Bett allein oft der, an dem danach der Schreibtisch nicht mehr passt.
+    budget: so viele Anordnungen dürfen geprüft werden – daraus folgt, wie viele Teil-Pläne weiterlaufen. protokoll: bekommt je Stück (Name, Ort) des besten Plans.
     """
     alle = layout.kopie()
     reihenfolge = sorted(_beweglich(alle), key=_reihenfolge)
-    gestellt = {m.name for m in alle.moebel if m.fest}
+    fest = {m.name for m in alle.moebel if m.fest}
+    aufwand = sum(len(kandidaten_plaetze(m, alle)) for m in reihenfolge)
+    breite = max(1, min(STRAHL_MAX, budget // max(1, aufwand)))
 
-    def teil_layout(namen: set[str]) -> Layout:
-        lay = alle.kopie()
-        drin = _mit_kindern(alle, namen)
+    def teil_layout(stand: Layout, namen: set[str]) -> Layout:
+        lay = stand.kopie()
+        drin = _mit_kindern(stand, namen)
         lay.moebel = [m for m in lay.moebel if m.name in drin]
         kinder_platzieren(lay)
         return lay
 
-    for m in reihenfolge:
-        namen = gestellt | {m.name}
-        lay = teil_layout(namen)
-        ziel = lay.nach_name(m.name)
-        bester = None
-        for x, y, rot, ort in kandidaten_plaetze(ziel, lay):
-            ziel.x, ziel.y, ziel.rot = x, y, rot
-            kinder_platzieren(lay)
-            erg = bewerte(lay, gewichte)
-            k = gesamtkosten(erg) + (zusatzkosten(lay) if zusatzkosten else 0.0)
-            if bester is None or k < bester[0] - 1e-9:
-                bester = (k, x, y, rot, ort)
-        if bester is None:
-            continue
-        original = alle.nach_name(m.name)
-        _, original.x, original.y, original.rot, ort = bester
-        gestellt.add(m.name)
-        if protokoll is not None:
-            protokoll.append((m.name, ort))
-    kinder_platzieren(alle)
-    return alle
+    strahl = [(0.0, alle, [])]
+    gestellt = set(fest)
+    for nr, m in enumerate(reihenfolge):
+        gestellt = gestellt | {m.name}
+        ganz = nr == len(reihenfolge) - 1
+        naechste = []
+        for _, stand, orte in strahl:
+            lay = teil_layout(stand, gestellt)
+            ziel = lay.nach_name(m.name)
+            nacht = einzelner_nachttisch(lay, ziel)
+            je_platz: dict[tuple, tuple] = {}               # bester Platz je Wandstück: sonst sind alle Varianten Nachbarn
+            for x, y, rot, ort in kandidaten_plaetze(ziel, lay):
+                ziel.x, ziel.y, ziel.rot = x, y, rot
+                for seite in ("links", "rechts") if nacht is not None else (None,):
+                    if nacht is not None:
+                        nacht.seite = seite
+                    kinder_platzieren(lay)
+                    erg = bewerte(lay, gewichte, nur_hart_wenn_unmachbar=True)
+                    k = gesamtkosten(erg) + (zusatzkosten(lay) if zusatzkosten else 0.0)
+                    if merker is not None and ganz:
+                        merker.sehen(lay, erg, k)
+                    gegend = (rot, round(x / 0.75), round(y / 0.75)) if breite > 1 else ()
+                    if gegend not in je_platz or k < je_platz[gegend][0] - 1e-9:
+                        je_platz[gegend] = (k, x, y, rot, ort, seite)
+            weiter = breite if nr == 0 else 1 if ganz else JE_ELTERN
+            for k, x, y, rot, ort, seite in sorted(je_platz.values(), key=lambda p: p[0])[:weiter]:
+                neu = stand.kopie()
+                n = neu.nach_name(m.name)
+                n.x, n.y, n.rot = x, y, rot
+                if seite is not None:
+                    neu.nach_name(nacht.name).seite = seite
+                naechste.append((k, neu, orte + [(m.name, ort)]))
+        if naechste:
+            strahl = _vielfaeltig(sorted(naechste, key=lambda z: z[0]), reihenfolge[0].name, breite)
+    if protokoll is not None:
+        protokoll += strahl[0][2]
+    for _, lay, _ in strahl:
+        kinder_platzieren(lay)
+    return [lay for _, lay, _ in strahl]
+
+
+def nachruecken(layout: Layout, kosten, budget: list, gewichte: Optional[dict[str, float]] = None) -> tuple[float, Layout]:
+    """Jedes Stück noch einmal an alle Plätze setzen, jetzt wo die anderen stehen – bis sich nichts mehr verbessert oder das
+    Budget ([Anzahl], wird heruntergezählt) aufgebraucht ist. Der Plan stellt eins nach dem anderen; das letzte Stück passt oft erst,
+    wenn ein früheres 5 cm rückt."""
+    bestes = layout.kopie()
+    k_best = kosten(bestes, bewerte(bestes, gewichte, nur_hart_wenn_unmachbar=True))
+    besser = True
+    while besser and budget[0] > 0:
+        besser = False
+        for name in [m.name for m in sorted(_beweglich(bestes), key=_reihenfolge)]:
+            lay = bestes.kopie()
+            ziel, nacht = lay.nach_name(name), einzelner_nachttisch(lay, lay.nach_name(name))
+            fund = None
+            if budget[0] <= 0:
+                break
+            for x, y, rot, _ in kandidaten_plaetze(ziel, bestes):
+                budget[0] -= 1
+                ziel.x, ziel.y, ziel.rot = x, y, rot
+                for seite in ("links", "rechts") if nacht is not None else (None,):
+                    if nacht is not None:
+                        nacht.seite = seite
+                    kinder_platzieren(lay)
+                    k = kosten(lay, bewerte(lay, gewichte, nur_hart_wenn_unmachbar=True))
+                    if k < k_best - 1e-6:
+                        k_best, fund = k, (x, y, rot, seite)
+            if fund:
+                ziel.x, ziel.y, ziel.rot = fund[:3]
+                if nacht is not None:
+                    nacht.seite = fund[3]
+                kinder_platzieren(lay)
+                bestes, besser = lay, True
+    return k_best, bestes
+
+
+def _vielfaeltig(teilplaene: list[tuple], anker: str, breite: int) -> list[tuple]:
+    """Die besten `breite` Teil-Pläne – aber höchstens ein Viertel mit demselben Platz fürs Ankermöbel. Sonst bestehen sie bald
+    aus lauter Varianten einer einzigen Idee (Lampe links, Lampe rechts), und ist die eine Sackgasse, sind es alle."""
+    hoechstens, zahl, aus, rest = max(1, math.ceil(breite / 4)), {}, [], []
+    for t in teilplaene:
+        a = t[1].nach_name(anker)
+        platz = (a.rot, round(a.x / 0.75), round(a.y / 0.75))
+        zahl[platz] = zahl.get(platz, 0) + 1
+        (aus if zahl[platz] <= hoechstens else rest).append(t)
+    return sorted((aus + rest)[:breite], key=lambda t: t[0])
+
+
+def planen(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusatzkosten=None,
+           protokoll: Optional[list] = None) -> Layout:
+    """Der beste konstruktive Plan (siehe plaene)."""
+    return plaene(layout, gewichte, zusatzkosten, protokoll=protokoll)[0]
 
 
 def begruende(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusatzkosten=None,
@@ -386,7 +523,7 @@ def begruende(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusat
 def optimiere(layout: Layout, iterationen: int = 3000, neustarts: int = 6,
               gewichte: Optional[dict[str, float]] = None, seed: Optional[int] = None,
               anzahl_ergebnisse: int = 3, ausgabe: bool = True,
-              zusatzkosten=None, mit_plan: bool = True) -> list[tuple[Layout, Ergebnis]]:
+              zusatzkosten=None, mit_plan: bool = True, merker=None) -> list[tuple[Layout, Ergebnis]]:
     """Gibt die besten, voneinander verschiedenen Layouts zurück (bestes zuerst).
 
     zusatzkosten: optionale Funktion Layout -> Kosten, die zu den Regelkosten addiert wird
@@ -394,61 +531,78 @@ def optimiere(layout: Layout, iterationen: int = 3000, neustarts: int = 6,
     mit_plan: zuerst einen Plan wie ein Mensch machen (`planen`) und nur verbessern; die Zufallssuche läuft
               zusätzlich und gewinnt nur, wenn sie nach den Regeln deutlich besser ist.
     seed: None = fester Standard-Seed → gleiches Zimmer, gleiches Ergebnis.
+    merker: optional alltag.Merker – sieht jede geprüfte Anordnung (für die Begründung der Kompromisse).
     """
     rng = random.Random(STANDARD_SEED if seed is None else seed)
     kandidaten: list[tuple[float, Layout, Ergebnis]] = []
     t_start, t_ende = 6.0, 0.03
 
     def kosten(lay: Layout, erg: Ergebnis) -> float:
-        return gesamtkosten(erg) + (zusatzkosten(lay) if zusatzkosten else 0.0)
+        k = gesamtkosten(erg) + (zusatzkosten(lay) if zusatzkosten else 0.0)
+        if merker is not None:
+            merker.sehen(lay, erg, k)
+        return k
+
+    def klettern(lay: Layout, schritte: int, weite: float) -> tuple[float, Layout, Ergebnis]:
+        """Nur Verbesserungen annehmen. Ist die Anordnung nicht machbar, zählen trotzdem auch die weichen Regeln – sonst
+        bliebe in zu kleinen Zimmern irgendein Grundriss stehen."""
+        bestes, e_best = lay, bewerte(lay, gewichte)
+        k_best = kosten(bestes, e_best)
+        for _ in range(schritte):
+            neu = _nachbar(bestes, rng, weite)
+            e_neu = bewerte(neu, gewichte, nur_hart_wenn_unmachbar=e_best.machbar)
+            k_neu = kosten(neu, e_neu)
+            if k_neu < k_best:
+                bestes, e_best, k_best = neu, e_neu, k_neu
+        return k_best, bestes, e_best
 
     if mit_plan:
         # Lauf 0: wie ein Innenarchitekt – Ankermöbel zuerst, jedes Stück an den besten Platz (kein Zufall),
         # danach nur noch kleine Verbesserungen. Die Zufallsläufe dürfen das nur schlagen, wenn sie nach den
         # Regeln wirklich besser sind.
-        geplant = planen(layout, gewichte, zusatzkosten)
-        e_p = bewerte(geplant, gewichte)
-        bestes, e_best, k_best = geplant, e_p, kosten(geplant, e_p)
-        for _ in range(iterationen // 2):
-            neu = _nachbar(bestes, rng, 0.1)
-            e_neu = bewerte(neu, gewichte)
-            k_neu = kosten(neu, e_neu)
-            if k_neu < k_best:
-                bestes, e_best, k_best = neu, e_neu, k_neu
+        auswahl, budget = [], [PLAN_BUDGET * iterationen // 2]
+        for lay in plaene(layout, gewichte, zusatzkosten, budget[0], merker=merker):
+            if len(auswahl) < VARIANTEN_NACHRUECKEN and all(deutlich_verschieden(lay, v) for v in auswahl):
+                auswahl.append(lay)
+        besser = sorted((nachruecken(lay, kosten, budget, gewichte) for lay in auswahl), key=lambda kl: kl[0])
+        for _, lay in besser[:2]:
+            k_best, bestes, e_best = klettern(lay, iterationen // 4, 0.1)
+            kandidaten.append((k_best - PLAN_BONUS, bestes, e_best))
         if ausgabe:
+            _, _, e_best = min(kandidaten, key=lambda kle: kle[0])
             print(f"  Plan (Ankermöbel zuerst): Score {e_best.score:5.1f} "
                   f"({'machbar' if e_best.machbar else 'NICHT machbar'})")
-        kandidaten.append((k_best - PLAN_BONUS, bestes, e_best))
 
+    plan_starts = [lay for _, lay in besser] if mit_plan else []
     for lauf in range(neustarts):
-        aktuell = zufallslayout(layout, rng)
-        e_akt = bewerte(aktuell, gewichte)
+        # Lauf 1 beginnt ganz zufällig, die übrigen bei je einem anderen Plan: In vollen Zimmern (14 Stücke) findet die
+        # Suche vom Zufall aus nicht mehr in eine gute Ordnung.
+        aktuell = plan_starts[lauf - 1].kopie() if 1 <= lauf <= len(plan_starts) else zufallslayout(layout, rng)
+        e_akt = bewerte(aktuell, gewichte, nur_hart_wenn_unmachbar=True)
         k_akt = kosten(aktuell, e_akt)
         bestes, e_best, k_best = aktuell, e_akt, k_akt
         for i in range(iterationen):
             anteil = 1 - i / iterationen
             T = t_start * (t_ende / t_start) ** (i / iterationen)
             neu = _nachbar(aktuell, rng, anteil)
-            e_neu = bewerte(neu, gewichte)
+            e_neu = bewerte(neu, gewichte, nur_hart_wenn_unmachbar=True)
             k_neu = kosten(neu, e_neu)
             delta = k_neu - k_akt
             if delta < 0 or rng.random() < math.exp(-delta / T):
                 aktuell, e_akt, k_akt = neu, e_neu, k_neu
                 if k_akt < k_best:
                     bestes, e_best, k_best = aktuell, e_akt, k_akt
-        # Feinschliff: nur noch Verbesserungen annehmen (Hill Climbing mit kleinen Schritten)
-        for _ in range(iterationen // 4):
-            neu = _nachbar(bestes, rng, 0.1)
-            e_neu = bewerte(neu, gewichte)
-            k_neu = kosten(neu, e_neu)
-            if k_neu < k_best:
-                bestes, e_best, k_best = neu, e_neu, k_neu
+        k_best, bestes, e_best = klettern(bestes, iterationen // 4, 0.1)      # Feinschliff
         if ausgabe:
             status = "machbar" if e_best.machbar else "NICHT machbar"
             print(f"  Lauf {lauf + 1}/{neustarts}: Score {e_best.score:5.1f} ({status})")
         kandidaten.append((k_best, bestes, e_best))
 
     kandidaten.sort(key=lambda kle: kle[0])
+    if kandidaten and kandidaten[0][2].machbar:          # letzter Blick: Steht jedes Stück wirklich am besten Platz?
+        k, lay = nachruecken(kandidaten[0][1], kosten, [2 * iterationen], gewichte)
+        if k < kandidaten[0][0] - 1e-6:
+            kandidaten.insert(0, (k, lay, bewerte(lay, gewichte)))
     kandidaten = [(lay, erg) for _, lay, erg in kandidaten]
     # nur deutlich verschiedene Layouts behalten
     vielfalt: list[tuple[Layout, Ergebnis]] = []
@@ -498,14 +652,16 @@ class Aenderung:
     def strecke(self) -> float:
         return math.dist(self.von, self.nach)
 
-    def text(self) -> str:
-        t = f"{self.name}: {self.strecke:.2f} m verschieben"
+    @property
+    def schritt(self) -> str:
+        """„1,17 m verschieben, um 90° drehen“ – überall gleich (Auswertung, 3D, Bericht)."""
+        t = f"{self.strecke:.2f} m verschieben".replace(".", ",")
         if self.gedreht:
-            t += f" und drehen ({_RICHTUNG[self.rot_von % 360]} → {_RICHTUNG[self.rot_nach % 360]})"
+            t += f", um {min((self.rot_nach - self.rot_von) % 360, (self.rot_von - self.rot_nach) % 360)}° drehen"
         return t
 
-
-_RICHTUNG = {0: "oben", 90: "rechts", 180: "unten", 270: "links"}
+    def text(self) -> str:
+        return f"{self.name}: {self.schritt}"
 
 
 def _bewegungskosten(neu: Layout, ist: dict, preis_m: float, preis_drehung: float,
@@ -572,7 +728,7 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
                neustarts: int = 3, preis_pro_meter: float = 1.0, preis_drehung: float = 1.0,
                seed: Optional[int] = None, ausgabe: bool = True, zusatzkosten=None,
                grundpreis: float = 2.0, min_weg: float = 0.30, min_gewinn: float = 3.0,
-               neu_planen: bool = False):
+               neu_planen: bool = False, merker=None):
     """Verbessert die JETZIGE Einrichtung mit möglichst wenig Umstellen.
 
     neu_planen: zusätzlich das Zimmer mit denselben Möbeln von Grund auf neu planen (wie beim Einrichten:
@@ -580,6 +736,7 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
     die Suche, die vom jetzigen Zustand ausgeht, eine gute ganz andere Anordnung oft nicht.
 
     zusatzkosten: optionale Funktion Layout -> Kosten (z. B. "nicht in unbekannte Bereiche stellen").
+    merker: optional alltag.Merker – sieht jede geprüfte Anordnung (für die Begründung der Kompromisse).
 
     Jedes angefasste Möbel kostet `grundpreis`, jeder Meter `preis_pro_meter`, jede Drehung
     `preis_drehung` – ein Möbel wird also nur bewegt, wenn es dadurch deutlich besser wird.
@@ -597,9 +754,14 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
 
     def kosten(lay, erg):
         k = erg.kosten + _bewegungskosten(lay, ist_pos, preis_pro_meter, preis_drehung, grundpreis)
-        return k + (zusatzkosten(lay) if zusatzkosten else 0.0)
+        k += zusatzkosten(lay) if zusatzkosten else 0.0
+        if merker is not None:
+            merker.sehen(lay, erg, k)
+        return k
 
-    bestes_g, k_best_g, e_best_g = ist.kopie(), kosten(ist, e_ist), e_ist
+    # (Die Suche rechnet bei unmachbaren Anordnungen nur die harten Regeln – damit die Kosten vergleichbar sind, auch hier.)
+    bestes_g, e_best_g = ist.kopie(), bewerte(ist, gewichte, nur_hart_wenn_unmachbar=True)
+    k_best_g = kosten(bestes_g, e_best_g)
 
     # 1) Systematisch: jedes bewegliche Möbel probeweise an jede Wand / jede Position (10-cm-Raster)
     for _ in range(2):
@@ -614,29 +776,31 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
                 while pos <= L - halb + 1e-9:
                     for tausch in (False, True):     # einzelnen Nachttisch auch auf die andere Seite
                         test = bestes_g.kopie()
-                        kinder = [k for k in test.moebel if k.gehoert_zu == m.name and k.seite in ("links", "rechts")]
                         if tausch:
-                            if len(kinder) != 1:
+                            nacht = einzelner_nachttisch(test, m)
+                            if nacht is None:
                                 continue
-                            kinder[0].seite = "rechts" if kinder[0].seite == "links" else "links"
+                            nacht.seite = "rechts" if nacht.seite == "links" else "links"
                         an_wand_setzen(test.nach_name(m.name), test, wand, pos)
                         kinder_platzieren(test)
-                        e_t = bewerte(test, gewichte)
+                        e_t = bewerte(test, gewichte, nur_hart_wenn_unmachbar=True)
                         k_t = kosten(test, e_t)
                         if k_t < k_best_g - 1e-6:
                             bestes_g, k_best_g, e_best_g, verbessert = test, k_t, e_t, True
                     pos += 0.1
         if not verbessert:
             break
+    neue_plaene = []
     if neu_planen:
-        for lay, _ in optimiere(ist, iterationen=iterationen, neustarts=max(2, neustarts), gewichte=gewichte,
-                                seed=seed, anzahl_ergebnisse=3, ausgabe=False, zusatzkosten=zusatzkosten):
-            e_p = bewerte(lay, gewichte)
+        neue_plaene = optimiere(ist, iterationen=iterationen, neustarts=max(2, neustarts), gewichte=gewichte, seed=seed,
+                                anzahl_ergebnisse=3, ausgabe=False, zusatzkosten=zusatzkosten, merker=merker)
+        for lay, _ in neue_plaene:
+            e_p = bewerte(lay, gewichte, nur_hart_wenn_unmachbar=True)
             k_p = kosten(lay, e_p)
             if k_p < k_best_g - 1e-6:
                 bestes_g, k_best_g, e_best_g = lay.kopie(), k_p, e_p
     start = bestes_g.kopie()
-    e_start = bewerte(start, gewichte)
+    e_start = bewerte(start, gewichte, nur_hart_wenn_unmachbar=True)
 
     # 2) Simulated Annealing zum Feinschliff
     t_start, t_ende = 3.0, 0.02
@@ -648,7 +812,7 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
             anteil = 1 - i / iterationen
             T = t_start * (t_ende / t_start) ** (i / iterationen)
             neu = _nachbar(aktuell, rng, 0.25 + 0.5 * anteil)
-            e_neu = bewerte(neu, gewichte)
+            e_neu = bewerte(neu, gewichte, nur_hart_wenn_unmachbar=True)
             k_neu = kosten(neu, e_neu)
             if k_neu < k_akt or rng.random() < math.exp(-(k_neu - k_akt) / T):
                 aktuell, e_akt, k_akt = neu, e_neu, k_neu
@@ -694,9 +858,11 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
 
     # Kandidaten: (a) schrittweise verbesserte Einrichtung, (b) komplett neue gute Anordnungen,
     # von denen nur so viel übernommen wird, wie sich lohnt. Gewinner = beste Bilanz aus Zimmer + Aufwand.
-    kandidaten = [aufraeumen(bestes_g, e_best_g)]
-    ziele = optimiere(ist, iterationen=max(600, iterationen // 2), neustarts=neustarts + 1, gewichte=gewichte,
-                      seed=rng.randrange(10 ** 9), anzahl_ergebnisse=3, ausgabe=False)
+    kandidaten = [aufraeumen(bestes_g, bewerte(bestes_g, gewichte))]
+    # (Mit neu_planen gibt es sie schon – ein zweites Mal suchen brachte nichts und kostete ein Viertel der Zeit.)
+    ziele = neue_plaene or optimiere(ist, iterationen=max(600, iterationen // 2), neustarts=neustarts + 1,
+                                     gewichte=gewichte, seed=rng.randrange(10 ** 9), anzahl_ergebnisse=3, ausgabe=False,
+                                     zusatzkosten=zusatzkosten, merker=merker)
     for ziel, e_ziel in ziele:
         if e_ist.machbar and not e_ziel.machbar:
             continue

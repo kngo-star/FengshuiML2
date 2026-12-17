@@ -13,10 +13,10 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 |---|---|
 | Buchregeln (WENN-DANN, `fengshui/buchregeln.py`) | 322 |
 | davon automatisch geprüft (Grundriss, Foto oder Profil) | 219 |
-| geometrische Prüfungen (`fengshui/regeln.py`) | 85 = 77 aus dem Buch + 8 Menschenverstand (H08–H15) |
+| geometrische Prüfungen (`fengshui/regeln.py`) | 90 = 77 aus dem Buch + 13 Menschenverstand (H08–H16, K18, Alltag A01–A03) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 648 |
+| Tests (`python -m pytest tests`) | 709 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -43,7 +43,7 @@ python app.py
 
 Beim ersten Foto lädt die App ihre KI-Modelle selbst herunter (rund 2 GB), danach geht es schneller. Testfotos und
 Datensätze (SUN RGB-D, 3D-FRONT …) braucht man **nicht** – sie dienen nur zum Nachmessen der Genauigkeit.
-Fehlt ein Modell, steht in der App bei „② Prüfen“ eine ⚠️-Warnung.
+Fehlt ein Modell, steht das in der App als ⚠️-Warnung unter dem Foto.
 
 **Dauert das Prüfen zu lange?** Ohne Grafikkarte (NVIDIA oder Apple-Chip) schaltet die App von selbst in den
 **⚡ Schnell-Modus**: Foto auf 1280 Pixel verkleinert, Möbelerkennung in 2 statt 4 Läufen, kein zweiter Durchgang auf
@@ -65,12 +65,18 @@ Fotos bleiben auf deinem Computer – `fotos_rein/` und `fotos_raus/` werden nic
 
 ## 🌿 Web-Oberfläche (`app.py`) – am einfachsten
 
-Rechtsklick auf **`app.py` → Run 'app'**. Im Browser öffnet sich eine Seite (http://127.0.0.1:7860) mit zwei Bereichen:
+Rechtsklick auf **`app.py` → Run 'app'**. Im Browser öffnet sich eine Seite (http://127.0.0.1:7860) mit zwei Tabs. Jeder
+Tab hat dieselben drei Bereiche: **1 · Foto und wichtigste Angaben** (Raumtyp, Tür, Bettmaß, bekannte Raummaße), **2 · Grundriss
+und 3D** (heute ↔ Vorschlag) und **3 · Auswertung** (Score, Bewohner-Check in cm, Schritte, was übrig bleibt und warum). Alles
+Seltene steckt unter „Erweiterte Einstellungen“.
 
 - **🛋 Leeres Zimmer einrichten:** Foto hochladen, Raumtyp, Stil und Budget wählen, klicken → Vorher/Nachher,
   Grundriss und Einkaufsliste mit Shop-Links. Ohne Foto: „Demo-Zimmer ausprobieren“.
 - **🪄 Zimmer verbessern:** Foto eines eingerichteten Zimmers → Score, korrigiertes Foto, ausführliche Analyse.
-- **🚪 Tür antippen** (in beiden Bereichen): Nach dem Hochladen erscheint unter dem Foto ein Grundriss. Tippe
+- **Schnell ändern:** Die KI-Bilderkennung läuft **einmal je Foto** und wird gemerkt (nach Bildinhalt, die letzten 4 Fotos). Wer
+  danach Tür, Raumtyp, Bett- oder Raummaß ändert, rechnet nur Vermessung und Anordnung neu; die Statuszeile sagt, was gerade gilt.
+  Grundriss, 3D und Auswertung erscheinen zuerst, das bearbeitete Foto kommt danach. Code: `foto3d._KI`, `app.verbessern_ui`.
+- **🚪 Tür antippen** (in beiden Tabs): Nach dem Hochladen erscheint unter dem Foto ein Grundriss. Tippe
   **im Foto auf die Tür** oder **im Grundriss auf die Wand** – auch die Wand hinter dir, die das Foto nicht zeigt
   (die meisten Fotos werden von der Tür aus gemacht, dann sieht kein Modell die Tür). Oder ein Klick auf
   „Ich stand beim Foto in der Tür“. Die grüne Tür im Grundriss zeigt, was ankommt; ohne Tipp wird sie aus dem
@@ -88,11 +94,11 @@ Rechtsklick auf **`app.py` → Run 'app'**. Im Browser öffnet sich eine Seite (
   *↩ Schritt zurück* nimmt den letzten Tipp zurück (auch Tür und halbe Ecke, die Zahl zeigt, wie viele es gibt),
   *⟲ Alle Korrekturen zurück* stellt alle Möbel wie erkannt hin (die Tür bleibt) und lässt sich ebenfalls
   zurücknehmen. Unter dem Grundriss stehen eine Legende und „ℹ️ So funktioniert der Grundriss“. Änderungen in der
-  Möbelliste ② (z. B. *weg*) zeigt der Grundriss sofort; die Korrekturen hängen an der Erkennung im Foto, nicht am
+  Liste „Erkannte Möbel prüfen“ (z. B. *weg*) zeigt der Grundriss sofort; die Korrekturen hängen an der Erkennung im Foto, nicht am
   Namen, und bleiben deshalb auch dran, wenn aus dem „Couchtisch“ ein „Nachttisch“ wird. Die Korrektur fließt in
   Score, Vorschlag und 3D-Ansicht ein. Code: `fengshui/grundriss_korrektur.py`, Tests ohne Server:
   `tests/test_grundriss_schritte.py` (mit `tests/gradio_ersatz.py`).
-- **🧊 3D-Ansicht zum Drehen** (in beiden Bereichen): der Raum mit allen Möbeln, oben rechts zwischen
+- **🧊 3D-Ansicht zum Drehen** (in beiden Tabs): der Raum mit allen Möbeln, oben rechts zwischen
   *heute* und *Vorschlag* (bzw. *leer* und *eingerichtet*) umschalten – die Möbel gleiten an ihren neuen Platz.
   Ansichten „Wie im Foto“, „Von oben“, „Vom Eingang“; Klick auf einen Schritt der Liste zeigt das Möbel mit
   altem Platz und Pfeil. Als Datei `…_3d.html` unter „Herunterladen“: Doppelklick öffnet sie in jedem Browser,
@@ -213,13 +219,15 @@ Nachttische/Couchtisch/Bank hängen mit `gehoert_zu` + `seite` am Hauptmöbel un
 ```
 fengshui/
   modell.py        Raum, Oeffnung, Balken, Schraege, Moebel, Bewohner, Layout
-  geometrie.py     Abstände, Sichtwinkel, Türflucht, Chi-Bahnen, Laufweg-Suche (Raster + BFS)
-  regeln.py        REGELBASIS: 81 prüfbare Regeln (hart / kommando / chi / zonen / stil)
+  geometrie.py     Abstände, Sichtwinkel, Türflucht, Chi-Bahnen, Laufkarte (wo kommt man mit 60 cm Breite hin?)
+  regeln.py        REGELBASIS: 90 prüfbare Regeln (hart / alltag / kommando / chi / zonen / stil)
   wissen.py        Wissensbasis: 5 Elemente + Zyklen, Himmelsrichtungen, Raumprofile, Licht (Kelvin),
                    Pflanzen, Spiegel, Stauraum, Symbol-Objekte, Möbelformen
   ausstattung.py   Check für Farben, Licht, Bett, Pflanzen, Ordnung (aus dem PROFIL-Dict)
   bewertung.py     Score 0–100 + Bericht
-  optimierer.py    Simulated Annealing + Hill-Climbing, mehrere Neustarts, verschiedene Varianten
+  optimierer.py    Plan (Strahlsuche über alle sinnvollen Plätze) + Simulated Annealing, verschiedene Varianten
+  alltag.py        Simulierter Bewohner: Wege, Platz zum Benutzen, Sitzrichtung, Bodenfläche in cm; Kompromisse begründen
+  kurzbericht.py   Auswertung in der App: Zahlen, Schritte, gemessen / geschätzt / vorgeschlagen
   ml.py            Noten ↔ Regeln vergleichen (Rangkorrelation); optional (GEWICHTE_ANPASSEN, standardmäßig aus)
                    lernt eine nicht-negative Ridge-Regression Regelgewichte; exportiere_datensatz() erzeugt CSV-Daten
   visualisierung.py Grundriss mit Türaufschlag, Chi-Bahnen (orange), Balken, Personenpunkt (grün)
@@ -233,7 +241,8 @@ fengshui/
 ## Wie die Regelbasis rechnet
 
 Jede Regel liefert Strafen 0…1. Harte Regeln (Überlappung, Tür geht auf, 60-cm-Laufwege, Stuhlplatz …)
-müssen erfüllt sein. Weiche Regeln werden gewichtet: `Score = 100 / (1 + Σ Gewicht·Strafe / 5)`.
+müssen erfüllt sein. Danach kommen die **Alltagsregeln** (Kategorie `alltag`, siehe „Simulierter Bewohner“): Sie gehen dem Buch vor,
+zählen aber nicht in den Score. Weiche Regeln werden gewichtet: `Score = 100 / (1 + Σ Gewicht·Strafe / 5)`.
 Eine eigene Regel ergänzt du so:
 
 ```python
@@ -582,7 +591,7 @@ zusammenpassen: `python stichproben.py planer` (Dez. 2026: harte App-Verstöße 
 
 **3 Zimmer-Optionen in der App** (Tür unklar / Teilansicht): Sie zeigen das Zimmer, **wie es heute ist** – nur die Tür
 an verschiedenen Stellen und die nicht sichtbare Wand verschieden weit weg. Sie richten nichts neu ein; umgestellt wird
-erst nach dem grünen Knopf, und nur Möbel. (Bis Dez. 2026 richtete die Engine jede Option komplett neu ein – das sah
+erst nach „✨ Zimmer verbessern“, und nur Möbel. (Bis Dez. 2026 richtete die Engine jede Option komplett neu ein – das sah
 aus wie drei Zimmer aus anderen Häusern.)
 
 **H16 und die Kommandoposition:** Ein Schreibtisch mit Rücken zur Wand (Stuhl dazwischen, 0,7–1,2 m) und Blick in den
@@ -615,6 +624,44 @@ Fehler. (`regeln._kommando_in_der_ecke`)
 **Foto-Modelle:** Standard-Backend `moge2` (MoGe-2), Mehrbild `depth-anything/DA3NESTED-GIANT-LARGE`, Segmentierung
 OneFormer (ADE20K). Ohne diese Pakete funktioniert alles außer `measure_photo()`; das alte Depth Anything V2 bleibt als
 Backend `da2_metric`. Genauigkeit auf echten Fotos ist noch nicht gemessen – dafür Fotos mit nachgemessenen Maßen sammeln.
+
+## 🚶 Simulierter Bewohner (Dez. 2026)
+
+Ein Vorschlag kann nach dem Buch gut und im Alltag unbrauchbar sein: In einem 2,3 m schmalen WG-Zimmer stellte die App das Bett quer,
+27 cm vor das Fenster – mit einem hohen Score. Darum geht jetzt ein Bewohner durch jede geprüfte Anordnung:
+
+| Frage | Grenze | Regel |
+|---|---|---|
+| Komme ich von der Tür zu Bett, Tisch, Schrank – und ans Fenster? | 60 cm breiter Weg | H04, A01 |
+| Kann ich den Stuhl zurückschieben, aussteigen, Türen und Schubladen öffnen? | 90 / 60 / 60 cm | H05, H06, A02 |
+| Sitze ich mit dem Rücken zur Tür? | Tür vorn oder seitlich | K03 |
+| Bleibt der freie Boden eine Fläche? | ≥ 85 % am Stück; steht etwas quer im Raum, 90 cm daneben | A03 |
+
+- **Reihenfolge der Suche:** machbar → Alltag → Score nach dem Buch. Der Score darf deshalb für einen freien Weg sinken; das steht dann dabei.
+- **Kompromisse mit Grund:** Bleibt ein Mangel, vergleicht die App mit der besten geprüften Anordnung *ohne* ihn („sonst nur 45 cm
+  Durchgang zu …“) oder sagt, dass keine geprüfte Anordnung ihn löst (`alltag.Merker`, `alltag.kompromisse`).
+- **Geschätzte Tür:** Ist die Tür nicht im Foto, steht das zuoberst – samt der Zahl der anderen Türstellen, bei denen der Vorschlag
+  nicht mehr passt (`alltag.tuer_einfluss`). Eine angenommene Tür rückt weg von Möbeln, die heute davorstehen.
+
+`python alltag_pruefen.py` misst das an 46 festen Zimmern (30 echte Schweizer Grundrisse, 16 schwierige Formen von 2,3 × 3,0 m bis
+zum Schlauch), alle zufällig vollgestellt; `alltag_pruefen.py vergleich datei.json` zeigt, wo eine Änderung etwas schlechter macht.
+
+| Vorher → nachher (gleiche Zimmer, gleiche Messung) | 46 feste Zimmer | 45 echte Fotos | 12 leere Zimmer |
+|---|---|---|---|
+| jeder Weg ≥ 60 cm | 38 → **46** | 31 → **39** | 8 → **12** |
+| Fenster erreichbar | 40 → **46** | 33 → **40** | 9 → **12** |
+| alle Möbel benutzbar | 30 → **45** | 26 → **39** | 8 → **12** |
+| ohne harten Fehler | 44 → **46** | 36 → **38** | 12 → 12 |
+| Tische mit dem Rücken zur Tür | 0 von 29 → 0 | 3 von 21 → **1** | 1 von 2 → **0** |
+| freier Boden am Stück (Mittel) | 91 → **94 %** | 83 → **89 %** | 88 → **93 %** |
+| Score nach dem Buch (Mittel) | 72,2 → 70,9 | 64,7 → 65,1 | 70,4 → 71,0 |
+| Rechenzeit fürs Anordnen (2 CPU-Kerne) | 17,5 → **8,7 s** | 12,4 → **7,4 s** | 50 → 46 s |
+
+Die Fotos (SUN RGB-D und eigene) liegen nicht im Repo. Bei 7 davon bleibt ein harter Fehler: sehr kleine gemessene Räume (meist unter
+5 m²), in die die erkannten Möbel nicht passen; eines davon (`sun_l10_004`) ist dabei schlechter als vorher (Sofa vor der Tür).
+
+**Grenzen:** In sehr kleinen Zimmern passt nicht alles – dann steht da, was bleibt. Steht das Bett längs statt quer, sinkt der Score oft
+deutlich, weil dann z. B. das Fenster im Rücken liegt. Alle Wege gelten nur so genau wie die Maße aus dem Foto (±10–20 cm).
 
 ## 📏 Erkennung, Maße und Rückfragen (Dez. 2026)
 

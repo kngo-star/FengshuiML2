@@ -45,7 +45,7 @@ class Szenario:
 
     def raum(self) -> Raum:
         return Raum(self.name, self.breite, self.tiefe, raumtyp=self.raumtyp, hoehe=self.hoehe,
-                    oeffnungen=[Oeffnung(o.typ, o.wand, o.von, o.breite, o.bruestung, o.hoehe, o.haupttuer)
+                    oeffnungen=[Oeffnung(o.typ, o.wand, o.von, o.breite, o.bruestung, o.hoehe, o.haupttuer, o.geschaetzt)
                                 for o in self.oeffnungen])
 
 

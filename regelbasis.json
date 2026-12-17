@@ -7845,6 +7845,38 @@
       "raumtypen": null
     },
     {
+      "id": "A01",
+      "titel": "Bewohner kommt überall hin",
+      "beschreibung": "Von der Zimmertür führt ein mindestens 60 cm breiter Weg auch zum Fenster (lüften!) und zum Esstisch – nicht nur zu Bett, Schreibtisch und Schränken (H04). Eine 27-cm-Lücke am Fußende ist kein Weg.",
+      "kategorie": "alltag",
+      "gewicht": 120.0,
+      "raumtypen": null
+    },
+    {
+      "id": "A02",
+      "titel": "Alles lässt sich bequem benutzen",
+      "beschreibung": "Am Schreibtisch 90 cm, um den Stuhl zurückzuschieben und aufzustehen (70 cm sind das harte Minimum, H05). Am Bett mindestens eine Längsseite mit 60 cm zum Aussteigen. Vor Schranktüren und Schubladen volle 60 cm Tiefe. Hinter jedem Essstuhl 35 cm.",
+      "kategorie": "alltag",
+      "gewicht": 50.0,
+      "raumtypen": null
+    },
+    {
+      "id": "A03",
+      "titel": "Freie Bodenfläche bleibt zusammen",
+      "beschreibung": "Der freie Boden ist eine zusammenhängende Fläche, über die man gehen kann. Ein Möbel – meist das quer stehende Bett – soll ein kleines oder schmales Zimmer nicht in zwei Teile schneiden; muss es sein, bleiben daneben 90 cm.",
+      "kategorie": "alltag",
+      "gewicht": 40.0,
+      "raumtypen": null
+    },
+    {
+      "id": "H16",
+      "titel": "Schreibtisch & Co. stehen richtig an der Wand",
+      "beschreibung": "Schreibtisch, Klavier, Fernseher und Aquarium stehen an einer Wand – und zwar mit der langen Seite: der Schreibtisch mit der Tischkante gegenüber vom Stuhl, Klavier und Fernseher mit der Rückseite. Ausnahme: der Schreibtisch in der Kommandoposition des Buchs (Rücken zur Wand, Blick in den Raum), wenn er mit einer Seite in einer Ecke steht. Ein Tisch, der irgendwo in der Mitte steht oder nur mit der Schmalseite die Wand berührt, ist im Weg und wirkt zufällig. (Menschenverstand – Nutzer-Feedback Dez. 2026: „Möbel stehen einfach in der Mitte“.)",
+      "kategorie": "hart",
+      "gewicht": 6.0,
+      "raumtypen": null
+    },
+    {
       "id": "H08",
       "titel": "Schränke stehen an der Wand",
       "beschreibung": "Schränke, Kommoden und Regale stehen mit der Rückseite an einer Wand – frei im Raum wirken sie wie ein Hindernis und kippen leichter. (Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",
@@ -7863,7 +7895,7 @@
     {
       "id": "H10",
       "titel": "Kein hohes Möbel vor dem Fenster",
-      "beschreibung": "Schränke und andere hohe Möbel (ab 1,5 m) gehören nicht vor ein Fenster – es wird dunkel und das Fenster lässt sich nicht mehr öffnen. (Menschenverstand – das Buch sagt nur „Ausblick nicht verstellen“ (S03), aus Nutzer-Feedback ergänzt.)",
+      "beschreibung": "Schränke nie, andere Möbel nur bis zur Brüstungshöhe (unbekannte Brüstung: bis 1,0 m) vor ein Fenster – es wird dunkel und das Fenster lässt sich nicht mehr öffnen. (Menschenverstand – das Buch sagt nur „Ausblick nicht verstellen“ (S03), aus Nutzer-Feedback ergänzt.)",
       "kategorie": "hart",
       "gewicht": 6.0,
       "raumtypen": null
@@ -7872,6 +7904,22 @@
       "id": "H11",
       "titel": "Arbeitsplatz frei benutzbar",
       "beschreibung": "Direkt vor der Tischkante (wo du hinschaust und die Hände hast) steht nichts Hohes wie Schrank oder Pflanze. (Menschenverstand – Lücke im Buch, aus Nutzer-Feedback ergänzt.)",
+      "kategorie": "hart",
+      "gewicht": 6.0,
+      "raumtypen": null
+    },
+    {
+      "id": "H14",
+      "titel": "Eingang frei",
+      "beschreibung": "Hinter der Zimmertür braucht es eine freie Fläche zum Ankommen: 1,1 m tief ab der Wand, so breit wie die Tür. Kein Bett, Schrank oder Tisch direkt im Eingang, auch kein Stuhl am Schreibtisch – sonst läuft man beim Hereinkommen gegen ein Möbel. (Menschenverstand – aus Nutzer-Feedback ergänzt; das Buch verlangt nur, dass die Tür frei aufgeht (H03).)",
+      "kategorie": "hart",
+      "gewicht": 6.0,
+      "raumtypen": null
+    },
+    {
+      "id": "H15",
+      "titel": "Bett steht nie frei im Raum",
+      "beschreibung": "Das Kopfteil des Betts steht an einer Wand. Ein frei im Raum schwebendes Bett wirkt zufällig und nimmt in normalen Zimmern den Laufweg. Das Buch sagt es als Kommandoregel (K01) – hier als feste Grenze. (Menschenverstand – aus Nutzer-Feedback ergänzt.)",
       "kategorie": "hart",
       "gewicht": 6.0,
       "raumtypen": null
@@ -7911,7 +7959,15 @@
       "titel": "Kein Fenster im Rücken",
       "beschreibung": "Nicht mit dem Rücken/Kopfteil an ein Fenster – besonders nicht an eines, das tiefer als die Hüfte reicht. Wenn unvermeidbar: Fensterbank höher als das Kopfteil, massives Kopfteil, schwere Vorhänge.",
       "kategorie": "kommando",
-      "gewicht": 2.5,
+      "gewicht": 4.0,
+      "raumtypen": null
+    },
+    {
+      "id": "K18",
+      "titel": "Bett nicht längs unter dem Fenster",
+      "beschreibung": "Auch mit der Längsseite gehört das Bett nicht direkt unter ein Fenster oder vor eine Balkontür: Zugluft, Kälte, und das Chi strömt am Schläfer vorbei hinaus. Besser an eine feste Wand.",
+      "kategorie": "kommando",
+      "gewicht": 1.0,
       "raumtypen": null
     },
     {
@@ -7927,7 +7983,7 @@
       "titel": "Füße nicht zur Tür (Sargposition)",
       "beschreibung": "Das Bett nie so stellen, dass die Füße direkt in Linie zur Tür zeigen. Notlösung: Paravent oder schweres Möbel am Fußende.",
       "kategorie": "kommando",
-      "gewicht": 3.0,
+      "gewicht": 6.0,
       "raumtypen": [
         "gaestezimmer",
         "kinderzimmer",
@@ -8040,7 +8096,7 @@
     {
       "id": "K15",
       "titel": "Langer Raum: Möbel quer stellen",
-      "beschreibung": "In langen Räumen fließt das Chi zu schnell. Möbel (auch das Bett) quer zur Längsachse stellen; Bett nicht ungeschützt am Ende des Raums.",
+      "beschreibung": "In langen Räumen fließt das Chi zu schnell. Möbel (auch das Bett) quer zur Längsachse stellen; Bett nicht ungeschützt am Ende des Raums. (Gilt nur, wenn am Fußende ein 60-cm-Weg bleibt.)",
       "kategorie": "chi",
       "gewicht": 1.0,
       "raumtypen": null
