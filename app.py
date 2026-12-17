@@ -16,6 +16,7 @@ dann auf DEINEM Computer gerechnet.
 Benötigt:  pip install "gradio>=6"   (steht auch in requirements.txt)
 """
 import os
+import re
 import time
 import traceback
 from collections import OrderedDict
@@ -61,9 +62,44 @@ TUER_HINWEIS = ("**🚪 Tür:** Tipp im Foto auf die Tür – oder im Grundriss 
 
 
 def _ordner() -> str:
-    o = os.path.join(AUSGANG, time.strftime("%Y%m%d-%H%M%S"))
-    os.makedirs(o, exist_ok=True)
-    return o
+    """Eigener Ordner je Klick. Zwei Klicks in derselben Sekunde (zwei Tabs, zwei Personen mit TEILEN) bekommen
+    verschiedene Ordner – sonst überschreibt der eine die Bilder des anderen."""
+    os.makedirs(AUSGANG, exist_ok=True)
+    stempel = time.strftime("%Y%m%d-%H%M%S")
+    for n in range(1, 1000):
+        o = os.path.join(AUSGANG, stempel if n == 1 else f"{stempel}-{n}")
+        try:
+            os.mkdir(o)
+            return o
+        except FileExistsError:
+            continue
+    raise RuntimeError(f"Kein freier Ausgabeordner in {AUSGANG}")
+
+
+AUFBEWAHREN_TAGE = 7          # so lange bleiben Ergebnisse (mit Kopien deiner Fotos) in ausgabe/app liegen
+_ERGEBNIS_ORDNER = re.compile(r"^(\d{8}-\d{6})(-\d+)?$")
+
+
+def alte_ergebnisse_loeschen(tage: float = AUFBEWAHREN_TAGE, jetzt: float | None = None) -> int:
+    """Beim Start: Ergebnisordner in ausgabe/app löschen, die älter als `tage` sind – dort liegen Kopien deiner Fotos,
+    und ohne Aufräumen wächst der Ordner mit jedem Klick. Nur Ordner, die _ordner() angelegt hat (Name = Zeitstempel);
+    alles andere bleibt liegen. Rückgabe: Anzahl gelöschter Ordner."""
+    import shutil
+    grenze = (time.time() if jetzt is None else jetzt) - tage * 86400
+    weg = 0
+    for name in (os.listdir(AUSGANG) if os.path.isdir(AUSGANG) else []):
+        treffer = _ERGEBNIS_ORDNER.match(name)
+        pfad = os.path.join(AUSGANG, name)
+        if not treffer or not os.path.isdir(pfad):
+            continue
+        try:
+            erstellt = time.mktime(time.strptime(treffer.group(1), "%Y%m%d-%H%M%S"))
+        except ValueError:
+            continue
+        if erstellt < grenze:
+            shutil.rmtree(pfad, ignore_errors=True)      # Windows: gerade geöffnete Datei → beim nächsten Start
+            weg += not os.path.exists(pfad)
+    return weg
 
 
 HOEHE_3D = 640
@@ -1152,6 +1188,8 @@ def seite() -> gr.Blocks:
 
 if __name__ == "__main__":
     os.makedirs(AUSGANG, exist_ok=True)
+    if alte_ergebnisse_loeschen():
+        print(f"Ergebnisse älter als {AUFBEWAHREN_TAGE} Tage in ausgabe/app gelöscht.", flush=True)
     from fengshui import tempo
     print(tempo.beschreibung(), flush=True)
     seite().queue().launch(inbrowser=True, share=TEILEN, allowed_paths=[AUSGANG],
