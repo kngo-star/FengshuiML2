@@ -16,7 +16,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 90 = 77 aus dem Buch + 13 Menschenverstand (H08–H16, K18, Alltag A01–A03) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 737 |
+| Tests (`python -m pytest tests`) | 747 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -98,6 +98,9 @@ Seltene steckt unter „Erweiterte Einstellungen“.
   Namen, und bleiben deshalb auch dran, wenn aus dem „Couchtisch“ ein „Nachttisch“ wird. Die Korrektur fließt in
   Score, Vorschlag und 3D-Ansicht ein. Code: `fengshui/grundriss_korrektur.py`, Tests ohne Server:
   `tests/test_grundriss_schritte.py` (mit `tests/gradio_ersatz.py`).
+- **📐 Grundriss im Ergebnis:** „Heute“ und „Vorschlag“ als zwei Bilder nebeneinander, gleich groß und im selben Maßstab
+  (auf schmalen Bildschirmen untereinander), die Legende darunter, die 3D-Ansicht darunter in voller Breite. Zum Herunterladen
+  gibt es weiter beide in einem Bild (`…_grundriss.png`). Code: `zeichne_paar` in `fengshui/visualisierung.py`.
 - **🧊 3D-Ansicht zum Drehen** (in beiden Tabs): der Raum mit allen Möbeln, oben rechts zwischen
   *heute* und *Vorschlag* (bzw. *leer* und *eingerichtet*) umschalten – die Möbel gleiten an ihren neuen Platz.
   Ansichten „Wie im Foto“, „Von oben“, „Vom Eingang“; Klick auf einen Schritt der Liste zeigt das Möbel mit

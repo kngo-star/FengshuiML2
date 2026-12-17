@@ -475,6 +475,18 @@ def nummern(aenderungen: list, layout: Layout) -> dict[str, int]:
     return {n: i for i, n in enumerate((a.name for a in aenderungen if a.name not in mit), 1)}
 
 
+def plaene_speichern(r: dict, stamm: str, ordner: str) -> tuple[str, str]:
+    """Für die App: Heute und Vorschlag als zwei gleich große Bilder (nebeneinander gezeigt, siehe zeichne_paar)."""
+    import os
+
+    from .visualisierung import zeichne_paar
+    v, ist, neu = r["vermessung"], r["ist"], r["layout_neu"]
+    return zeichne_paar(ist, neu, nummern(r["aenderungen"], neu),
+                        (os.path.join(ordner, f"{stamm}_plan_heute.png"), os.path.join(ordner, f"{stamm}_plan_vorschlag.png")),
+                        (f"Heute – Score {r['vorher'].score:.0f}", f"Vorschlag – Score {r['nachher'].score:.0f}"), r["wandnamen"],
+                        r["tuer_geschaetzt"], v.kamera_pos, v.geschaetzte_waende)
+
+
 def ansichten_speichern(r: dict, stamm: str, ordner: str) -> dict:
     """2D-Grundriss (heute | Vorschlag) und 3D-Ansicht aus einem anordnen()-Ergebnis."""
     import os

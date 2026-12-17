@@ -103,9 +103,17 @@ def alte_ergebnisse_loeschen(tage: float = AUFBEWAHREN_TAGE, jetzt: float | None
 
 
 HOEHE_3D = 640
-HOEHE_GRUNDRISS = 560
-# Grundriss und 3D stehen untereinander, jeweils in voller Breite: nebeneinander war die 3D-Ansicht nur halb so breit,
-# ihre Bedienfelder deckten das Zimmer zu (Nutzer-Feedback Dez. 2026: „neben dem Grundriss hineingequetscht“).
+HOEHE_GRUNDRISS = 640
+PLAN_MIN_BREITE = 380   # px – schmaler (Handy) rutscht „Vorschlag“ unter „Heute“
+# Bereich 2: oben die Grundrisse „Heute“ und „Vorschlag“ als zwei Bilder nebeneinander (volle Breite, lesbare Schrift),
+# darunter die 3D-Ansicht in voller Breite – nebeneinander mit dem Grundriss war sie nur halb so breit und ihre
+# Bedienfelder deckten das Zimmer zu (Nutzer-Feedback Dez. 2026).
+LEGENDE_PLAN = """<div class="fs-legende">
+<span><i style="background:#cfe8d5"></i>begehbar (60 cm breit)</span>
+<span><i style="background:#f3c9c0"></i>frei, aber zu eng</span>
+<span><i class="moebel neu"></i>umgestellt – Nummer = Schritt im Text</span>
+<span><i class="moebel"></i>Möbel · dunkle Kante = Rücken/Kopfteil</span>
+</div>"""
 
 
 def _ansicht_3d(pfad) -> str:
@@ -174,13 +182,13 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
     from fengshui.alltag import tuer_einfluss
     from fengshui.einrichten import TUER_ORTE, tuer_orte_waende
     from fengshui.kurzbericht import einrichten_text
-    from fengshui.visualisierung import zeichne_plan
+    from fengshui.visualisierung import PLAN_ZOLL_APP, zeichne_plan
     wandnamen = {w: TUER_ORTE[o] for o, w in tuer_orte_waende(v).items()}
     unsicher = unsicher and not demo
     text = einrichten_text(e, v, RAUM_NAMEN.get(raum.raumtyp, raum.raumtyp), breite, tiefe, unsicher,
                            tuer_einfluss(v, e.layout) if unsicher else None, wandnamen)
     plan = zeichne_plan(e.layout, os.path.join(ordner, "grundriss_app.png"), f"Vorschlag – Score {e.ergebnis.score:.0f}", e.nummern,
-                        wandnamen, unsicher, v.kamera_pos, v.geschaetzte_waende)
+                        wandnamen, unsicher, v.kamera_pos, v.geschaetzte_waende, zoll=PLAN_ZOLL_APP)
     downloads = [d["einkaufsliste.html"], d["uebersicht.png"], d["eingerichtet.jpg"], d["grundriss.png"],
                  d["einkaufsliste.json"]] + ([d["3d.html"]] if os.path.exists(d.get("3d.html", "")) else [])
     return (plan, _ansicht_3d(d.get("3d.html")), r["foto"], r["bild_nummern"], text, r["liste_html"], downloads,
@@ -850,7 +858,7 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstel
     Raumtyp, Bettmaß, Raummaße und Wünsche brauchen nur Vermessung (≈ 1 s) und Anordnung (Sekunden)."""
     if not foto:
         raise gr.Error("Bitte zuerst ein Foto hochladen.")
-    from fengshui.foto_korrektur import anordnen, ansichten_speichern
+    from fengshui.foto_korrektur import anordnen, ansichten_speichern, plaene_speichern
     from fengshui.kurzbericht import einzelheiten, verbessern_text
     from fengshui.tuer_tippen import stelle_uebertragen, tuer_an_stelle
     ordner, start = _ordner(), time.perf_counter()
@@ -872,7 +880,9 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstel
         r = anordnen(v, erk, Bewohner(paar=_ja(paar), pflanzen_sind_freunde=_ja(pflanzen)), Personalisierung().gewichte,
                      umstellen or "gross", tuer_geschaetzt=not stelle and not option and tuer_unsicher(v))
         fortschritt(0.9, desc="Zeichne Grundriss und 3D-Ansicht …")
-        r["dateien"] = ansichten_speichern(r, os.path.splitext(os.path.basename(foto))[0], ordner)
+        stamm = os.path.splitext(os.path.basename(foto))[0]
+        r["dateien"] = ansichten_speichern(r, stamm, ordner)
+        plan_heute, plan_vorschlag = plaene_speichern(r, stamm, ordner)
     except Exception as fehler:
         raise _fehler(fehler) from fehler
     text = verbessern_text(r, RAUM_NAMEN.get(r["raumtyp"], r["raumtyp"]), breite, tiefe)
@@ -885,10 +895,10 @@ def verbessern_ui(foto, raumtyp, paar, breite, tiefe=0, tuer_stelle=None, umstel
     while len(_ERGEBNISSE) > 3:
         _ERGEBNISSE.popitem(last=False)
     status = FERTIG.format(zeit=f"{time.perf_counter() - start:.0f}") + f" (Grundriss {vermessen:.0f} s, Anordnung {r['zeit_anordnen']:.0f} s)"
-    return (r["dateien"]["grundriss"], _ansicht_3d(r["dateien"].get("ansicht_3d")), text,
+    return (plan_vorschlag, _ansicht_3d(r["dateien"].get("ansicht_3d")), text,
             einzelheiten(r["alltag_vorher"], r["alltag_nachher"]) + "\n\n" + r["analyse"].text(),
             [p for p in r["dateien"].values() if os.path.exists(p)], gr.update(elem_classes=["frage"] if r["tuer_geschaetzt"] else []),
-            status, gr.update(visible=True), schluessel, gr.update(value=KNOPF_NOCHMAL))
+            status, gr.update(visible=True), schluessel, gr.update(value=KNOPF_NOCHMAL), plan_heute)
 
 
 def foto_ui(schluessel, fortschritt=gr.Progress()):
@@ -936,6 +946,7 @@ CSS = """
 .fs-legende i.moebel {height: 9px; background: #dcd3c4; border: 1px solid #a99c86; border-top: 4px solid #6e5f49;}
 .fs-legende i.moebel.blau {background: #c9d6ea; border: 2px solid #1f6feb;}
 .fs-legende i.moebel.hand {border: 1px dashed #7a6f5d; border-top: 4px solid #6e5f49;}
+.fs-legende i.moebel.neu {background: #fff; border: 2px solid #1b7f5b;}
 .fs-legende i.faecher {width: 16px; height: 12px; background: rgba(255, 213, 79, .55);
   clip-path: polygon(0 50%, 100% 0, 100% 100%); margin-left: -3px;}
 .fs-legende b.kamera {color: #333; margin-right: 2px;}
@@ -1045,8 +1056,14 @@ def _tab_verbessern():
 
     with gr.Column(visible=False) as ergebnis:
         gr.Markdown("## 2 · Grundriss und 3D")
-        grundriss = gr.Image(label="Grundriss: heute und Vorschlag", show_label=False, interactive=False,
-                             height=HOEHE_GRUNDRISS, visible=False)
+        with gr.Row(equal_height=True):
+            with gr.Column(min_width=PLAN_MIN_BREITE):
+                grundriss_heute = gr.Image(label="Grundriss heute", show_label=False, interactive=False,
+                                           height=HOEHE_GRUNDRISS, visible=False)
+            with gr.Column(min_width=PLAN_MIN_BREITE):
+                grundriss = gr.Image(label="Grundriss Vorschlag", show_label=False, interactive=False,
+                                     height=HOEHE_GRUNDRISS, visible=False)
+        gr.HTML(LEGENDE_PLAN)
         ansicht = gr.HTML()
         gr.Markdown("## 3 · Auswertung")
         text = gr.Markdown(elem_classes=["auswertung"])
@@ -1078,10 +1095,10 @@ def _tab_verbessern():
     _aenderungen_melden(foto, status, {"Raumtyp": raum, "Bettmaß": bett_gr, "Kopfende": bett_kopf, "Raumbreite": breite,
                                        "Raumtiefe": tiefe, "Tür": stelle, "Grundriss": korrektur, "Fenster": fenster,
                                        "Zimmer-Option": option, "Einstellung": [umstellen, paar, pflanzen, richtung]})
-    los.click(_sichtbar_machen(verbessern_ui, (0,)),
+    los.click(_sichtbar_machen(verbessern_ui, (0, 10)),
               [foto, raum, paar, breite, tiefe, stelle, umstellen, moebel_tab, moebel_keys, richtung, fenster, pflanzen,
                bett_gr, bett_kopf, option, korrektur],
-              [grundriss, ansicht, text, analyse, dateien, plan, status, ergebnis, schluessel, los]
+              [grundriss, ansicht, text, analyse, dateien, plan, status, ergebnis, schluessel, los, grundriss_heute]
               ).success(_sichtbar_machen(foto_ui, (0, 1)), [schluessel], [korrigiert, aenderungen, dateien])
 
 

@@ -339,12 +339,17 @@ def _plan(ax, lay: Layout, titel: str, px_je_m: float, nummern: dict, wandnamen:
 FLACH_KLEIN = {"tischleuchte", "teppich"}
 
 
+PLAN_ZOLL_APP = 4.6     # Zoll für die längere Seite eines Plans in der App: kleiner gezeichnet = größere Schrift auf dem
+                        # Bildschirm (Bild wird auf die Spaltenbreite skaliert; mit 7,2 Zoll war sie kaum lesbar)
+
+
 def zeichne_plan(layout: Layout, datei: Optional[str] = None, titel: str = "", nummern: Optional[dict] = None, wandnamen: Optional[dict] = None,
-                 tuer_geschaetzt: bool = False, kamera=None, geschaetzte_waende=()):
-    """Ein Grundriss im selben Stil wie zeichne_vergleich (für „Leeres Zimmer einrichten“: Nummern = Einkaufsliste)."""
+                 tuer_geschaetzt: bool = False, kamera=None, geschaetzte_waende=(), zoll: float = 7.2):
+    """Ein Grundriss im selben Stil wie zeichne_vergleich (für „Leeres Zimmer einrichten“: Nummern = Einkaufsliste).
+    zoll: Größe der längeren Seite – gleich groß gezeichnete Pläne desselben Raums haben denselben Maßstab."""
     import matplotlib.pyplot as plt
     B, T = layout.raum.breite + 0.84, layout.raum.tiefe + 0.84
-    s = min(7.2 / B, 7.2 / T)
+    s = min(zoll / B, zoll / T)
     fig = plt.figure(figsize=(B * s, T * s + 0.45), facecolor="white")
     ax = fig.add_axes([0, 0, 1, T * s / (T * s + 0.45)])
     _plan(ax, layout, titel, s * 72, nummern or {}, wandnamen or {}, tuer_geschaetzt, kamera, geschaetzte_waende)
@@ -352,6 +357,16 @@ def zeichne_plan(layout: Layout, datei: Optional[str] = None, titel: str = "", n
         fig.savefig(datei, dpi=150)
     plt.close(fig)
     return datei
+
+
+def zeichne_paar(heute: Layout, vorschlag: Layout, nummern: dict, dateien: tuple[str, str], titel=("Heute", "Vorschlag"),
+                 wandnamen: Optional[dict] = None, tuer_geschaetzt: bool = False, kamera=None, geschaetzte_waende=(),
+                 zoll: float = PLAN_ZOLL_APP) -> tuple[str, str]:
+    """Heute und Vorschlag als ZWEI Bilder in gleicher Größe und gleichem Maßstab – die App stellt sie nebeneinander (auf
+    schmalen Bildschirmen untereinander); die Legende steht dort als Text darunter. zeichne_vergleich bleibt fürs Herunterladen."""
+    zeichne_plan(heute, dateien[0], titel[0], {}, wandnamen, tuer_geschaetzt, kamera, geschaetzte_waende, zoll)
+    zeichne_plan(vorschlag, dateien[1], titel[1], nummern, wandnamen, tuer_geschaetzt, None, geschaetzte_waende, zoll)
+    return dateien
 
 
 def zeichne_vergleich(heute: Layout, vorschlag: Layout, nummern: dict, datei: Optional[str] = None, titel=("Heute", "Vorschlag"),

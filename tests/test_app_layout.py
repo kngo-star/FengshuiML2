@@ -1,5 +1,6 @@
-"""Die 3D-Ansicht hat in beiden Tabs die volle Breite (Nutzer-Feedback Dez. 2026: neben dem Grundriss war sie
-„hineingequetscht“, ihre Bedienfelder deckten das Zimmer zu). Prüft den Aufbau in app.py, ohne gradio."""
+"""Aufbau von Bereich 2 (Dez. 2026): Die Grundrisse „Heute“ und „Vorschlag“ stehen als zwei Bilder nebeneinander (auf schmalen
+Bildschirmen untereinander, über die Mindestbreite der Spalten), die 3D-Ansicht darunter in voller Breite – neben dem Grundriss
+war sie „hineingequetscht“. Prüft den Aufbau in app.py, ohne gradio."""
 import ast
 import os
 
@@ -24,10 +25,21 @@ def _container(baum: ast.AST, funktion: str, name: str) -> list[str]:
     return gefunden[0]
 
 
-def test_3d_ansicht_steht_nicht_neben_dem_grundriss():
+def _baum():
     with open(APP, encoding="utf-8") as f:
-        baum = ast.parse(f.read())
+        return ast.parse(f.read())
+
+
+def test_3d_ansicht_hat_die_volle_breite():
+    baum = _baum()
     for tab in ("_tab_verbessern", "_tab_einrichten"):
-        for name in ("ansicht", "grundriss"):
-            bloecke = _container(baum, tab, name)
-            assert not any(b.startswith("gr.Row") for b in bloecke), f"{tab}: {name} steht in einer Reihe: {bloecke}"
+        bloecke = _container(baum, tab, "ansicht")
+        assert not any(b.startswith("gr.Row") for b in bloecke), f"{tab}: 3D steht in einer Reihe: {bloecke}"
+
+
+def test_heute_und_vorschlag_nebeneinander_schmal_untereinander():
+    baum = _baum()
+    heute, vorschlag = _container(baum, "_tab_verbessern", "grundriss_heute"), _container(baum, "_tab_verbessern", "grundriss")
+    reihe = [b for b in heute if b.startswith("gr.Row")]
+    assert reihe and reihe == [b for b in vorschlag if b.startswith("gr.Row")], "beide in derselben Reihe"
+    assert all("min_width" in b for b in (heute[-1], vorschlag[-1])), "Mindestbreite: schmal rutschen sie untereinander"
