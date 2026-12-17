@@ -7,6 +7,9 @@ venv/
 # PyCharm
 .idea/
 
+# pytest
+.pytest_cache/
+
 # Modellgewichte (werden beim Start automatisch heruntergeladen, sind groß)
 *.pt
 *.ts
@@ -16,6 +19,18 @@ mein_zimmer.jpg
 *.jpg
 *.jpeg
 *.png
+# iPhone-, Android- und Web-Fotos (HEIC, WebP, AVIF) – auch groß geschrieben (Linux unterscheidet das)
+*.heic
+*.heif
+*.webp
+*.avif
+*.HEIC
+*.HEIF
+*.WEBP
+*.AVIF
+*.JPG
+*.JPEG
+*.PNG
 !ausgabe/alle_varianten.png
 !auswertung/*.png
 !beispiele/*.jpg

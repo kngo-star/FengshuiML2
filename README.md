@@ -16,7 +16,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 90 = 77 aus dem Buch + 13 Menschenverstand (H08–H16, K18, Alltag A01–A03) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 709 |
+| Tests (`python -m pytest tests`) | 730 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -104,7 +104,8 @@ Seltene steckt unter „Erweiterte Einstellungen“.
   altem Platz und Pfeil. Als Datei `…_3d.html` unter „Herunterladen“: Doppelklick öffnet sie in jedem Browser,
   man kann sie verschicken (lädt beim Öffnen three.js aus dem Internet). Code: `fengshui/viewer3d.py`.
 
-Ergebnisse liegen auch in `ausgabe/app/<Datum-Uhrzeit>/`. Mit `TEILEN = True` oben in `app.py` gibt es einen
+Ergebnisse liegen auch in `ausgabe/app/<Datum-Uhrzeit>/` (mit Kopien deiner Fotos). Beim Start der App werden
+Ordner gelöscht, die älter als 7 Tage sind (`AUFBEWAHREN_TAGE` in `app.py`). Mit `TEILEN = True` oben in `app.py` gibt es einen
 öffentlichen Link (72 h gültig), z. B. für die Präsentation – gerechnet wird dann trotzdem auf deinem Computer.
 ⚠ Jeder, der den Link kennt, kann Fotos hochladen und Rechenzeit auf deinem Computer nutzen. Nach der Präsentation
 wieder `TEILEN = False` setzen und die App neu starten.
@@ -177,11 +178,11 @@ Das Notebook holt den Code automatisch aus diesem Repo (`QUELLE = "github"`).
    (oder das Repo als ZIP herunterladen, entpacken und mit **File → Open** öffnen).
 2. Python-Interpreter einrichten (Python ≥ 3.10): **Settings → Project → Python Interpreter**.
 3. Im PyCharm-Terminal: `pip install -r requirements.txt`.
-   - Für Grundriss, Optimierer und Tests reichen `matplotlib` und `numpy`:
-     `pip install matplotlib numpy`
+   - Für Grundriss, Optimierer und Tests reichen `matplotlib`, `numpy` und `pytest`:
+     `pip install matplotlib numpy pytest`
    - Alles andere (scikit-learn, ultralytics, torch, transformers, gradio …) braucht man nur für
      Gradient Boosting, Foto-Funktionen und die Web-Oberfläche. Das ist ein großer Download (mehrere GB).
-4. Prüfen, ob alles läuft: Rechtsklick auf `tests_ausfuehren.py` → **Run**.
+4. Prüfen, ob alles läuft: Rechtsklick auf `tests_ausfuehren.py` → **Run** (alle Tests, etwa 10 Minuten).
 
 ## Benutzung
 
@@ -388,7 +389,7 @@ Neue Regel ergänzen: einen `R(...)`-Eintrag in `buchregeln.py` hinzufügen – 
 
 | Datei | Run in PyCharm | Wofür |
 |---|---|---|
-| `tests_ausfuehren.py` | Run | **Tests** (damals 24, heute 55 inkl. „Leeres Zimmer einrichten“): Für die wichtigsten Regeln je ein Testzimmer, das laut Buch klar falsch ist, und eines, das klar richtig ist (Bett frei im Raum, Füße zur Tür, Rücken zur Tür, Fenster im Rücken, Spiegel aufs Bett …). Dazu: alle Regeln stürzen nie ab und liefern Strafen 0…1, alle Verweise der Buch-Regelbasis zeigen auf echte Prüfungen, der Optimierer schlägt den Zufall, die Korrektur macht keine Mini-Verschiebungen. |
+| `tests_ausfuehren.py` | Run (ca. 10 min) | **Alle Tests** (damals 24, heute über 700 – Zahl oben in der Tabelle). Findet jede Datei `tests/test_*.py` selbst; mit Argument nur eine Datei (`tests_ausfuehren.py tests/test_regeln.py`) oder ein Stichwort (`-k bett`). Ohne pytest laufen nur die Tests ohne pytest-Hilfen. Inhalt u. a.: Für die wichtigsten Regeln je ein Testzimmer, das laut Buch klar falsch ist, und eines, das klar richtig ist (Bett frei im Raum, Füße zur Tür, Rücken zur Tür, Fenster im Rücken, Spiegel aufs Bett …). Dazu: alle Regeln stürzen nie ab und liefern Strafen 0…1, alle Verweise der Buch-Regelbasis zeigen auf echte Prüfungen, der Optimierer schlägt den Zufall, die Korrektur macht keine Mini-Verschiebungen. |
 | `auswertung.py` | Run (2–4 min) | Zahlen und Grafiken für den Bericht im Ordner `auswertung/`: Optimierer vs. Zufall, Minimal-Korrektur vorher/nachher, Simulationsstudie zum Präferenzlernen (virtuelle Testpersonen), Kreuzvalidierung eurer echten Bewertungen. |
 
 **Keine „Gimmick“-Änderungen mehr:** Die Foto-Korrektur (`korrigiere()` in `optimierer.py`) verlangt jetzt

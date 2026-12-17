@@ -16,6 +16,7 @@ dann auf DEINEM Computer gerechnet.
 Benötigt:  pip install "gradio>=6"   (steht auch in requirements.txt)
 """
 import os
+import re
 import time
 import traceback
 from collections import OrderedDict
@@ -61,12 +62,50 @@ TUER_HINWEIS = ("**🚪 Tür:** Tipp im Foto auf die Tür – oder im Grundriss 
 
 
 def _ordner() -> str:
-    o = os.path.join(AUSGANG, time.strftime("%Y%m%d-%H%M%S"))
-    os.makedirs(o, exist_ok=True)
-    return o
+    """Eigener Ordner je Klick. Zwei Klicks in derselben Sekunde (zwei Tabs, zwei Personen mit TEILEN) bekommen
+    verschiedene Ordner – sonst überschreibt der eine die Bilder des anderen."""
+    os.makedirs(AUSGANG, exist_ok=True)
+    stempel = time.strftime("%Y%m%d-%H%M%S")
+    for n in range(1, 1000):
+        o = os.path.join(AUSGANG, stempel if n == 1 else f"{stempel}-{n}")
+        try:
+            os.mkdir(o)
+            return o
+        except FileExistsError:
+            continue
+    raise RuntimeError(f"Kein freier Ausgabeordner in {AUSGANG}")
+
+
+AUFBEWAHREN_TAGE = 7          # so lange bleiben Ergebnisse (mit Kopien deiner Fotos) in ausgabe/app liegen
+_ERGEBNIS_ORDNER = re.compile(r"^(\d{8}-\d{6})(-\d+)?$")
+
+
+def alte_ergebnisse_loeschen(tage: float = AUFBEWAHREN_TAGE, jetzt: float | None = None) -> int:
+    """Beim Start: Ergebnisordner in ausgabe/app löschen, die älter als `tage` sind – dort liegen Kopien deiner Fotos,
+    und ohne Aufräumen wächst der Ordner mit jedem Klick. Nur Ordner, die _ordner() angelegt hat (Name = Zeitstempel);
+    alles andere bleibt liegen. Rückgabe: Anzahl gelöschter Ordner."""
+    import shutil
+    grenze = (time.time() if jetzt is None else jetzt) - tage * 86400
+    weg = 0
+    for name in (os.listdir(AUSGANG) if os.path.isdir(AUSGANG) else []):
+        treffer = _ERGEBNIS_ORDNER.match(name)
+        pfad = os.path.join(AUSGANG, name)
+        if not treffer or not os.path.isdir(pfad):
+            continue
+        try:
+            erstellt = time.mktime(time.strptime(treffer.group(1), "%Y%m%d-%H%M%S"))
+        except ValueError:
+            continue
+        if erstellt < grenze:
+            shutil.rmtree(pfad, ignore_errors=True)      # Windows: gerade geöffnete Datei → beim nächsten Start
+            weg += not os.path.exists(pfad)
+    return weg
 
 
 HOEHE_3D = 640
+HOEHE_GRUNDRISS = 560
+# Grundriss und 3D stehen untereinander, jeweils in voller Breite: nebeneinander war die 3D-Ansicht nur halb so breit,
+# ihre Bedienfelder deckten das Zimmer zu (Nutzer-Feedback Dez. 2026: „neben dem Grundriss hineingequetscht“).
 
 
 def _ansicht_3d(pfad) -> str:
@@ -75,7 +114,8 @@ def _ansicht_3d(pfad) -> str:
         return ""
     from fengshui.viewer3d import als_iframe
     with open(pfad, encoding="utf-8") as f:
-        return als_iframe(f.read(), HOEHE_3D)
+        return ("<p style='margin:10px 0 6px;opacity:.75'>🧊 <b>3D zum Drehen</b> – ziehen = drehen, scrollen = zoomen; "
+                "oben rechts zwischen heute und Vorschlag umschalten.</p>" + als_iframe(f.read(), HOEHE_3D))
 
 
 def _fehler(fehler: Exception) -> gr.Error:
@@ -1005,11 +1045,9 @@ def _tab_verbessern():
 
     with gr.Column(visible=False) as ergebnis:
         gr.Markdown("## 2 · Grundriss und 3D")
-        with gr.Row():
-            with gr.Column(scale=1, min_width=360):
-                grundriss = gr.Image(label="Grundriss: heute und Vorschlag", show_label=False, interactive=False, height=HOEHE_3D, visible=False)
-            with gr.Column(scale=1, min_width=360):
-                ansicht = gr.HTML()
+        grundriss = gr.Image(label="Grundriss: heute und Vorschlag", show_label=False, interactive=False,
+                             height=HOEHE_GRUNDRISS, visible=False)
+        ansicht = gr.HTML()
         gr.Markdown("## 3 · Auswertung")
         text = gr.Markdown(elem_classes=["auswertung"])
         with gr.Accordion("📷 Im Foto ansehen", open=False):
@@ -1092,11 +1130,9 @@ def _tab_einrichten():
 
     with gr.Column(visible=False) as ergebnis:
         gr.Markdown("## 2 · Grundriss und 3D")
-        with gr.Row():
-            with gr.Column(scale=1, min_width=360):
-                grundriss = gr.Image(label="Grundriss (Nummern = Einkaufsliste)", show_label=False, interactive=False, height=HOEHE_3D, visible=False)
-            with gr.Column(scale=1, min_width=360):
-                ansicht = gr.HTML()
+        grundriss = gr.Image(label="Grundriss (Nummern = Einkaufsliste)", show_label=False, interactive=False,
+                             height=HOEHE_GRUNDRISS, visible=False)
+        ansicht = gr.HTML()
         with gr.Row():
             vorher_bild = gr.Image(label="Vorher", interactive=False, height=360, visible=False)
             nachher_bild = gr.Image(label="Nachher (Nummern = Einkaufsliste)", interactive=False, height=360, visible=False)
@@ -1152,6 +1188,8 @@ def seite() -> gr.Blocks:
 
 if __name__ == "__main__":
     os.makedirs(AUSGANG, exist_ok=True)
+    if alte_ergebnisse_loeschen():
+        print(f"Ergebnisse älter als {AUFBEWAHREN_TAGE} Tage in ausgabe/app gelöscht.", flush=True)
     from fengshui import tempo
     print(tempo.beschreibung(), flush=True)
     seite().queue().launch(inbrowser=True, share=TEILEN, allowed_paths=[AUSGANG],
