@@ -187,7 +187,7 @@ def einrichten_ui(foto, raumtyp, stil, budget, paar, pflanzen, breite, tiefe=0, 
     unsicher = unsicher and not demo
     text = einrichten_text(e, v, RAUM_NAMEN.get(raum.raumtyp, raum.raumtyp), breite, tiefe, unsicher,
                            tuer_einfluss(v, e.layout) if unsicher else None, wandnamen)
-    plan = zeichne_plan(e.layout, os.path.join(ordner, "grundriss_app.png"), f"Vorschlag – Score {e.ergebnis.score:.0f}", e.nummern,
+    plan = zeichne_plan(e.layout, os.path.join(ordner, "grundriss_app.png"), f"Vorschlag – Score {e.ergebnis.score_text()}", e.nummern,
                         wandnamen, unsicher, v.kamera_pos, v.geschaetzte_waende, zoll=PLAN_ZOLL_APP)
     downloads = [d["einkaufsliste.html"], d["uebersicht.png"], d["eingerichtet.jpg"], d["grundriss.png"],
                  d["einkaufsliste.json"]] + ([d["3d.html"]] if os.path.exists(d.get("3d.html", "")) else [])
@@ -762,6 +762,9 @@ def rueckfragen_vorbereiten(foto, raumtyp, breite, tiefe, personen, pflanzen, ar
         from fengshui import rueckfragen as rf
         v, _ = _vermessung_erk(foto, raumtyp, breite, tiefe, art, foto_gegen)
         frage = rf.bett_frage(v) if art == "verbessern" else None
+        from fengshui.raumgroesse import raum_frage
+        raum = raum_frage(v, breite, tiefe)
+        hinweis = "\n\n".join(t for t in (raum, frage) if t)        # steht direkt über den Feldern Breite und Tiefe
         optionen = []
         if rf.scan_flags(v).missing_door or rf.scan_flags(v).partial_view:
             optionen = rf.zimmer_optionen(v, raumtyp, 2 if _ja(personen) else 1, _ja(pflanzen) or None,
@@ -771,7 +774,7 @@ def rueckfragen_vorbereiten(foto, raumtyp, breite, tiefe, personen, pflanzen, ar
     except Exception:
         traceback.print_exc()
         return leer
-    return (gr.update(value=frage or "", visible=bool(frage)),
+    return (gr.update(value=hinweis, visible=bool(hinweis)),
             gr.update(value="automatisch"), gr.update(visible=bool(frage), value="automatisch"),
             gr.update(value=text, visible=bool(text)),
             gr.update(value=[(o.bild, o.unterschrift) for o in optionen], visible=bool(optionen), selected_index=None),
@@ -905,7 +908,7 @@ def foto_ui(schluessel, fortschritt=gr.Progress()):
     """Zweiter Schritt nach dem Ergebnis: dasselbe Foto mit umgestellten Möbeln. Getrennt, weil das Auffüllen der Lücken
     (LaMa) ohne Grafikkarte länger dauert als die ganze Anordnung."""
     r = _ERGEBNISSE.get(schluessel or "")
-    if r is None:
+    if r is None or not r["nachher"].machbar:           # „kein brauchbarer Vorschlag“: dann auch kein Bild davon
         return None, None, gr.update()
     from fengshui.foto_korrektur import fotos_speichern
     try:

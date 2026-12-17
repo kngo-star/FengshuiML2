@@ -77,6 +77,7 @@ class Analyse:
     # -------------------------------------------------------------- Textbericht
     def text(self) -> str:
         z = [f"FENG-SHUI-ANALYSE ({self.raumtyp})", "=" * 64,
+             "Score: nicht bewertbar – die Zimmertür fehlt." if self.score_vorher is None else
              f"Score vorher: {self.score_vorher:.0f}/100" +
              (f"   →   nachher: {self.score_nachher:.0f}/100" if self.score_nachher is not None else "")]
         if self.statistik:
@@ -156,7 +157,7 @@ def analysiere(ist: Layout, e_ist: Ergebnis, neu: Optional[Layout] = None, e_neu
                profil: Optional[dict] = None, max_tipps: int = 12) -> Analyse:
     raum = ist.raum
     rt = raum.raumtyp
-    a = Analyse(rt, e_ist.score, e_neu.score if e_neu else None)
+    a = Analyse(rt, e_ist.score_zahl, e_neu.score_zahl if e_neu else None)
     verschoben = {x.name: x for x in (aenderungen or [])}
     a.aenderungen = [x.text() + (f" – weil: {x.gruende[0]}" if x.gruende else "") for x in (aenderungen or [])]
     gedeckte_buchregeln: set[str] = set()

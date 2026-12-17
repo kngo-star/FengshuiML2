@@ -43,6 +43,8 @@ MAX_KLEINER = 3           # so viele andere Stücke (Tisch, Schrank, Sofa …) d
 MAX_BETT_KLEINER = 2      # höchstens zwei Größen schmaler (160 → 120), dann lieber Stücke weglassen
 WAND_STRAFE = 450.0       # Möbel steckt laut Foto in einer Wand/einem Pfosten: schlimmer als jeder Alltags-Mangel (höchstens
                           # ~300 Punkte), aber lösbar – darum unter dem Sockel der harten Regeln (bewertung.HART_SOCKEL)
+KAMERA_STRAFE = 40.0      # je Möbel am Fotostandort: nur fürs Bild – darum weniger als ein versperrter Weg (A01: 120) und viel weniger
+                          # als ein Pfosten (Szenarien „Klein“, „Balkon+Pfosten“: Schrank und Kommode galten dort als „im Hindernis“)
 KAMERA_FREI = 0.7         # m – um den Fotostandort bleibt alles frei (dort stand man; ein Möbel verdeckt sonst das Bild)
 KAMERA_SICHT_NAH = 1.6    # m – so nah vor der Kamera kein hohes Möbel im Blickfeld …
 KAMERA_SICHT_WINKEL = 35  # Grad – … innerhalb dieses halben Öffnungswinkels
@@ -243,7 +245,7 @@ class Einrichtung:
 
     def text(self, shops: Optional[dict] = None) -> str:
         r = self.layout.raum
-        z = [f"EINRICHTUNG ({r.raumtyp}, {r.breite:.2f} × {r.tiefe:.2f} m) – Feng-Shui-Score {self.ergebnis.score:.0f}/100"
+        z = [f"EINRICHTUNG ({r.raumtyp}, {r.breite:.2f} × {r.tiefe:.2f} m) – Feng-Shui-Score {self.ergebnis.score_text()}/100"
              + ("" if self.ergebnis.machbar else "  ⚠ nicht alle praktischen Regeln erfüllt"), ""]
         z.append("DIE FÜNF ELEMENTE")
         for el in ELEMENTE:
@@ -428,15 +430,19 @@ def einrichten(basis: Layout, stil: str = "natur", budget: str = "mittel",
         return k + steckt(lay)
 
     def steckt(lay: Layout) -> float:
-        """Kosten für Stücke, die im Foto auf einem Pfosten, Vorsprung oder hinter der Wand ständen."""
+        """Kosten für Stücke, die im Foto auf einem Pfosten, Vorsprung oder hinter der Wand ständen – und (viel kleiner) für
+        Stücke dort, wo du beim Fotografieren standest."""
         k = 0.0
+        foto, sperre = getattr(blockiert, "teile", (blockiert, None))
         for m in lay.moebel if blockiert is not None else ():
             if m.fest or m.ist_deckenobjekt or m.typ in ("teppich", "tischleuchte"):
                 continue
             if m.ist_wandobjekt:                # Bild/Spiegel: hängt auf ca. 1,2–1,9 m – nicht über einen Pfosten
-                k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe, hoehen=(1.2, 1.9))
+                k += WAND_STRAFE * foto(m.rechteck, m.hoehe, hoehen=(1.2, 1.9))
             else:
-                k += WAND_STRAFE * blockiert(m.rechteck, m.hoehe)
+                k += WAND_STRAFE * foto(m.rechteck, m.hoehe)
+                if sperre is not None:
+                    k += KAMERA_STRAFE * sperre(m.rechteck, m.hoehe)
         return k
 
     # ---- platzieren; wenn es nicht passt, das unwichtigste Stück weglassen und noch einmal
@@ -740,7 +746,7 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
         rm = e.layout.raum
         viewer_speichern(d["3d.html"], basis, e.layout, titel=f"Dein {raum_text(rm.raumtyp)} in 3D",
                          untertitel=raummass(v) + f" · Stil „{stil}“",
-                         score_vorschlag=e.ergebnis.score, kamera=v, heute_text="Leer", neu_text="Eingerichtet",
+                         score_vorschlag=e.ergebnis.score_zahl, kamera=v, heute_text="Leer", neu_text="Eingerichtet",
                          nummern=e.nummern)
     except Exception as fehler:
         print(f"  (3D-Ansicht nicht erzeugt: {fehler})")
@@ -749,7 +755,7 @@ def richte_foto_ein(rgb, v, raumtyp: str = "schlafzimmer", stil: str = "natur", 
     titel = f"Dein {raum.raumtyp.capitalize()} – eingerichtet nach Feng Shui"
     unter = (f"Raum ca. {raum.breite:.1f} × {raum.tiefe:.1f} m · Stil „{stil}“ · Budget „{budget}“ · "
              f"Feng-Shui-Score {e.ergebnis.score:.0f}/100")
-    kacheln = [("Feng-Shui-Score", f"{e.ergebnis.score:.0f}/100"), ("Produkte", str(len(e.positionen))),
+    kacheln = [("Feng-Shui-Score", e.ergebnis.score_text()), ("Produkte", str(len(e.positionen))),
                ("Richtpreis gesamt", f"CHF {e.summe():,.0f}".replace(",", "’")),
                ("Raumfläche", f"{raum.flaeche:.0f} m²")]
     seite = einkaufsliste_html(
@@ -826,9 +832,12 @@ def mit_kamera_frei(v, blockiert: Optional[Callable]) -> Optional[Callable]:
         return blockiert
     sperre = kamera_sperre(v)
 
+    def foto(rechteck, hoehe: float = 1.0, hoehen=None) -> float:
+        return blockiert(rechteck, hoehe, hoehen=hoehen) if blockiert is not None else 0.0
+
     def beides(rechteck, hoehe: float = 1.0, hoehen=None) -> float:
-        a = blockiert(rechteck, hoehe, hoehen=hoehen) if blockiert is not None else 0.0
-        return max(a, sperre(rechteck, hoehe, hoehen=hoehen))
+        return max(foto(rechteck, hoehe, hoehen), sperre(rechteck, hoehe, hoehen=hoehen))
+    beides.teile = (foto, sperre)                      # einrichten() gewichtet sie verschieden: Pfosten ≠ Fotostandort
     return beides
 
 
@@ -1126,7 +1135,7 @@ def zeichne_grundriss(e: Einrichtung, datei: Optional[str] = None, v=None, ax=No
     eigene = ax is None
     if eigene:
         fig, ax = plt.subplots(figsize=(6.5, 6.5 * raum.tiefe / max(raum.breite, 0.1) + 0.7))
-    zeichne(e.layout, f"Grundriss – Score {e.ergebnis.score:.0f}/100", ax=ax, chi=True)
+    zeichne(e.layout, f"Grundriss – Score {e.ergebnis.score_text()}", ax=ax, chi=True)
     for name, nr in e.nummern.items():
         m = e.layout.nach_name(name)
         if m is None:

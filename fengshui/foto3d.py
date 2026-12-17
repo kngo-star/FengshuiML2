@@ -61,6 +61,7 @@ SEG_TUER_BODEN = 0.3              # m – Unterkante höchstens so hoch (eine T�
 KANTE_RELATIV = 0.04              # Tiefensprung je Rasterschritt, ab dem ein Pixel als Kante gilt
 HINDERNIS_WANDABSTAND = 0.25      # m – Wandpunkte weiter innen als das gehören zu einem Hindernis
 HINDERNIS_MIN_PUNKTE = 3          # so viele Punkte je 10-cm-Zelle (Rauschen der Tiefenschätzung ignorieren)
+BELEGT_RAND = 2.0                  # % der Messpunkte dürfen hinter einer geschätzten Wand liegen (Rauschen)
 MIN_SICHTBAR = 4                   # so viele Prüfpunkte eines Möbels müssen im Bild liegen (steckt_in_wand)
 STECKT_SPEICHER = 200_000          # so viele Antworten von steckt_in_wand merkt sich eine Vermessung (siehe _Speicher)
 
@@ -454,6 +455,45 @@ def _doppelte_entfernen(erk: list[Erkennung], masken: list[np.ndarray], schwelle
     return [erk[i] for i in behalten], [masken[i] for i in behalten]
 
 
+EINMAL_AM_PLATZ = ("bett", "sofa", "schrank", "kommode", "regal", "schreibtisch", "esstisch", "klavier")
+GLEICHER_PLATZ = 0.4               # Anteil der kleineren Grundfläche, den zwei gleiche Möbel höchstens teilen können
+BOX_IN_BOX = 0.6                   # so viel der kleineren Box liegt dabei auch im Bild in der größeren
+EIN_STUECK = 1.1                   # beide zusammen höchstens so groß wie das kleinste übliche Möbel dieser Art (+10 % Messfehler)
+
+
+def doppelt_gemessen(erkennungen: list, masken: list, punkte) -> list[tuple[int, int, str]]:
+    """Paare (bleibt, gehört dazu, Grund): zwei Erkennungen derselben Art, die nur EIN Möbel sein können.
+
+    Im Bild überlappen sich die Masken nicht immer (Bettrahmen und Matratze, Sitz und Lehne eines Sofas) – entscheidend ist der
+    Platz im Raum. Zwei Möbel sind ausgeschlossen, wenn
+      - beide auf demselben Stück Boden stehen und eins im Bild im anderen liegt, oder
+      - sie sich im Bild berühren und beide zusammen nicht größer sind als das kleinste übliche Möbel dieser Art.
+    Zwei echte Betten nebeneinander haben je ihren eigenen Boden und sind zusammen größer als eins: Sie bleiben zwei."""
+    paare, vergeben = [], set()
+    rang = sorted((i for i, e in enumerate(erkennungen) if e.typ in EINMAL_AM_PLATZ), key=lambda i: -erkennungen[i].conf)
+    for n, i in enumerate(rang):
+        for j in rang[n + 1:]:
+            a, b = erkennungen[i], erkennungen[j]
+            if i in vergeben or j in vergeben or a.typ != b.typ or punkte(i) is None or punkte(j) is None:
+                continue
+            (la, ha), (lb, hb) = (np.percentile(punkte(k)[0], [3, 97], axis=0) for k in (i, j))
+            gemeinsam = float(np.prod(np.clip(np.minimum(ha, hb) - np.maximum(la, lb), 0.0, None)))
+            kleiner = max(min(float(np.prod(ha - la)), float(np.prod(hb - lb))), 1e-3)
+            box = max(0, min(a.box[2], b.box[2]) - max(a.box[0], b.box[0])) * max(0, min(a.box[3], b.box[3]) - max(a.box[1], b.box[1]))
+            box_klein = max(1, min((k.box[2] - k.box[0]) * (k.box[3] - k.box[1]) for k in (a, b)))
+            if gemeinsam / kleiner >= GLEICHER_PLATZ and box / box_klein >= BOX_IN_BOX:
+                paare.append((i, j, "steht am selben Platz"))
+                vergeben.add(j)
+                continue
+            m = masse(a.typ)
+            kurz, lang = sorted((np.maximum(ha, hb) - np.minimum(la, lb)).tolist())
+            if m is not None and box > 0 and lang <= EIN_STUECK * max(m.breite.klein, m.tiefe.klein) and \
+                    kurz <= EIN_STUECK * min(m.breite.klein, m.tiefe.klein):
+                paare.append((i, j, "für zwei ist dort kein Platz"))
+                vergeben.add(j)
+    return paare
+
+
 # ====================================================================== Geometrie
 def rueckprojektion(tiefe: np.ndarray, kam: Kamera, schritt: int = 4):
     H, W = tiefe.shape
@@ -591,6 +631,7 @@ class Vermessung:
     stimmen: list = field(default_factory=list)      # Maßstab-Stimmen: (Quelle, Faktor, Gewicht)
     heizkoerper_info: list = field(default_factory=list)  # (Wand, von, bis, Oberkante, Bild-Box) je Heizkörper
     wandfuss: Optional[np.ndarray] = None       # Wandfuß-Punkte aus der Boden/Wand-Kante (raumform.py)
+    raum_zweifel: Optional[object] = None       # raumgroesse.RaumZweifel: gemessener Raum zu klein für seine Möbel
     protokoll: Optional[object] = None          # diagnose.Protokoll: was aus jeder Erkennung wurde
 
     def sichtbar(self, rechteck: tuple[float, float, float, float], zelle: float = 0.1) -> float:
@@ -1284,6 +1325,22 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
             geschaetzt.append(pos)
     blick = (np.array([[0.0, 1.0]]) @ richtung)[0]
 
+    # Eine nur geschätzte Wand steht nie VOR etwas, das im Foto gemessen wurde: Boden allein sagt zu wenig, wenn Möbel
+    # ihn verdecken (Regal 90 cm hinter der angenommenen Wand). Glas, Spiegel und offene Türen zeigen anderes als das Zimmer.
+    durch = np.zeros((H, W), bool)
+    for e, m in zip(erkennungen, masken):
+        if e.typ in ("fenster", "tuer", "spiegel", "balkontuer"):
+            durch |= m
+    fest = ~durch[vv, uu] & ~tiefen_kante(tiefe, vv, uu, schritt) & (hoehe > -0.1)
+    if fest.sum() >= 200:
+        fr = xy[fest] @ rot
+        for achse, (neg, pos) in enumerate([("links", "rechts"), ("unten", "oben")]):
+            lo_, hi_ = np.percentile(fr[:, achse], [BELEGT_RAND, 100 - BELEGT_RAND])
+            for w_, um in ((neg, grenzen[neg] - lo_), (pos, hi_ - grenzen[pos])):
+                if w_ in geschaetzt and um > 0.1:
+                    grenzen[w_] += -float(um) if w_ == neg else float(um)
+                    hinweise.append(f"Raum an der nicht sichtbaren Wand „{w_}“ um {um:.2f} m größer: Dort ist im Foto noch etwas zu sehen.")
+
     # Punkte je Erkennung (ohne durchscheinenden Hintergrund) und welche Seiten verdeckt sind
     def punkte(i):
         """(xy im gedrehten System, Höhe, Flächengewicht je Pixel, Sichtbar) einer Erkennung oder None."""
@@ -1317,6 +1374,18 @@ def vermesse(rgb_form: tuple[int, int], tiefe: np.ndarray, kam: Kamera, erkennun
         return sichtbarkeit(np.stack([R_ @ e1, R_ @ e2], -1) @ rot, verd, *ausdehnung(q, gew))
 
     _punkte: dict = {}
+    weg = set()
+    for i, j, warum in doppelt_gemessen(erkennungen, masken, punkte):      # zwei Erkennungen, ein Möbel
+        masken[i] = masken[i] | masken[j]
+        a_, b_ = erkennungen[i].box, erkennungen[j].box
+        erkennungen[i].box = (min(a_[0], b_[0]), min(a_[1], b_[1]), max(a_[2], b_[2]), max(a_[3], b_[3]))
+        erkennungen[j].verworfen = f"dasselbe Möbel wie „{erkennungen[i].typ}“ ({warum})"
+        hinweise.append(f"{erkennungen[i].typ.capitalize()} zweimal erkannt, aber es ist dasselbe Möbel ({warum}) – zusammengefasst.")
+        weg.add(j)
+    if weg:
+        erkennungen = [e for k, e in enumerate(erkennungen) if k not in weg]
+        masken = [m for k, m in enumerate(masken) if k not in weg]
+        _punkte.clear()
     offene_waende = {{"links": (0, 0), "rechts": (0, 1), "unten": (1, 0), "oben": (1, 1)}[w] for w in geschaetzt}
     nachttische = [np.median(punkte(i)[0], axis=0) for i, e in enumerate(erkennungen)
                    if e.typ == "nachttisch" and punkte(i) is not None]
@@ -2051,6 +2120,9 @@ def _auswerten_mit_uhr(uhr, tmp, rgb, pfad, kam, raumtyp, yolo_modell, conf, kam
         umriss_eintragen(v, lab)
     v.hinweise += luecken_schliessen(v)      # Möbel vor verdeckter Lücke an die Wand (Perspektive)
     v.hinweise += tuer_neben_moebel(v)       # wo heute ein Möbel steht, ist keine Tür
+    if foto_von_tuer:                        # Möbel bleiben im Zimmer: Dann muss es für sie groß genug sein
+        from .raumgroesse import raum_pruefen
+        v.hinweise += raum_pruefen(v, bool(bekannte_breite), bool(bekannte_tiefe))
     fenster_annehmen(v)                      # kein Fenster gefunden: das Übliche annehmen (und in der App fragen)
     himmelsrichtung_setzen(v, pfad)          # Kompass aus dem Foto, falls das Handy ihn gespeichert hat
     from .diagnose import protokoll_erstellen

@@ -41,7 +41,7 @@ def main():
         print()
         print(f"################ VARIANTE {i} ################")
         print(bericht(lay, erg))
-        zeichne(lay, f"Variante {i} – Score {erg.score:.1f}", datei=f"ausgabe/variante_{i}.png", zeigen=False)
+        zeichne(lay, f"Variante {i} – Score {erg.score_text(1)}", datei=f"ausgabe/variante_{i}.png", zeigen=False)
 
     # Ausführliche Analyse mit der Buch-Regelbasis: Ist-Zustand → beste Variante
     from fengshui.analyse import analysiere

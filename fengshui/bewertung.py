@@ -18,6 +18,17 @@ class Ergebnis:
     alltag: float = 0.0                  # simulierter Bewohner: Punkte für Engstellen & Co. (0 = im Alltag alles gut).
                                          # Nicht im Score – der bleibt nach dem Buch –, aber im Optimierer geht es vor.
 
+    tuer_fehlt: bool = False             # Raum ohne Zimmertür: Wege, Kommandoposition und Türflucht sind dann gar nicht prüfbar
+
+    def score_text(self, stellen: int = 0) -> str:
+        """Score zum Anzeigen. Ohne Tür gibt es keine Zahl: Die wichtigsten Regeln fielen still weg, ein leerer Raum ohne Tür
+        bekäme 95 Punkte."""
+        return "nicht bewertbar (Tür fehlt)" if self.tuer_fehlt else f"{self.score:.{stellen}f}"
+
+    @property
+    def score_zahl(self) -> Optional[float]:
+        return None if self.tuer_fehlt else self.score
+
     @property
     def machbar(self) -> bool:
         return self.harte_strafe < 1e-6
@@ -44,7 +55,7 @@ def bewerte(layout: Layout, gewichte: Optional[dict[str, float]] = None, nur_har
                 strafen[r.id] = min(1.0, sum(x.strafe for x in b))
                 hart += r.gewicht * sum(x.strafe for x in b)
         if hart >= 1e-6:
-            return Ergebnis(0.0, hart, strafen, befunde, regeln)
+            return Ergebnis(0.0, hart, strafen, befunde, regeln, tuer_fehlt=layout.raum.haupttuer is None)
     for r in regeln:
         if r.kategorie == "hart" and nur_hart_wenn_unmachbar:
             continue                                  # oben schon geprüft: alle erfüllt
@@ -64,14 +75,16 @@ def bewerte(layout: Layout, gewichte: Optional[dict[str, float]] = None, nur_har
             weich_summe += w * s
     # 0 Verstöße = 100 Punkte; je 5 gewichtete Strafpunkte halbiert sich der Score
     score = 100.0 / (1.0 + weich_summe / 5.0)
-    return Ergebnis(score, hart, strafen, befunde, regeln, alltag)
+    return Ergebnis(score, hart, strafen, befunde, regeln, alltag, tuer_fehlt=layout.raum.haupttuer is None)
 
 
 def bericht(layout: Layout, erg: Optional[Ergebnis] = None, gewichte=None) -> str:
     erg = erg or bewerte(layout, gewichte)
     z = []
     z.append(f"=== Feng-Shui-Bewertung: {layout.raum.name} ({layout.raum.raumtyp}) ===")
-    z.append(f"Score: {erg.score:.1f} / 100" + ("" if erg.machbar else "   ⚠ NICHT MACHBAR (harte Regeln verletzt)"))
+    if erg.tuer_fehlt:
+        z.append("⚠ Tür fehlt: Trag die Zimmertür ein – Wege, Kommandoposition und Türflucht sind sonst nicht prüfbar.")
+    z.append(f"Score: {erg.score_text(1)}" + ("" if erg.tuer_fehlt else " / 100") + ("" if erg.machbar else "   ⚠ NICHT MACHBAR (harte Regeln verletzt)"))
     z.append("")
     z.append("Möbel:")
     for m in layout.moebel:

@@ -55,6 +55,12 @@ def _zeichen(ok: bool) -> str:
     return HAKEN if ok else KREUZ
 
 
+def score_satz(neu, vorher=None) -> str:
+    if neu.tuer_fehlt:
+        return "Score nicht bewertbar, die Tür fehlt"
+    return f"Score {vorher.score:.0f} → {neu.score:.0f} von 100" if vorher is not None else f"Score {neu.score:.0f} von 100"
+
+
 def alltag_kurz(a: Alltag) -> str:
     n = len(a.maengel())
     return "ohne Mängel" if n == 0 else "1 Mangel" if n == 1 else f"{n} Mängel"
@@ -135,10 +141,16 @@ def grundlage(v, breite: Optional[float] = None, tiefe: Optional[float] = None, 
     x, y = (raum.breite, x_unklar), (raum.tiefe, y_unklar)
     (b, b_unklar), (t, t_unklar) = (y, x) if blickt_entlang_x(v) else (x, y)      # wie in der App: links → rechts / von dir weg
     von_dir, gemessen, geschaetzt = [], [], []
-    for name, wert, unklar, angabe in (("Breite", b, b_unklar, breite), ("Tiefe", t, t_unklar, tiefe)):
+    zweifel = getattr(v, "raum_zweifel", None)
+    verschoben = {"x" if w in ("links", "rechts") else "y" for w in (zweifel.waende if zweifel else ())}
+    achsen = ("y", "x") if blickt_entlang_x(v) else ("x", "y")
+    for name, wert, unklar, angabe, achse in (("Breite", b, b_unklar, breite, achsen[0]), ("Tiefe", t, t_unklar, tiefe, achsen[1])):
         ziel = von_dir if angabe else geschaetzt if unklar else gemessen
-        ziel.append(f"{name} {meter(wert)}" + (" (eine Wand ist nicht im Bild)" if ziel is geschaetzt else ""))
-    fenster = [o for o in raum.oeffnungen if o.ist_fenster]
+        mindestens = "mindestens " if ziel is geschaetzt and achse in verschoben else ""
+        ziel.append(f"{name} {mindestens}{meter(wert)}" + (" (eine Wand ist nicht im Bild)" if ziel is geschaetzt else ""))
+    if any(getattr(o, "angenommen", False) for o in raum.oeffnungen):
+        geschaetzt.append("Fenster (im Foto nicht zu sehen)")
+    fenster = [o for o in raum.oeffnungen if o.ist_fenster and not getattr(o, "angenommen", False)]
     if fenster:
         gemessen.append(", ".join(f"{'Balkontür' if o.typ == 'balkontuer' else 'Fenster'} {o.breite * 100:.0f} cm" for o in fenster))
     for m in v.layout.moebel:
@@ -175,9 +187,18 @@ def tuer_warnung(geschaetzt: bool, einfluss: Optional[tuple]) -> str:
 
 def verbessern_text(r: dict, raumname: str, breite: Optional[float] = None, tiefe: Optional[float] = None) -> str:
     """Auswertung für „Zimmer verbessern“ aus einem foto_korrektur.anordnen()-Ergebnis."""
+    from .raumgroesse import raum_frage
     heute, neu = r["alltag_vorher"], r["alltag_nachher"]
-    z = [tuer_warnung(r["tuer_geschaetzt"], r["tuer_einfluss"]).rstrip("\n"),
-         f"### {raumname}: Score {r['vorher'].score:.0f} → {r['nachher'].score:.0f} von 100 · Alltag: {alltag_kurz(heute)} → {alltag_kurz(neu)}"]
+    frage = raum_frage(r["vermessung"], breite, tiefe)
+    if not r["nachher"].machbar:
+        # Ehrlich: Das ist kein Vorschlag. Score und Umstell-Schritte für einen Raum, in den nichts passt, wären erfunden genau.
+        gruende = [b.text for g in r["nachher"].regeln if g.kategorie == "hart" for b in r["nachher"].befunde[g.id]]
+        return "\n".join(
+            [f"> {frage or '⚠️ **Für diese Möbel gibt es in diesem Raum keine brauchbare Anordnung.** Bitte prüfe Raummaße, Tür und Möbelliste.'}",
+             "", f"### {raumname}: kein brauchbarer Vorschlag möglich", "Was nicht geht:"] + [f"- {t}" for t in gruende[:4]]
+            + ["", "**Woher die Zahlen kommen**"] + grundlage(r["vermessung"], breite, tiefe, r["tuer_geschaetzt"], r["wandnamen"]))
+    z = [f"> {frage}\n" if frage else "", tuer_warnung(r["tuer_geschaetzt"], r["tuer_einfluss"]).rstrip("\n"),
+         f"### {raumname}: {score_satz(r['nachher'], r['vorher'])} · Alltag: {alltag_kurz(heute)} → {alltag_kurz(neu)}"]
     if r["nachher"].score < r["vorher"].score - 0.5:
         z.append("*Der Feng-Shui-Score sinkt, weil ein freier Weg und benutzbare Möbel vorgehen.*")
     schritte = umstellen(r["aenderungen"], r["layout_neu"], heute, neu)
@@ -201,7 +222,7 @@ def einrichten_text(e, v, raumname: str, breite: Optional[float] = None, tiefe: 
     a = pruefe(e.layout, wandnamen)
     preis = f"{e.summe():,.0f}".replace(",", "’")
     z = [tuer_warnung(tuer_geschaetzt, einfluss).rstrip("\n"),
-         f"### {raumname}: Score {e.ergebnis.score:.0f} von 100 · Alltag: {alltag_kurz(a)}",
+         f"### {raumname}: {score_satz(e.ergebnis)} · Alltag: {alltag_kurz(a)}",
          f"{len(e.positionen)} Produkte · Richtpreis gesamt ca. **CHF {preis}**"]
     if e.weggelassen:
         z.append(f"\nAus Platzgründen weggelassen: {', '.join(e.weggelassen)}.")

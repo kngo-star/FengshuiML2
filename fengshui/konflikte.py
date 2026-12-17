@@ -162,8 +162,8 @@ def analysiere_konflikte(layout: Layout, iterationen: int = 2000, neustarts: int
         preis, partner, strafe_erzw = None, [], bewerte(lay_stark, basis).strafen.get(rid, 0.0)
         for kand in (lay_stark, lay_allein):
             e_k = bewerte(kand, basis)
-            if not e_k.machbar or e_k.strafen.get(rid, 0.0) > ziel:
-                continue
+            if not e_k.machbar or e_k.strafen.get(rid, 0.0) > ziel or e_k.alltag > erg0.alltag + 0.5:
+                continue                                 # ein versperrter Weg ist kein Preis, den man für eine Buchregel zahlt
             w_k = _gewichtete_strafen(e_k, basis)
             p = sum(w_k[k] - w0[k] for k in basis if k != rid)
             if preis is None or p < preis:

@@ -16,7 +16,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 90 = 77 aus dem Buch + 13 Menschenverstand (H08–H16, K18, Alltag A01–A03) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 747 |
+| Tests (`python -m pytest tests`) | 765 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -665,11 +665,35 @@ zum Schlauch), alle zufällig vollgestellt; `alltag_pruefen.py vergleich datei.j
 seine Antworten – die Suche fragt dieselben Plätze tausendfach. Die 12 Szenarien aus `szenarien_pruefen.py`: im Mittel 55 → **27 s**
 je Zimmer auf der Prüfmaschine (2 Kerne), Anordnungen, Scores und Ausgabedateien bitgenau gleich.
 
-Die Fotos (SUN RGB-D und eigene) liegen nicht im Repo. Bei 7 davon bleibt ein harter Fehler: sehr kleine gemessene Räume (meist unter
+Die Fotos (SUN RGB-D und eigene) liegen nicht im Repo. Bei 7 (Stand damals; heute bei keinem, siehe „Nur eine Zimmerecke im Bild“) davon bleibt ein harter Fehler: sehr kleine gemessene Räume (meist unter
 5 m²), in die die erkannten Möbel nicht passen; eines davon (`sun_l10_004`) ist dabei schlechter als vorher (Sofa vor der Tür).
 
 **Grenzen:** In sehr kleinen Zimmern passt nicht alles – dann steht da, was bleibt. Steht das Bett längs statt quer, sinkt der Score oft
 deutlich, weil dann z. B. das Fenster im Rücken liegt. Alle Wege gelten nur so genau wie die Maße aus dem Foto (±10–20 cm).
+
+## 🧩 Nur eine Zimmerecke im Bild (Dez. 2026)
+
+Gesehene Wände misst die App auf etwa 20 cm genau. Wände, die **nicht im Bild** sind, kann kein Foto hergeben: Verglichen mit SUN RGB-D
+standen sie im Mittel 2 m zu nah, das Zimmer wirkte viel zu klein und die Möbel passten nicht hinein. Darum gilt jetzt:
+
+- **Was zu sehen ist, zählt:** Eine geschätzte Wand steht nie vor Möbeln oder Wandflächen, die das Foto zeigt.
+- **Mindestgröße statt Maß:** Passen die Möbel auch nach gründlicher Suche nicht, rücken nur die unsichtbaren Wände hinaus, bis es gerade
+  geht (`raumgroesse.py`). Das steht als „mindestens“ da, und die App fragt nach Breite und Tiefe.
+- **Kein erfundener Vorschlag:** Geht es trotzdem nicht, steht „kein brauchbarer Vorschlag möglich“ da, ohne Score und ohne Schritte.
+- **Ein Möbel, zwei Erkennungen:** Zwei gleiche Möbel auf demselben Stück Boden werden zusammengefasst; zwei echte Betten bleiben zwei.
+- **Hindernisse:** Pfosten und Heizkörper wiegen mehr als jeder Alltags-Mangel, der Fotostandort weniger. Wer heute dort steht, zahlt nichts.
+- **Raum ohne Zimmertür:** „nicht bewertbar (Tür fehlt)“ statt 95 Punkte.
+
+| 45 echte Fotos, vorher → nachher | |
+|---|---|
+| brauchbarer Vorschlag (kein harter Fehler) | 38 → **45** |
+| jeder Weg ≥ 60 cm | 39 → **41** |
+| alle Möbel benutzbar | 39 → **45** |
+| Score im Mittel | 65,1 → **68,2** |
+| App fragt nach der Raumgröße | 0 → 18 |
+
+**Grenzen:** Die Mindestgröße ist fast immer kleiner als das echte Zimmer (auf der Testhälfte etwa halb so groß). Nur Breite und Tiefe von Hand
+machen es genau. Der Preis ist Zeit: Vermessen und Anordnen dauern je Foto im Mittel 17 statt 12 s (2 CPU-Kerne).
 
 ## 📏 Erkennung, Maße und Rückfragen (Dez. 2026)
 

@@ -411,7 +411,26 @@ UMSTELLEN = {
 # Strafe für Möbel in Bereiche, die das Foto nicht zeigt (dort könnte etwas stehen): beim kompletten Neuordnen
 # nur ein Abschlag, sonst darf das Bett nie an die Wand neben der Kamera – auch wenn sie dort frei ist.
 UNSICHTBAR_GEWICHT = {"gross": 4.0, "wenig": 40.0}
-HINDERNIS_GEWICHT = 20.0      # je Möbel × Anteil auf einem Hindernis (Heizkörper, Pfosten …)
+HINDERNIS_GEWICHT = 20.0      # je Möbel × Anteil auf einem Hindernis (Heizkörper, Pfosten …), solange es nur der Rand ist
+HINDERNIS_RAND = 0.25         # bis zu diesem Anteil kann es Messunschärfe sein (Hindernisse haben 10 cm Rand)
+HINDERNIS_KLAR = 450.0        # darüber steht es wirklich darin: schlimmer als jeder Alltags-Mangel (wie einrichten.WAND_STRAFE)
+STEHT_SCHON = 0.3             # m – höchstens so weit verrückt: Es steht heute schon dort, also geht es
+
+
+def hindernis_strafe(v: Vermessung, lay, ist) -> float:
+    """Möbel auf Heizkörper (samt Freiraum), Pfosten oder Nische. Wer heute schon dort steht, zahlt nichts."""
+    k = 0.0
+    for m in lay.moebel:
+        if m.ist_wandobjekt or m.ist_deckenobjekt or m.typ == "teppich":
+            continue
+        h = v.hindernis_anteil(m.rechteck)
+        if h <= 0.0:
+            continue
+        alt = ist.nach_name(m.name)
+        if alt is not None and m.rot % 360 == alt.rot % 360 and np.hypot(m.x - alt.x, m.y - alt.y) <= STEHT_SCHON:
+            h -= v.hindernis_anteil(alt.rechteck)
+        k += HINDERNIS_GEWICHT * max(0.0, h) + HINDERNIS_KLAR * max(0.0, h - HINDERNIS_RAND)
+    return k
 
 
 def anordnen(v: Vermessung, erk: list, bewohner=None, gewichte: Optional[dict] = None, umstellen: str = "gross",
@@ -439,12 +458,7 @@ def anordnen(v: Vermessung, erk: list, bewohner=None, gewichte: Optional[dict] =
     def zusatzkosten(lay):
         # nicht gesehene Bereiche + feste Hindernisse aus dem Foto (Heizkörper samt Freiraum, Pfosten, Nischen):
         # ohne Letzteres stellte „Zimmer verbessern“ das Bett vor den Heizkörper
-        k = v.unsichtbar_strafe(lay, UNSICHTBAR_GEWICHT.get(umstellen, 40.0))
-        for m in lay.moebel:
-            if m.ist_wandobjekt or m.ist_deckenobjekt or m.typ in ("teppich",):
-                continue
-            k += HINDERNIS_GEWICHT * v.hindernis_anteil(m.rechteck)
-        return k
+        return v.unsichtbar_strafe(lay, UNSICHTBAR_GEWICHT.get(umstellen, 40.0)) + hindernis_strafe(v, lay, ist)
 
     merker = Merker()
     neu, e_neu, aenderungen, e_ist = korrigiere(ist, gewichte, **aufwand, ausgabe=False, zusatzkosten=zusatzkosten,
@@ -496,15 +510,18 @@ def ansichten_speichern(r: dict, stamm: str, ordner: str) -> dict:
     from .visualisierung import zeichne_vergleich
     v, ist, neu = r["vermessung"], r["ist"], r["layout_neu"]
     raum = v.layout.raum
+    neu_geht = r["nachher"].machbar
     dateien = {"grundriss": os.path.join(ordner, f"{stamm}_grundriss.png"), "ansicht_3d": os.path.join(ordner, f"{stamm}_3d.html")}
     zeichne_vergleich(ist, neu, nummern(r["aenderungen"], neu), dateien["grundriss"],
-                      (f"Heute – Score {r['vorher'].score:.0f}", f"Vorschlag – Score {r['nachher'].score:.0f}"), r["wandnamen"],
+                      (f"Heute – Score {r['vorher'].score_text()}",
+                       f"Vorschlag – Score {r['nachher'].score_text()}" if neu_geht else "Kein brauchbarer Vorschlag"), r["wandnamen"],
                       r["tuer_geschaetzt"], v.kamera_pos, v.geschaetzte_waende)
     try:
         viewer_speichern(dateien["ansicht_3d"], ist, neu, titel=f"Dein {raum_text(raum.raumtyp)} in 3D",
                          untertitel=raummass(v) + " · aus deinem Foto vermessen"
                          + (" · Tür nur geschätzt" if r["tuer_geschaetzt"] else ""),
-                         score_heute=r["vorher"].score, score_vorschlag=r["nachher"].score, kamera=v,
+                         score_heute=r["vorher"].score_zahl if neu_geht else None,
+                         score_vorschlag=r["nachher"].score_zahl if neu_geht else None, kamera=v,
                          aenderungen=[a for a in r["aenderungen"] if a.name in nummern(r["aenderungen"], neu)])
     except Exception as fehler:
         print(f"Hinweis: 3D-Ansicht nicht erzeugt ({fehler}).")

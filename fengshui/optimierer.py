@@ -358,15 +358,35 @@ JE_ELTERN = 8             # so viele Plätze je Teil-Plan laufen weiter (letztes
                           # Strahl bald nur noch aus Varianten derselben Idee
 
 
+PLAN_GUT = 20.0           # Kosten (100 − Score + Alltag), unter denen eine zweite Strahlsuche kaum noch etwas findet
+VIELFALT = ((4, 1.0), (8, 0.6))          # (teiler, Anteil am Budget) – zwei Strahlsuchen: höchstens 1/4 bzw. 1/8 der Teil-Pläne mit demselben Platz fürs Ankermöbel. Die erste vertieft
+                          # wenige Plätze, die zweite verfolgt doppelt so viele (mein_zimmer: 54,0 → 60,8 Punkte) – jede findet
+                          # Zimmer, die die andere verpasst
+
+
 def plaene(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusatzkosten=None, budget: int = 15000,
            protokoll: Optional[list] = None, merker=None) -> list[Layout]:
-    """Konstruktive Pläne ohne Zufall, bester zuerst: Ein Stück nach dem anderen (Ankermöbel zuerst) kommt an die Plätze,
+    """Konstruktive Pläne ohne Zufall, bester zuerst (zwei Strahlsuchen, siehe VIELFALT und _strahlsuche)."""
+    funde = []
+    for teiler, anteil in VIELFALT:
+        breite, strahl = _strahlsuche(layout, gewichte, zusatzkosten, int(budget * anteil), merker, teiler)
+        funde += strahl
+        if breite <= teiler or strahl[0][0] < PLAN_GUT:        # nur ein Plan je Platz (die zweite wäre dieselbe) oder schon gut
+            break
+    funde.sort(key=lambda t: t[0])
+    if protokoll is not None:
+        protokoll += funde[0][2]
+    return [lay for _, lay, _ in funde]
+
+
+def _strahlsuche(layout: Layout, gewichte, zusatzkosten, budget: int, merker, teiler: int) -> tuple[int, list[tuple]]:
+    """(Strahlbreite, [(Kosten, Plan, Orte)]): Ein Stück nach dem anderen (Ankermöbel zuerst) kommt an die Plätze,
     die mit den schon gestellten Stücken die wenigsten Regelverstöße ergeben. Noch nicht gestellte Stücke sind solange
     „nicht im Raum“.
 
     Statt nur EINEN Platz je Stück zu behalten, laufen mehrere Teil-Pläne nebeneinander weiter (Strahlsuche): In schmalen
     Zimmern ist der beste Platz fürs Bett allein oft der, an dem danach der Schreibtisch nicht mehr passt.
-    budget: so viele Anordnungen dürfen geprüft werden – daraus folgt, wie viele Teil-Pläne weiterlaufen. protokoll: bekommt je Stück (Name, Ort) des besten Plans.
+    budget: so viele Anordnungen dürfen geprüft werden – daraus folgt, wie viele Teil-Pläne weiterlaufen.
     """
     alle = layout.kopie()
     reihenfolge = sorted(_beweglich(alle), key=_reihenfolge)
@@ -414,12 +434,10 @@ def plaene(layout: Layout, gewichte: Optional[dict[str, float]] = None, zusatzko
                     neu.nach_name(nacht.name).seite = seite
                 naechste.append((k, neu, orte + [(m.name, ort)]))
         if naechste:
-            strahl = _vielfaeltig(sorted(naechste, key=lambda z: z[0]), reihenfolge[0].name, breite)
-    if protokoll is not None:
-        protokoll += strahl[0][2]
+            strahl = _vielfaeltig(sorted(naechste, key=lambda z: z[0]), reihenfolge[0].name, breite, teiler)
     for _, lay, _ in strahl:
         kinder_platzieren(lay)
-    return [lay for _, lay, _ in strahl]
+    return breite, strahl
 
 
 def nachruecken(layout: Layout, kosten, budget: list, gewichte: Optional[dict[str, float]] = None) -> tuple[float, Layout]:
@@ -456,10 +474,10 @@ def nachruecken(layout: Layout, kosten, budget: list, gewichte: Optional[dict[st
     return k_best, bestes
 
 
-def _vielfaeltig(teilplaene: list[tuple], anker: str, breite: int) -> list[tuple]:
-    """Die besten `breite` Teil-Pläne – aber höchstens ein Viertel mit demselben Platz fürs Ankermöbel. Sonst bestehen sie bald
+def _vielfaeltig(teilplaene: list[tuple], anker: str, breite: int, teiler: int) -> list[tuple]:
+    """Die besten `breite` Teil-Pläne – aber höchstens jeder `teiler`-te mit demselben Platz fürs Ankermöbel. Sonst bestehen sie bald
     aus lauter Varianten einer einzigen Idee (Lampe links, Lampe rechts), und ist die eine Sackgasse, sind es alle."""
-    hoechstens, zahl, aus, rest = max(1, math.ceil(breite / 4)), {}, [], []
+    hoechstens, zahl, aus, rest = max(1, math.ceil(breite / teiler)), {}, [], []
     for t in teilplaene:
         a = t[1].nach_name(anker)
         platz = (a.rot, round(a.x / 0.75), round(a.y / 0.75))
@@ -724,6 +742,11 @@ def _gruende(mit: Ergebnis, ohne: Ergebnis, name: str = "", vorher: Optional[Erg
     return [t for _, t in besser] or ["macht Platz für die anderen Änderungen"]
 
 
+VOLLES_ZIMMER = 7         # ab so vielen eigenständigen Möbeln am Boden …
+LAEUFE_VOLL = 3           # … mindestens so viele Suchläufe: Der Plan kann dann nur noch wenige Varianten verfolgen
+                          # (Buchbeispiel WZ-S70, 14 Stücke: 1 Lauf 73,9 Punkte, 3 Läufe 93,6)
+
+
 def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterationen: int = 2500,
                neustarts: int = 3, preis_pro_meter: float = 1.0, preis_drehung: float = 1.0,
                seed: Optional[int] = None, ausgabe: bool = True, zusatzkosten=None,
@@ -749,6 +772,8 @@ def korrigiere(ist: Layout, gewichte: Optional[dict[str, float]] = None, iterati
     Rückgabe: (neues Layout, Ergebnis, Liste der Änderungen, Ergebnis vorher)
     """
     rng = random.Random(STANDARD_SEED if seed is None else seed)
+    if neu_planen and sum(not (m.gehoert_zu or m.ist_wandobjekt or m.ist_deckenobjekt) for m in _beweglich(ist)) >= VOLLES_ZIMMER:
+        neustarts = max(neustarts, LAEUFE_VOLL)
     ist_pos = {m.name: (m.x, m.y, m.rot) for m in ist.moebel}
     e_ist = bewerte(ist, gewichte)
 
