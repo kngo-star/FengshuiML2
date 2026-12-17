@@ -103,6 +103,9 @@ def alte_ergebnisse_loeschen(tage: float = AUFBEWAHREN_TAGE, jetzt: float | None
 
 
 HOEHE_3D = 640
+HOEHE_GRUNDRISS = 560
+# Grundriss und 3D stehen untereinander, jeweils in voller Breite: nebeneinander war die 3D-Ansicht nur halb so breit,
+# ihre Bedienfelder deckten das Zimmer zu (Nutzer-Feedback Dez. 2026: „neben dem Grundriss hineingequetscht“).
 
 
 def _ansicht_3d(pfad) -> str:
@@ -111,7 +114,8 @@ def _ansicht_3d(pfad) -> str:
         return ""
     from fengshui.viewer3d import als_iframe
     with open(pfad, encoding="utf-8") as f:
-        return als_iframe(f.read(), HOEHE_3D)
+        return ("<p style='margin:10px 0 6px;opacity:.75'>🧊 <b>3D zum Drehen</b> – ziehen = drehen, scrollen = zoomen; "
+                "oben rechts zwischen heute und Vorschlag umschalten.</p>" + als_iframe(f.read(), HOEHE_3D))
 
 
 def _fehler(fehler: Exception) -> gr.Error:
@@ -1041,11 +1045,9 @@ def _tab_verbessern():
 
     with gr.Column(visible=False) as ergebnis:
         gr.Markdown("## 2 · Grundriss und 3D")
-        with gr.Row():
-            with gr.Column(scale=1, min_width=360):
-                grundriss = gr.Image(label="Grundriss: heute und Vorschlag", show_label=False, interactive=False, height=HOEHE_3D, visible=False)
-            with gr.Column(scale=1, min_width=360):
-                ansicht = gr.HTML()
+        grundriss = gr.Image(label="Grundriss: heute und Vorschlag", show_label=False, interactive=False,
+                             height=HOEHE_GRUNDRISS, visible=False)
+        ansicht = gr.HTML()
         gr.Markdown("## 3 · Auswertung")
         text = gr.Markdown(elem_classes=["auswertung"])
         with gr.Accordion("📷 Im Foto ansehen", open=False):
@@ -1128,11 +1130,9 @@ def _tab_einrichten():
 
     with gr.Column(visible=False) as ergebnis:
         gr.Markdown("## 2 · Grundriss und 3D")
-        with gr.Row():
-            with gr.Column(scale=1, min_width=360):
-                grundriss = gr.Image(label="Grundriss (Nummern = Einkaufsliste)", show_label=False, interactive=False, height=HOEHE_3D, visible=False)
-            with gr.Column(scale=1, min_width=360):
-                ansicht = gr.HTML()
+        grundriss = gr.Image(label="Grundriss (Nummern = Einkaufsliste)", show_label=False, interactive=False,
+                             height=HOEHE_GRUNDRISS, visible=False)
+        ansicht = gr.HTML()
         with gr.Row():
             vorher_bild = gr.Image(label="Vorher", interactive=False, height=360, visible=False)
             nachher_bild = gr.Image(label="Nachher (Nummern = Einkaufsliste)", interactive=False, height=360, visible=False)
