@@ -272,11 +272,14 @@ def zusammenfuehren(v1, v2, masse_von_foto1: bool = False):
 
 
 def zimmer_aus_zwei_fotos(pfad1: str, pfad2: str, raumtyp: str = "auto", bekannte_breite: Optional[float] = None,
-                          bekannte_tiefe: Optional[float] = None, **kw):
-    """Beide Fotos vermessen und zusammenführen. bekannte_breite/-tiefe gelten für Foto 1 (Blickrichtung dort)."""
+                          bekannte_tiefe: Optional[float] = None, korrekturen: Optional[dict] = None, **kw):
+    """Beide Fotos vermessen und zusammenführen. bekannte_breite/-tiefe gelten für Foto 1 (Blickrichtung dort).
+    korrekturen: Möbelliste aus der App ({box_schluessel: Typ | "weg"}) – die Nummern dort stammen aus Foto 1, darum
+    gelten sie nur für Foto 1. (Was in Foto 1 entfernt wurde, kommt nicht über Foto 2 zurück: Möbel aus Foto 2 werden
+    nur übernommen, wo Foto 1 nichts gesehen hat.)"""
     from .foto3d import zimmer_aus_foto
     v1, erk1, tiefe1 = zimmer_aus_foto(pfad1, raumtyp, bekannte_breite=bekannte_breite,
-                                       bekannte_tiefe=bekannte_tiefe, **kw)
+                                       bekannte_tiefe=bekannte_tiefe, korrekturen=korrekturen, **kw)
     v2, _, _ = zimmer_aus_foto(pfad2, v1.layout.raum.raumtyp, **kw)
     v = zusammenfuehren(v1, v2, masse_von_foto1=bool(bekannte_breite or bekannte_tiefe))
     return v, erk1, tiefe1

@@ -231,17 +231,33 @@ def verdeckte_wand(v) -> Optional[str]:
     return max(v.geschaetzte_waende, key=lambda w: WAND_NORMALE[w][0] * bx + WAND_NORMALE[w][1] * by)
 
 
+UMRISS_AN_DER_WAND = 0.05     # m – so nah an der verschobenen Wand liegt eine Ecke des Umrisses noch auf ihr
+
+
+def _umriss_dehnen(umriss: list, achse: int, alt: float, neu: float) -> list:
+    """Ecken des Raumumrisses (L-Form usw.), die auf der verschobenen Wand liegen, mit der Wand mitnehmen – Nischen
+    und Vorsprünge an den anderen Wänden bleiben, wie sie sind."""
+    def mit(p):
+        q = list(p)
+        if abs(q[achse] - alt) <= UMRISS_AN_DER_WAND:
+            q[achse] = neu
+        return type(p)(q) if isinstance(p, (list, tuple)) else tuple(q)
+    return [mit(p) for p in umriss or []]
+
+
 def raum_erweitern(v, wand: str, um: float) -> None:
     """Wand `wand` um `um` Meter nach außen. Alles Gemessene bleibt, wo es ist – bei links/unten rückt der Nullpunkt
     mit, darum wandern Möbel, Öffnungen, Kamera und Messpunkte im Koordinatensystem mit."""
     raum = v.layout.raum
     achse = 0 if wand in ("links", "rechts") else 1
+    alt = raum.breite if achse == 0 else raum.tiefe
     if achse == 0:
         raum.breite = round(raum.breite + um, 2)
     else:
         raum.tiefe = round(raum.tiefe + um, 2)
     v._sicht = v._hindernis = None
     if wand in ("rechts", "oben"):
+        raum.umriss = _umriss_dehnen(raum.umriss, achse, alt, raum.breite if achse == 0 else raum.tiefe)
         return
     schub = (um, 0.0) if achse == 0 else (0.0, um)
     quer = ("unten", "oben") if achse == 0 else ("links", "rechts")
@@ -251,7 +267,7 @@ def raum_erweitern(v, wand: str, um: float) -> None:
         if o.wand in quer:
             o.von = round(o.von + um, 2)
     if getattr(raum, "umriss", None):
-        raum.umriss = [(x + schub[0], y + schub[1]) for x, y in raum.umriss]
+        raum.umriss = _umriss_dehnen([(x + schub[0], y + schub[1]) for x, y in raum.umriss], achse, um, 0.0)
     v.kamera_pos = (v.kamera_pos[0] + schub[0], v.kamera_pos[1] + schub[1])
     if v.geometrie is not None:
         schluessel = "links" if achse == 0 else "unten"
@@ -275,20 +291,36 @@ def _kopie(v):
     return v2
 
 
-def option_anwenden(v, option: Optional[dict]) -> bool:
-    """Angetippte Option (ZimmerOption.wahl) in die Vermessung übernehmen: erst die Tür, dann die Raumgröße."""
+def option_anwenden(v, option: Optional[dict], tuer_angetippt: bool = False) -> bool:
+    """Angetippte Option (ZimmerOption.wahl) in die Vermessung übernehmen: erst die Tür, dann die Raumgröße.
+    tuer_angetippt: Die Tür wurde danach noch im Foto/Grundriss angetippt – der Tipp ist genauer und ersetzt nur die
+    Tür der Option (setzt der Aufrufer, siehe stelle_im_erweiterten_raum); die Raumgröße der Option gilt weiter."""
     if not option:
         return False
-    from .tuer_tippen import tuer_an_stelle
     raum = v.layout.raum
-    stelle = dict(option["stelle"], mitte=option["stelle"]["anteil"] * raum.wandlaenge(option["stelle"]["wand"]))
-    tuer_an_stelle(v, stelle, breite=option["breite"])
+    if not tuer_angetippt:
+        from .tuer_tippen import tuer_an_stelle
+        stelle = dict(option["stelle"], mitte=option["stelle"]["anteil"] * raum.wandlaenge(option["stelle"]["wand"]))
+        tuer_an_stelle(v, stelle, breite=option["breite"])
     if option.get("wand"):
-        raum_erweitern(v, option["wand"], option["um"])
-        raum.umriss = []
+        raum_erweitern(v, option["wand"], option["um"])     # eine gewählte Raumform (L-Form) wächst mit
         v.hinweise.append(f"Raum laut gewählter Option {option['um']:.1f} m größer als aus dem Foto geschätzt.")
-    v.hinweise.append(f"Von dir gewählt: {option['titel']}.")
+    v.hinweise.append(f"Von dir gewählt: {option['titel']}" + (" (die Tür hast du selbst angetippt)" if tuer_angetippt
+                                                              else "") + ".")
     return True
+
+
+def stelle_im_erweiterten_raum(v, option: Optional[dict], stelle: Optional[dict]) -> Optional[dict]:
+    """Im Grundriss angetippte Tür (gemessener Raum) auf den Raum übertragen, den option_anwenden vergrößert hat: Wird
+    die linke oder untere Wand verschoben, rücken Türen an den Querwänden um dasselbe Stück mit. (Foto- und
+    „Ich stand in der Tür“-Tipps rechnet stelle_uebertragen ohnehin neu aus der Kamera.)"""
+    if not stelle or not option or not option.get("wand") or stelle.get("quelle") == "in_tuer":
+        return stelle
+    wand, um = option["wand"], float(option["um"])
+    quer = ("unten", "oben") if wand in ("links", "rechts") else ("links", "rechts")
+    mitte = float(stelle["mitte"]) + (um if wand in ("links", "unten") and stelle["wand"] in quer else 0.0)
+    L = v.layout.raum.wandlaenge(stelle["wand"])
+    return dict(stelle, mitte=round(mitte, 3), anteil=round(mitte / max(L, 1e-6), 4))
 
 
 def zimmer_optionen(v, raumtyp: Optional[str] = None, personen: int = 1, pflanzen: Optional[bool] = None,
