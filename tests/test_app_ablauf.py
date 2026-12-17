@@ -216,7 +216,9 @@ def test_verbessern_und_foto_sind_getrennte_schritte(monkeypatch, tmp_path):
         monkeypatch.setattr(app, "_vermessung_erk", lambda *a, **k: (v, []))
         monkeypatch.setattr(fk, "fotos_speichern", lambda *a, **k: pytest.fail("zu früh"))
         aus = app.verbessern_ui(_datei(tmp_path, rgb), "schlafzimmer", "1", 0)
-        assert aus[0].endswith("_grundriss.png") and "<iframe" in aus[1] and "Bewohner-Check" in aus[2] and aus[6].startswith("✅ Fertig")
+        assert aus[0].endswith("_plan_vorschlag.png") and "<iframe" in aus[1] and "Bewohner-Check" in aus[2] and aus[6].startswith("✅ Fertig")
+        assert aus[10].endswith("_plan_heute.png"), "Heute und Vorschlag als zwei Bilder nebeneinander"
+        assert any(p.endswith("_grundriss.png") for p in aus[4]), "zum Herunterladen weiter beide in einem Bild"
 
         def kaputt(*a, **k):
             raise RuntimeError("LaMa fehlt")
