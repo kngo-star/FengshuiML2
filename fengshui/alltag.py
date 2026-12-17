@@ -6,7 +6,8 @@ Dieses Modul macht daraus eine Auskunft in Zentimetern:
 
     pruefe(layout)                      → Alltag: Wege, Platz zum Benutzen, Sitzrichtung, Bodenfläche – alles gemessen
     Merker                              → schaut dem Optimierer zu: Was wäre die beste Anordnung OHNE diesen Mangel gewesen?
-    kompromisse(layout, erg, merker)    → was übrig bleibt und warum („sonst nur 45 cm zum Fenster“)
+                                          Und welche wäre nach dem Buch allein die beste (ohne Rücksicht auf den Alltag)?
+    kompromisse(layout, erg, merker)    → was übrig bleibt und warum („sonst nur 45 cm zum Fenster“, „Score 37 statt 71: …“)
     tuer_einfluss(v, layout)            → passt der Vorschlag noch, wenn die geschätzte Tür woanders ist?
 
 Alles rechnet mit Raum, Öffnungen und Möbeln des übergebenen Layouts – keine Zahl gehört zu einem bestimmten Foto.
@@ -165,12 +166,17 @@ def verletzt(erg: Ergebnis, kriterium: str) -> bool:
 
 class Merker:
     """Merkt sich während der Suche für jedes Alltags-Kriterium die beste machbare Anordnung, die es erfüllt. So lässt sich
-    ein Kompromiss mit einer echten Alternative begründen statt mit einer Behauptung."""
+    ein Kompromiss mit einer echten Alternative begründen statt mit einer Behauptung.
+
+    buch: die beste machbare Anordnung nach dem Buch allein – Kosten ohne Alltag (Zusatzkosten wie „nicht ins Unsichtbare“
+    zählen mit). Liegt ihr Score weit über dem Vorschlag, hat der Vorrang des Alltags Punkte gekostet; das soll dastehen
+    (Schlauchzimmer 2,5 × 6 m: Bett quer 71 Punkte, aber nur 49 cm zum Fenster – längs 37)."""
 
     def __init__(self):
         self.geprueft = 0
         self.machbar = 0
         self.beste: dict[str, tuple[float, Layout]] = {}
+        self.buch: Optional[tuple[float, float, Layout]] = None      # (Kosten ohne Alltag, Score, Anordnung)
 
     def sehen(self, layout: Layout, erg: Ergebnis, kosten: float) -> None:
         self.geprueft += 1
@@ -180,6 +186,9 @@ class Merker:
         for k in KRITERIEN:
             if (k not in self.beste or kosten < self.beste[k][0] - 1e-9) and not verletzt(erg, k):
                 self.beste[k] = (kosten, layout.kopie())
+        ohne_alltag = kosten - erg.alltag
+        if self.buch is None or ohne_alltag < self.buch[0] - 1e-9:
+            self.buch = (ohne_alltag, erg.score, layout.kopie())
 
 
 def _preis(alt: Layout, neu: Alltag, e_neu: Ergebnis) -> str:
@@ -228,7 +237,30 @@ def kompromisse(layout: Layout, erg: Optional[Ergebnis] = None, merker: Optional
                 preis = _preis(merker.beste[k][1], a, erg)
                 grund = f"sonst {preis}" if preis else "die Alternative ohne diesen Mangel wäre insgesamt schlechter"
         aus += [f"⚠ {t}" + (f" – {grund}" if grund else "") + "." for t in texte]
-    return aus
+    buch = buch_vergleich(erg, merker, a)
+    return aus + ([buch] if buch else [])
+
+
+SCORE_SPRUNG = 10.0       # Punkte: erst ab diesem Abstand zur Anordnung nach dem Buch allein steht der Vergleich da
+
+
+def buch_vergleich(erg: Ergebnis, merker: Optional[Merker], alltag: Alltag) -> str:
+    """„Score 37 statt 71: …“ – wenn die Suche nach dem Buch allein deutlich mehr Punkte gefunden hätte, mit dem, was diese
+    Anordnung im Alltag kostet. Leer, wenn es keinen solchen Abstand gibt oder die Alternative im Alltag nicht schlechter
+    wäre (dann gibt es keinen ehrlichen Grund zu nennen)."""
+    if merker is None or merker.buch is None:
+        return ""
+    _, score_buch, lay_buch = merker.buch
+    if score_buch < erg.score + SCORE_SPRUNG:
+        return ""
+    e_buch = bewerte(lay_buch)
+    if e_buch.alltag <= erg.alltag + 1e-6:
+        return ""
+    preis = _preis(lay_buch, alltag, erg)
+    if not preis or preis.startswith("mehr Verstöße"):
+        return ""
+    return (f"ℹ Score {erg.score:.0f} statt {score_buch:.0f}: Nach dem Buch allein wäre eine andere Anordnung besser – dort "
+            f"aber {preis}. Wege und Platz zum Benutzen gehen vor.")
 
 
 def _tausender(n: int) -> str:
