@@ -16,7 +16,7 @@ einrichtet (Form-Schule: Kommandoposition, Chi-Fluss, fünf Elemente).
 | geometrische Prüfungen (`fengshui/regeln.py`) | 90 = 77 aus dem Buch + 13 Menschenverstand (H08–H16, K18, Alltag A01–A03) |
 | Einrichtungsregeln für leere Räume (`fengshui/einrichtungsregeln.py`) | 112 |
 | Foto-Prüfungen (`fengshui/foto.py`) | F01–F19 |
-| Tests (`python -m pytest tests`) | 730 |
+| Tests (`python -m pytest tests`) | 737 |
 | Szenarien (nachgebaute Zimmer, `szenarien_pruefen.py`) | 12 |
 
 Die Zahlen in den Abschnitten „Version 2 … 7“ weiter unten beschreiben den Stand der jeweiligen Version.
@@ -657,6 +657,10 @@ zum Schlauch), alle zufällig vollgestellt; `alltag_pruefen.py vergleich datei.j
 | freier Boden am Stück (Mittel) | 91 → **94 %** | 83 → **89 %** | 88 → **93 %** |
 | Score nach dem Buch (Mittel) | 72,2 → 70,9 | 64,7 → 65,1 | 70,4 → 71,0 |
 | Rechenzeit fürs Anordnen (2 CPU-Kerne) | 17,5 → **8,7 s** | 12,4 → **7,4 s** | 50 → 46 s |
+
+**Rechenzeit leere Zimmer (Dez. 2026):** `steckt_in_wand` (stünde ein Möbel im Foto in einer Wand oder einem Pfosten?) merkt sich
+seine Antworten – die Suche fragt dieselben Plätze tausendfach. Die 12 Szenarien aus `szenarien_pruefen.py`: im Mittel 55 → **27 s**
+je Zimmer auf der Prüfmaschine (2 Kerne), Anordnungen, Scores und Ausgabedateien bitgenau gleich.
 
 Die Fotos (SUN RGB-D und eigene) liegen nicht im Repo. Bei 7 davon bleibt ein harter Fehler: sehr kleine gemessene Räume (meist unter
 5 m²), in die die erkannten Möbel nicht passen; eines davon (`sun_l10_004`) ist dabei schlechter als vorher (Sofa vor der Tür).
