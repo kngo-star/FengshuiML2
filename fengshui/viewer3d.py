@@ -210,7 +210,7 @@ _SEITE = r"""<!DOCTYPE html>
   .etikett small { opacity:.65; font-weight:500; }
   .etikett .n { display:inline-block; margin-right:5px; font-weight:800; }
   #fehler { position:absolute; inset:0; display:none; place-items:center; text-align:center; padding:30px;
-    color:var(--grau); }
+    color:var(--grau); pointer-events:none; }
   /* schmal (Spalte neben dem Grundriss): Umschalter oben, Titelkarte darunter – sonst verdeckt eine die andere */
   @media (max-width: 860px) { #kopf { top:64px; padding:8px 12px; max-width:min(300px, calc(100vw - 28px)); } #kopf h1 { font-size:15px; }
     #modus { left:14px; right:auto; } #schritte { display:none; } #kopf .hilfe { display:none; } }
@@ -248,18 +248,49 @@ const R = D.heute.raum;
 const B = R.breite, T = R.tiefe, H = R.hoehe;
 const P = (x, y, h) => new THREE.Vector3(x, h, -y);           // Grundriss (x, y) + Höhe → three.js
 const buehne = document.getElementById('buehne');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-buehne.appendChild(renderer.domElement);
+// Rechnet nebenan die Foto-KI auf derselben Grafikkarte, nimmt der Browser der Seite manchmal die Zeichenfläche weg
+// (weiß, trauriges Gesicht oben links) und gibt sie nicht immer zurück. Dann eine neue anlegen, bis es klappt.
+let renderer = null, verluste = 0, wachBis = 0;
+const wach = () => { wachBis = performance.now() + 3000; };          // nur zeichnen, wenn sich etwas bewegen kann: schont die Karte
+for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'click', 'change', 'resize'])
+  window.addEventListener(e, wach, { capture: true, passive: true });
+const weg = () => !renderer || renderer.getContext().isContextLost();
+function neueZeichenflaeche() {
+  const sparsam = verluste > 1;                                      // zweiter Verlust: weniger Grafikspeicher brauchen
+  const r = new THREE.WebGLRenderer({ antialias: !sparsam, preserveDrawingBuffer: true });
+  r.setPixelRatio(sparsam ? 1 : Math.min(window.devicePixelRatio, 2));
+  r.shadowMap.enabled = !sparsam;
+  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.05;
+  r.domElement.addEventListener('webglcontextlost', () => { if (r === renderer) verloren(); });
+  r.domElement.addEventListener('webglcontextrestored', () => { if (r === renderer) zeigeVerlust(); });
+  if (renderer) { renderer.dispose(); renderer.domElement.remove(); }
+  renderer = r;
+  buehne.appendChild(r.domElement);
+}
+function zeigeVerlust() {
+  const f = document.getElementById('fehler'), fehlt = weg();
+  f.innerHTML = '<div><b>Die Grafikkarte ist gerade ausgelastet.</b><br>Die 3D-Ansicht kommt gleich von selbst wieder.<br>' +
+    '<small>Falls nicht: die 3D-Datei unter „Herunterladen“ öffnen.</small></div>';
+  f.style.display = fehlt ? 'grid' : 'none';
+  buehne.style.visibility = document.getElementById('etiketten').style.visibility = fehlt ? 'hidden' : 'visible';
+  wach();
+}
+function verloren() {
+  verluste++;
+  zeigeVerlust();
+  setTimeout(() => {
+    if (!weg()) return;                                              // der Browser hat sie selbst zurückgegeben
+    try { neueZeichenflaeche(); groesse(); zeigeVerlust(); } catch (e) { verloren(); }
+  }, Math.min(30000, 1000 * 2 ** (verluste - 1)));                   // 1, 2, 4 … höchstens 30 s
+}
+try { neueZeichenflaeche(); } catch (e) { verloren(); }
 const szene = new THREE.Scene();
 szene.background = new THREE.Color('#f6f3ee');
 const kamera = new THREE.PerspectiveCamera(50, 1, 0.05, 100);
-const steuerung = new OrbitControls(kamera, renderer.domElement);
+const steuerung = new OrbitControls(kamera, buehne);               // nicht am canvas: der kann ersetzt werden
 steuerung.enableDamping = true;
 steuerung.maxPolarAngle = Math.PI * 0.495;
 steuerung.minDistance = 0.4;
@@ -318,7 +349,11 @@ function bodenTextur() {
     g.fillStyle = 'rgba(90,60,30,.28)';
     g.fillRect(x, 0, 1.5, 512);
   }
-  const t = new THREE.CanvasTexture(c);
+  // Pixel statt canvas: Dessen Inhalt geht bei einem Grafik-Ausfall mit verloren, der Boden wäre danach schwarz
+  const t = new THREE.DataTexture(new Uint8Array(g.getImageData(0, 0, 512, 512).data), 512, 512);
+  t.flipY = t.generateMipmaps = t.needsUpdate = true;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -917,6 +952,7 @@ for (const [name, pos, ziel, fov] of ANSICHTEN) {
   ansichten.appendChild(k);
 }
 function fliege(pos, ziel, fov, dauer = 900) {
+  wach();
   flug = { t0: performance.now(), dauer, p0: kamera.position.clone(), z0: steuerung.target.clone(), f0: kamera.fov,
            p1: pos.clone(), z1: ziel.clone(), f1: fov };
 }
@@ -936,6 +972,7 @@ let hervor = null;
 // Wechsel mit Gleiten
 let anim = null;
 function wechsle(z, sofort = false) {
+  wach();
   zustand = z;
   for (const [k, b] of Object.entries(knoepfe)) b.classList.toggle('an', k === z);
   const start = {};
@@ -980,7 +1017,7 @@ for (const [n, o] of Object.entries(objekte)) {
 }
 const v3 = new THREE.Vector3();
 function etikettenZeichnen() {
-  const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+  const w = buehne.clientWidth, h = buehne.clientHeight;
   for (const [n, o] of Object.entries(objekte)) {
     const e = etiketten[n];
     const m = o.daten;
@@ -1014,9 +1051,11 @@ function wegschneiden() {
 
 function groesse() {
   const w = buehne.clientWidth, h = buehne.clientHeight;
-  renderer.setSize(w, h, false);
-  renderer.domElement.style.width = w + 'px';
-  renderer.domElement.style.height = h + 'px';
+  if (renderer) {
+    renderer.setSize(w, h, false);
+    renderer.domElement.style.width = w + 'px';
+    renderer.domElement.style.height = h + 'px';
+  }
   kamera.aspect = w / Math.max(1, h);
   const liste = document.getElementById('schritte');
   const breitListe = liste && liste.offsetParent !== null && !liste.classList.contains('eingeklappt') && w > 900
@@ -1028,6 +1067,8 @@ function groesse() {
 window.addEventListener('resize', groesse);
 
 function loop(jetzt) {
+  requestAnimationFrame(loop);
+  if (jetzt > wachBis || weg()) return;
   if (flug) {
     const t = Math.min(1, (jetzt - flug.t0) / flug.dauer), k = glatt(t);
     kamera.position.lerpVectors(flug.p0, flug.p1, k);
@@ -1047,7 +1088,6 @@ function loop(jetzt) {
   wegschneiden();
   renderer.render(szene, kamera);
   etikettenZeichnen();
-  requestAnimationFrame(loop);
 }
 
 baueRaum();
