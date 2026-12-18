@@ -135,3 +135,15 @@ def test_speichern(tmp=None):
         seite = open(p, encoding="utf-8").read()
     assert '"three": "/lokal/three/build/three.module.js"' in seite
     assert '"three/addons/": "/lokal/three/examples/jsm/"' in seite
+
+
+def test_ansicht_erholt_sich_wenn_die_grafikkarte_wegbricht():
+    """„Zimmer verbessern“ rechnet nach dem Anzeigen noch das Foto (LaMa) auf derselben Grafikkarte. Nahm der Browser der Seite dabei die
+    Zeichenfläche weg, blieben nur Namen auf weißem Grund. Im Browser nachgestellt; hier: die Teile, die es dafür braucht, sind da."""
+    heute, neu = _paar()
+    skript = re.search(r'<script type="module">(.*?)</script>', viewer_html(heute, neu), re.S).group(1)
+    assert "'webglcontextlost'" in skript and "'webglcontextrestored'" in skript
+    assert skript.count("new THREE.WebGLRenderer(") == 1 and "neueZeichenflaeche(); groesse();" in skript, "neue Zeichenfläche anlegen"
+    assert "new OrbitControls(kamera, buehne)" in skript, "Drehen hängt nicht an einem canvas, der ersetzt wird"
+    assert "CanvasTexture" not in skript, "Inhalt eines canvas geht bei einem Absturz verloren (schwarzer Boden)"
+    assert "if (jetzt > wachBis || weg()) return;" in skript, "in Ruhe nicht zeichnen: schont die Grafikkarte"
